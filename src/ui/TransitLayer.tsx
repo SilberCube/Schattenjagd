@@ -1,38 +1,10 @@
 import { memo } from 'react';
 import { riverCenterY, riverHalfWidth } from '../game';
-import type { Edge, GameMap, MapNode } from '../game';
+import type { Edge, GameMap } from '../game';
 import { STREET_NAMES } from './nebelhafenDecor';
 import { TRANSPORT_COLOR } from './theme';
-
-type P = { x: number; y: number };
-
-/** Leichte, aber feste Krümmung je Kante, damit Straßen organisch wirken. */
-function bendFactor(e: Edge): number {
-  if (e.transport === 'metro' || e.transport === 'faehre') return 0;
-  const h = (e.a * 73 + e.b * 151 + (e.transport === 'tram' ? 29 : 0)) % 7;
-  return (h - 3) * 0.028; // -0.084 … +0.084
-}
-
-interface Curve {
-  a: P;
-  c: P;
-  b: P;
-}
-
-function curveOf(e: Edge, pos: Map<number, MapNode>): Curve {
-  const a = pos.get(e.a)!;
-  const b = pos.get(e.b)!;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const k = bendFactor(e) * len;
-  return { a, b, c: { x: (a.x + b.x) / 2 - (dy / len) * k, y: (a.y + b.y) / 2 + (dx / len) * k } };
-}
-
-const at = ({ a, c, b }: Curve, t: number): P => ({
-  x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t ** 2 * b.x,
-  y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t ** 2 * b.y,
-});
+import { at, curveOf } from './transitGeometry';
+import type { Curve, P } from './transitGeometry';
 
 const d = ({ a, c, b }: Curve) => `M${a.x} ${a.y} Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x} ${b.y}`;
 
@@ -53,7 +25,7 @@ function bridgePath(cv: Curve): string | null {
  */
 export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }) {
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
-  const of = (t: Edge['transport']) => map.edges.filter((e) => e.transport === t).map((e) => ({ e, cv: curveOf(e, pos) }));
+  const of = (t: Edge['transport']) => map.edges.filter((e) => e.transport === t).map((e) => ({ e, cv: curveOf(e, pos, map) }));
   const rad = of('rad');
   const tram = of('tram');
   const metro = of('metro');
