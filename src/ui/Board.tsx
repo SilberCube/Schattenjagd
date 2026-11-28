@@ -38,6 +38,11 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
         aria-label={`Stadtplan ${map.name}`}
         {...zp.handlers}
       >
+        <defs>
+          <filter id="piece-blur" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.2" />
+          </filter>
+        </defs>
         <CityLayer map={map} />
         <TransitLayer map={map} />
         <CityLabels />
@@ -77,7 +82,7 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
           const shared =
             schatten !== 'hidden' &&
             view.players.some((o, j) => j !== i && (i === 0 || j === 0) && o.position === p.position);
-          const n = shared ? { ...node, x: node.x + (i === 0 ? -16 : 16) } : node;
+          const n = shared ? { ...node, x: node.x + (i === 0 ? -20 : 20) } : node;
           const ghost = i === 0 && schatten === 'ghost';
           const active = activeIndex === i;
           // Position als CSS-Transform, damit Züge als Bewegung animiert werden.
@@ -88,31 +93,7 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
               pointerEvents="none"
               style={{ transform: `translate(${n.x}px, ${n.y}px)` }}
             >
-              <ellipse cx={0} cy={-1} rx={9} ry={4} fill="rgba(0,0,0,0.35)" />
-              <g className="pin">
-                <path
-                  d="M 0 -18 l -13 -22 a 15 15 0 1 1 26 0 z"
-                  fill={ghost ? 'rgba(255, 46, 77, 0.3)' : playerColor(i)}
-                  stroke={i === 0 ? '#ff2e4d' : '#14161c'}
-                  strokeWidth={active ? 4 : 2.5}
-                  strokeDasharray={ghost ? '5 4' : undefined}
-                />
-                <text
-                  x={0}
-                  y={-41}
-                textAnchor="middle"
-                fontSize={15}
-                fontWeight={800}
-                fill={i === 0 ? '#fff' : '#14161c'}
-              >
-                  {i === 0 ? (ghost ? '?' : 'S') : i}
-                </text>
-                {ghost && ghostRound != null && (
-                  <text x={20} y={-55} fontSize={13} fontWeight={700} fill="#ff2e4d">
-                    R{ghostRound}
-                  </text>
-                )}
-              </g>
+              <Piece index={i} ghost={ghost} active={active} ghostRound={ghostRound} />
             </g>
           );
         })}
@@ -123,6 +104,123 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
         {zp.zoomed && <button onClick={zp.reset} aria-label="Ganze Karte">⤢</button>}
       </div>
     </div>
+  );
+}
+
+/** Spielfigur (Fuß bei y = 0): runder Sockel mit Kante, Körper, Kragen, Kopf. */
+const PAWN_BASE_SIDE = 'M -16 -5 L -16 0 A 16 5 0 0 0 16 0 L 16 -5 Z';
+const PAWN_BODY = 'M -13 -6 C -12 -12 -8 -14 -6 -18 L -4.5 -27 L 4.5 -27 L 6 -18 C 8 -14 12 -12 13 -6 Z';
+const PAWN_COLLAR = { cy: -27, rx: 8.5, ry: 3.2 };
+const PAWN_HEAD = { cy: -40, r: 12 };
+/** Gesamtumriss (für den hellen Rand). */
+const PAWN_SILHOUETTE =
+  'M -16 -5 L -16 0 A 16 5 0 0 0 16 0 L 16 -5 A 16 5 0 0 0 -16 -5 Z ' + PAWN_BODY;
+
+/** Hex-Farbe mit Weiß (t > 0) oder Schwarz (t < 0) mischen. */
+function shade(hex: string, t: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c: number) => Math.round(t >= 0 ? c + (255 - c) * t : c * (1 + t));
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(mix);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+interface PieceProps {
+  index: number;
+  ghost: boolean;
+  active: boolean;
+  ghostRound?: number | null;
+}
+
+/**
+ * Spielfigur wie ein gedrechselter Brettspiel-Pöppel mit Licht von links oben: Verläufe auf Sockel,
+ * Körper und Kopf, Glanzlicht, weicher Schlagschatten. Sie steht über dem Haltestellenschild
+ * (die Nummer bleibt lesbar), dazu ein Farbring um das Schild.
+ */
+function Piece({ index, ghost, active, ghostRound }: PieceProps) {
+  const schatten = index === 0;
+  const base = playerColor(index);
+  // Der Schatten ist fast schwarz – etwas aufhellen, damit die Rundung sichtbar wird.
+  const mid = schatten ? '#2a2d36' : base;
+  const light = shade(mid, schatten ? 0.35 : 0.55);
+  const dark = shade(mid, schatten ? -0.6 : -0.42);
+  const halo = schatten ? '#ff2e4d' : '#fffdf7';
+  const id = `pc${index}`;
+  const ring = ghost || schatten ? '#ff2e4d' : base;
+  const dash = ghost ? '5 4' : undefined;
+
+  return (
+    <>
+      {/* Ring um das Feld */}
+      <circle r={23} fill="none" stroke="#14161c" strokeWidth={active ? 10 : 8} opacity={ghost ? 0.4 : 0.85} strokeDasharray={dash} />
+      <circle r={23} fill="none" stroke={ring} strokeWidth={active ? 6 : 4.5} strokeDasharray={dash} />
+      <g className="pin">
+        <g transform="translate(0 -15) scale(1.15)">
+          <defs>
+            <linearGradient id={`${id}-body`} x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stopColor={light} />
+              <stop offset="0.38" stopColor={mid} />
+              <stop offset="1" stopColor={dark} />
+            </linearGradient>
+            <radialGradient id={`${id}-head`} cx="0.36" cy="0.32" r="0.75">
+              <stop offset="0" stopColor={light} />
+              <stop offset="0.45" stopColor={mid} />
+              <stop offset="1" stopColor={dark} />
+            </radialGradient>
+            <linearGradient id={`${id}-top`} x1="0" x2="1" y1="0" y2="1">
+              <stop offset="0" stopColor={light} />
+              <stop offset="1" stopColor={mid} />
+            </linearGradient>
+          </defs>
+
+          {/* Schlagschatten nach rechts unten (Licht von links oben) */}
+          <ellipse cx={6} cy={2} rx={19} ry={6} fill="rgba(10,10,5,0.35)" filter="url(#piece-blur)" />
+
+          {ghost ? (
+            <g fill="rgba(255, 46, 77, 0.28)" stroke="#ff2e4d" strokeWidth={2.2} strokeDasharray={dash}>
+              <path d={PAWN_SILHOUETTE} />
+              <circle cx={0} cy={PAWN_HEAD.cy} r={PAWN_HEAD.r} />
+            </g>
+          ) : (
+            <>
+              {/* Heller Rand um die ganze Figur */}
+              <g fill="none" stroke={halo} strokeWidth={active ? 8 : 6} strokeLinejoin="round">
+                <path d={PAWN_SILHOUETTE} />
+                <circle cx={0} cy={PAWN_HEAD.cy} r={PAWN_HEAD.r} />
+              </g>
+              <g stroke="#14161c" strokeWidth={1.6} strokeLinejoin="round">
+                {/* Sockel: Kante, Oberseite */}
+                <path d={PAWN_BASE_SIDE} fill={dark} />
+                <ellipse cx={0} cy={-5} rx={16} ry={5} fill={`url(#${id}-top)`} />
+                <path d={PAWN_BODY} fill={`url(#${id}-body)`} />
+                <ellipse cx={0} cy={PAWN_COLLAR.cy} rx={PAWN_COLLAR.rx} ry={PAWN_COLLAR.ry} fill={`url(#${id}-top)`} />
+                <circle cx={0} cy={PAWN_HEAD.cy} r={PAWN_HEAD.r} fill={`url(#${id}-head)`} />
+              </g>
+              {/* Glanzlichter */}
+              <ellipse cx={-4.5} cy={PAWN_HEAD.cy - 5} rx={3.6} ry={2.6} fill="#fff" opacity={schatten ? 0.35 : 0.75} transform={`rotate(-30 -4.5 ${PAWN_HEAD.cy - 5})`} />
+              <path d="M -9 -8 C -8.5 -12 -6 -14 -4.6 -18" stroke="#fff" strokeWidth={1.8} fill="none" strokeLinecap="round" opacity={schatten ? 0.3 : 0.6} />
+              <path d="M -12 -2.5 A 15 4 0 0 0 -4 0.6" stroke="#fff" strokeWidth={1.2} fill="none" strokeLinecap="round" opacity={schatten ? 0.2 : 0.35} />
+            </>
+          )}
+          <text
+            x={0}
+            y={PAWN_HEAD.cy + 5.5}
+            textAnchor="middle"
+            fontSize={15}
+            fontWeight={900}
+            fill={schatten ? '#fff' : '#14161c'}
+            fontFamily="'Trebuchet MS', 'Segoe UI', sans-serif"
+            style={{ paintOrder: 'stroke', stroke: schatten ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.55)', strokeWidth: 2.5 }}
+          >
+            {schatten ? (ghost ? '?' : 'S') : index}
+          </text>
+          {ghost && ghostRound != null && (
+            <text x={18} y={-50} fontSize={13} fontWeight={800} fill="#ff2e4d" style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3 }}>
+              R{ghostRound}
+            </text>
+          )}
+        </g>
+      </g>
+    </>
   );
 }
 
