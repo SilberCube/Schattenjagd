@@ -1,0 +1,83 @@
+export type Transport = 'rad' | 'tram' | 'metro' | 'faehre';
+/** Tickets, mit denen man ziehen kann. */
+export type MoveTicket = 'rad' | 'tram' | 'metro' | 'schatten';
+export type TicketType = MoveTicket | 'doppel';
+export type Tickets = Record<TicketType, number>;
+
+export interface MapNode {
+  id: number;
+  x: number;
+  y: number;
+}
+
+export interface Edge {
+  a: number;
+  b: number;
+  transport: Transport;
+}
+
+export interface Connection {
+  to: number;
+  transport: Transport;
+}
+
+export interface GameMap {
+  name: string;
+  width: number;
+  height: number;
+  nodes: MapNode[];
+  edges: Edge[];
+  adjacency: Record<number, Connection[]>;
+  schattenStarts: number[];
+  detectiveStarts: number[];
+  /** Polyline des Flusses (nur Optik). */
+  river: [number, number][];
+}
+
+export type Role = 'schatten' | 'detektiv';
+
+export interface Player {
+  id: string;
+  name: string;
+  role: Role;
+  /** Feld-ID. In der Detektiv-Sicht ist sie für den Schatten ggf. UNKNOWN. */
+  position: number;
+  tickets: Tickets;
+}
+
+export interface Rules {
+  maxRounds: number;
+  revealRounds: number[];
+  detectiveTickets: Tickets;
+  schattenTickets: Tickets;
+  /** Verbrauchte Detektiv-Tickets gehen an den Schatten. */
+  detectiveTicketsToSchatten: boolean;
+}
+
+export interface LogEntry {
+  round: number;
+  ticket: MoveTicket;
+  position: number;
+  revealed: boolean;
+  partOfDouble: boolean;
+}
+
+export type GameStatus = 'running' | 'detectives_won' | 'schatten_won';
+
+export interface GameState {
+  rules: Rules;
+  /** Anzahl bisheriger Schatten-Züge (= aktuelle Runde nach dem Schatten-Zug). */
+  round: number;
+  /** Index in players; 0 ist immer der Schatten. */
+  turn: number;
+  players: Player[];
+  log: LogEntry[];
+  double: 'none' | 'first' | 'second';
+  status: GameStatus;
+  endReason: string | null;
+}
+
+export interface Move {
+  to: number;
+  ticket: MoveTicket;
+}
