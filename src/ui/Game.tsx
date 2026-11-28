@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   applyMove,
   canDeclareDouble,
@@ -12,26 +12,40 @@ import {
 import type { GameMap, GameState, MoveTicket } from '../game';
 import { Board } from './Board';
 import type { SchattenDisplay } from './Board';
+import { MAX_HISTORY, clearGame, storeGame } from './savegame';
+import type { SavedGame } from './savegame';
 import type { SetupResult } from './Setup';
 import { Sidebar } from './Sidebar';
+import { useWakeLock } from './useWakeLock';
 
 interface GameProps {
   map: GameMap;
   setup: SetupResult;
+  saved?: SavedGame;
   onExit: () => void;
 }
 
-export function Game({ map, setup, onExit }: GameProps) {
-  const [state, setState] = useState<GameState>(() => createGame(map, { ...setup, seed: Date.now() }));
-  /** Schatten hat bestätigt, dass nur er auf das Tablet schaut. */
+export function Game({ map, setup, saved, onExit }: GameProps) {
+  const [state, setState] = useState<GameState>(() => saved?.state ?? createGame(map, { ...setup, seed: Date.now() }));
+  /** Frühere Zustände für „Rückgängig". */
+  const [history, setHistory] = useState<GameState[]>(() => saved?.history ?? []);
+  /** Schatten hat bestätigt, dass nur er auf das Tablet schaut. Nach dem Neuladen immer gesperrt. */
   const [unlocked, setUnlocked] = useState(false);
   /** Nach dem Schatten-Zug: Tablet zurück an die Detektive. */
-  const [handBack, setHandBack] = useState(false);
+  const [handBack, setHandBack] = useState(saved?.handBack ?? false);
   const [selected, setSelected] = useState<number | null>(null);
   const [endOverlayClosed, setEndOverlayClosed] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
 
   const running = state.status === 'running';
+  useWakeLock(running);
+
+  // Automatisch speichern; ein beendetes Spiel wird nicht mehr zum Fortsetzen angeboten.
+  useEffect(() => {
+    if (running) storeGame({ mapName: map.name, setup, state, history, handBack });
+    else clearGame();
+  }, [running, map.name, setup, state, history, handBack]);
+
   const schattenTurn = running && state.turn === 0;
   const secret = (schattenTurn && unlocked) || !running;
   const view = useMemo(() => (secret ? state : detectiveView(state)), [secret, state]);
@@ -46,6 +60,19 @@ export function Game({ map, setup, onExit }: GameProps) {
           ? 'handBack'
           : null;
 
+  // Rückgängig darf nur, wer gerade auf das Tablet schaut – und nur eigene Züge:
+  // Detektive nie über den Zug des Schattens hinweg, der Schatten nur innerhalb seines Zuges.
+  const prev = history.at(-1);
+  const undoSide: 'detectives' | 'schatten' | null = !running || !prev
+    ? null
+    : overlay === 'handBack' || (overlay === null && schattenTurn)
+      ? prev.turn === 0
+        ? 'schatten'
+        : null
+      : (overlay === null || overlay === 'toSchatten') && prev.turn !== 0
+        ? 'detectives'
+        : null;
+
   const moves = running && !overlay ? legalMoves(state, map) : [];
   const targets = [...new Set(moves.map((m) => m.to))];
   const options = selected === null ? [] : moves.filter((m) => m.to === selected);
@@ -56,6 +83,12 @@ export function Game({ map, setup, onExit }: GameProps) {
 
   const onTap = (id: number) => setSelected(targets.includes(id) && id !== selected ? id : null);
 
+  const push = (next: GameState) => {
+    setHistory((h) => [...h, state].slice(-MAX_HISTORY));
+    setSelected(null);
+    setState(next);
+  };
+
   const onTicket = (ticket: MoveTicket) => {
     if (selected === null) return;
     const next = applyMove(state, map, { to: selected, ticket });
@@ -64,13 +97,21 @@ export function Game({ map, setup, onExit }: GameProps) {
       setUnlocked(false);
       if (next.status === 'running') setHandBack(true);
     }
-    setSelected(null);
-    setState(next);
+    push(next);
   };
 
-  const onDouble = () => {
+  const onDouble = () => push(declareDouble(state));
+
+  const undo = () => {
+    if (!prev || !undoSide) return;
+    if (overlay === 'handBack') {
+      // Schatten nimmt seinen Zug zurück, bevor er das Tablet weitergibt.
+      setHandBack(false);
+      setUnlocked(true);
+    }
+    setHistory((h) => h.slice(0, -1));
     setSelected(null);
-    setState(declareDouble(state));
+    setState(prev);
   };
 
   const quit = () => (running ? setConfirmQuit(true) : onExit());
@@ -94,9 +135,11 @@ export function Game({ map, setup, onExit }: GameProps) {
         selected={selected}
         options={options}
         canDouble={canDeclareDouble(state)}
+        canUndo={overlay === null && undoSide !== null}
         onTicket={onTicket}
         onCancel={() => setSelected(null)}
         onDouble={onDouble}
+        onUndo={undo}
         onNewGame={quit}
       />
 
@@ -112,6 +155,11 @@ export function Game({ map, setup, onExit }: GameProps) {
             <button className="primary big" onClick={() => setUnlocked(true)}>
               Ich bin {state.players[0].name} – aufdecken
             </button>
+            {undoSide === 'detectives' && (
+              <button className="link-btn" onClick={undo}>
+                ↶ Letzten Detektiv-Zug zurücknehmen
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -128,6 +176,11 @@ export function Game({ map, setup, onExit }: GameProps) {
             <button className="primary big" onClick={() => setHandBack(false)}>
               Weiter – {state.players[state.turn].name} ist dran
             </button>
+            {undoSide === 'schatten' && (
+              <button className="link-btn" onClick={undo}>
+                ↶ Schatten-Zug zurücknehmen
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -154,7 +207,7 @@ export function Game({ map, setup, onExit }: GameProps) {
         <div className="overlay">
           <div className="overlay-card">
             <h2>Spiel wirklich beenden?</h2>
-            <p>Der aktuelle Spielstand geht verloren.</p>
+            <p>Der gespeicherte Spielstand wird gelöscht. Zum Pausieren einfach die App schließen – das Spiel wird automatisch gespeichert.</p>
             <div className="overlay-buttons">
               <button className="ghost-btn" onClick={() => setConfirmQuit(false)}>
                 Weiterspielen

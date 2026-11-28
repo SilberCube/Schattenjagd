@@ -8,7 +8,9 @@ auf dem ausgedachten Stadtplan „Nebelhafen". Regeln: siehe [REGELN.md](REGELN.
 npm install      # einmalig
 npm run dev      # Entwicklungsserver (auch im WLAN erreichbar → Tablet)
 npm test         # Tests der Spiellogik
-npm run build    # Produktions-Build
+npm run build    # Produktions-Build (inkl. Service Worker für offline)
+npm run preview  # fertigen Build lokal ansehen
+npm run icons    # App-Icons neu erzeugen
 ```
 
 ## Aufbau
@@ -23,10 +25,23 @@ npm run build    # Produktions-Build
   - `Game.tsx` – Spielablauf inkl. Übergabe-Bildschirmen (Schatten ↔ Detektive)
   - `Board.tsx` + `useZoomPan.ts` – Stadtplan mit Pinch-Zoom und Verschieben
   - `Sidebar.tsx` – Zug-/Ticketwahl, Spieler, Fahrtentafel
+  - `savegame.ts` – automatisches Speichern/Fortsetzen (localStorage)
+  - `useWakeLock.ts` – Bildschirm bleibt während des Spiels an
+- `public/` – Web-App-Manifest und Icons; `vite.config.ts` erzeugt beim Build den Service Worker
 
-## Auf dem Android-Tablet spielen (vorerst)
-PC und Tablet im selben WLAN: `npm run dev` starten und auf dem Tablet die angezeigte
-„Network"-Adresse (z. B. `http://192.168.x.x:5173`) im Chrome öffnen.
+## Auf dem Android-Tablet spielen
+**Schnell im WLAN:** PC und Tablet im selben WLAN, `npm run dev` starten und auf dem Tablet die angezeigte
+„Network"-Adresse (z. B. `http://192.168.x.x:5173`) im Chrome öffnen. Spielstände werden gespeichert,
+offline/Installieren geht so aber nicht (Browser erlauben das nur über HTTPS).
+
+**Als App installieren (offline):** den Ordner `dist/` nach `npm run build` über HTTPS hosten
+(z. B. GitHub Pages, Netlify), die Seite einmal in Chrome auf dem Tablet öffnen → Menü →
+„App installieren". Danach startet Schattenjagd im Vollbild vom Startbildschirm, auch ohne Internet.
+
+## Bedienung
+- **Rückgängig:** Wer gerade am Tablet ist, kann seinen letzten Zug zurücknehmen – Detektive nie über den
+  Schatten-Zug hinweg, der Schatten nur, bevor er das Tablet zurückgibt.
+- **Pausieren:** App einfach schließen. Beim nächsten Start erscheint „Fortsetzen".
 
 ## Fahrplan
 | Phase | Inhalt | Stand |
@@ -34,7 +49,7 @@ PC und Tablet im selben WLAN: `npm run dev` starten und auf dem Tablet die angez
 | 0 | Regeln, Testkarte | ✅ |
 | 1 | Spiellogik + Tests | ✅ |
 | 2 | Tablet-Oberfläche (Hot-Seat, Übergabe-Bildschirm, Fahrtentafel) | ✅ |
-| 3 | Feinschliff: Animationen, Rückgängig, Spielstand speichern, PWA/offline | offen |
+| 3 | Feinschliff: Animationen, Rückgängig, Spielstand speichern, PWA/offline | ✅ |
 | 4 | Karten-Editor, größere Karte | offen |
 | 5 | Hybrid-/Online-Modus | offen |
 | 6 | KI-Gegner, Statistiken, Sound | offen |

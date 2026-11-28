@@ -109,30 +109,39 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
           const n = shared ? { ...node, x: node.x + (i === 0 ? -16 : 16) } : node;
           const ghost = i === 0 && schatten === 'ghost';
           const active = activeIndex === i;
+          // Position als CSS-Transform, damit Züge als Bewegung animiert werden.
           return (
-            <g key={p.id} className="piece" pointerEvents="none">
-              <path
-                d={`M ${n.x} ${n.y - 18} l -13 -22 a 15 15 0 1 1 26 0 z`}
-                fill={ghost ? 'rgba(255, 46, 77, 0.3)' : playerColor(i)}
-                stroke={i === 0 ? '#ff2e4d' : '#14161c'}
-                strokeWidth={active ? 4 : 2.5}
-                strokeDasharray={ghost ? '5 4' : undefined}
-              />
-              <text
-                x={n.x}
-                y={n.y - 41}
+            <g
+              key={p.id}
+              className={active ? 'piece active' : 'piece'}
+              pointerEvents="none"
+              style={{ transform: `translate(${n.x}px, ${n.y}px)` }}
+            >
+              <ellipse cx={0} cy={-1} rx={9} ry={4} fill="rgba(0,0,0,0.35)" />
+              <g className="pin">
+                <path
+                  d="M 0 -18 l -13 -22 a 15 15 0 1 1 26 0 z"
+                  fill={ghost ? 'rgba(255, 46, 77, 0.3)' : playerColor(i)}
+                  stroke={i === 0 ? '#ff2e4d' : '#14161c'}
+                  strokeWidth={active ? 4 : 2.5}
+                  strokeDasharray={ghost ? '5 4' : undefined}
+                />
+                <text
+                  x={0}
+                  y={-41}
                 textAnchor="middle"
                 fontSize={15}
                 fontWeight={800}
                 fill={i === 0 ? '#fff' : '#14161c'}
               >
-                {i === 0 ? (ghost ? '?' : 'S') : i}
-              </text>
-              {ghost && ghostRound != null && (
-                <text x={n.x + 20} y={n.y - 55} fontSize={13} fontWeight={700} fill="#ff2e4d">
-                  R{ghostRound}
+                  {i === 0 ? (ghost ? '?' : 'S') : i}
                 </text>
-              )}
+                {ghost && ghostRound != null && (
+                  <text x={20} y={-55} fontSize={13} fontWeight={700} fill="#ff2e4d">
+                    R{ghostRound}
+                  </text>
+                )}
+              </g>
             </g>
           );
         })}

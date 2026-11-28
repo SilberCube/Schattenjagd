@@ -109,3 +109,17 @@ input { font: inherit; }
   .sidebar { width: 100%; height: 44%; }
   .logboard { grid-template-columns: repeat(11, 1fr); }
 }
+
+/* Phase 3: Figuren-Animation, Rückgängig, Fortsetzen */
+.piece { transition: transform 0.6s cubic-bezier(0.45, 0, 0.2, 1); }
+.piece.active .pin { animation: hop 1.6s ease-in-out infinite; }
+@keyframes hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .piece { transition: none; }
+  .piece.active .pin, .pulse { animation: none; }
+}
+.link-btn { background: none; color: var(--muted); padding: 10px 8px; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn:active { color: #fff; }
+.overlay-card .link-btn { display: block; margin: 14px auto 0; }
+.ghost-btn.big { width: 100%; padding: 16px; font-size: 17px; margin-top: 12px; }
+.resume-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--panel-2); border: 2px solid var(--accent); border-radius: 12px; padding: 12px 14px; margin: 4px 0 16px; text-align: left; }

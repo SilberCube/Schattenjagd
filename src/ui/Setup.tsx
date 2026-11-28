@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { MAX_DETECTIVES, MIN_DETECTIVES } from '../game';
+import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
 
 export interface SetupResult {
@@ -7,7 +8,13 @@ export interface SetupResult {
   detectiveNames: string[];
 }
 
-export function Setup({ onStart }: { onStart: (r: SetupResult) => void }) {
+interface SetupProps {
+  saved: SavedGame | null;
+  onStart: (r: SetupResult) => void;
+  onResume: () => void;
+}
+
+export function Setup({ saved, onStart, onResume }: SetupProps) {
   const [schattenName, setSchattenName] = useState('Schatten');
   const [names, setNames] = useState(['Detektiv 1', 'Detektiv 2', 'Detektiv 3']);
 
@@ -25,6 +32,22 @@ export function Setup({ onStart }: { onStart: (r: SetupResult) => void }) {
       <div className="setup-card">
         <h1>SCHATTENJAGD</h1>
         <p className="subtitle">Ein Schatten. Eine Stadt. Keine Spur.</p>
+
+        {saved && (
+          <div className="resume-card">
+            <div>
+              <strong>Laufendes Spiel</strong>
+              <div className="muted small">
+                Runde {saved.state.round} · {saved.setup.schattenName} gegen {saved.setup.detectiveNames.length}{' '}
+                {saved.setup.detectiveNames.length === 1 ? 'Detektiv' : 'Detektive'} ·{' '}
+                {new Date(saved.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
+              </div>
+            </div>
+            <button className="primary" onClick={onResume}>
+              Fortsetzen
+            </button>
+          </div>
+        )}
 
         <label className="field">
           <span className="dot" style={{ background: playerColor(0), borderColor: '#ff2e4d' }} />
@@ -53,9 +76,10 @@ export function Setup({ onStart }: { onStart: (r: SetupResult) => void }) {
           </label>
         ))}
 
-        <button className="primary big" onClick={start}>
-          Spiel starten
+        <button className={saved ? 'ghost-btn big' : 'primary big'} onClick={start}>
+          {saved ? 'Neues Spiel starten' : 'Spiel starten'}
         </button>
+        {saved && <p className="hint">Ein neues Spiel überschreibt den gespeicherten Spielstand.</p>}
         <p className="hint">Ein Spieler kann auch mehrere Detektive steuern.</p>
       </div>
     </div>

@@ -8,15 +8,29 @@ interface SidebarProps {
   selected: number | null;
   options: Move[];
   canDouble: boolean;
+  canUndo: boolean;
   onTicket: (t: MoveTicket) => void;
   onCancel: () => void;
   onDouble: () => void;
+  onUndo: () => void;
   onNewGame: () => void;
 }
 
 const MOVE_TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'schatten'];
 
-export function Sidebar({ view, secret, selected, options, canDouble, onTicket, onCancel, onDouble, onNewGame }: SidebarProps) {
+export function Sidebar({
+  view,
+  secret,
+  selected,
+  options,
+  canDouble,
+  canUndo,
+  onTicket,
+  onCancel,
+  onDouble,
+  onUndo,
+  onNewGame,
+}: SidebarProps) {
   const running = view.status === 'running';
   const current = view.players[view.turn];
   const isSchatten = view.turn === 0;
@@ -75,6 +89,12 @@ export function Sidebar({ view, secret, selected, options, canDouble, onTicket, 
           {isSchatten && secret && canDouble && selected === null && (
             <button className="double-btn" onClick={onDouble}>
               Doppelzug einsetzen ({current.tickets.doppel})
+            </button>
+          )}
+
+          {canUndo && selected === null && (
+            <button className="link-btn" onClick={onUndo}>
+              ↶ Letzten Zug zurücknehmen
             </button>
           )}
         </section>
