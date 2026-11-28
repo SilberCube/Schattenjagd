@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { UNKNOWN, legalMoves } from '../game';
+import { generateNebelhafen } from '../game/generator';
+import type { ClientMessage } from './protocol';
+import { RoomError, createRoom, handleMessage, roomMap, viewFor } from './room';
+import type { Room } from './room';
+
+const MAP = generateNebelhafen();
+const HOST = 'host-token-0000000001';
+const PHONE = 'phone-token-000000002';
+const OTHER = 'other-token-000000003';
+
+const send = (room: Room, token: string, ...msgs: ClientMessage[]) => msgs.reduce((r, m) => handleMessage(r, token, m), room);
+
+/** Hybrid: Tablet (Gastgeber) spielt alle Detektive, Handy den Schatten. */
+function hybridGame(): Room {
+  let r = createRoom('ABCD', HOST, 'Nebelhafen', MAP);
+  r = send(r, HOST, { t: 'count', detectives: 2 }, { t: 'claim', seat: 1, name: 'Anna' }, { t: 'claim', seat: 2 });
+  r = send(r, PHONE, { t: 'claim', seat: 0, name: 'Max' });
+  return send(r, HOST, { t: 'start' });
+}
+
+describe('Spielraum', () => {
+  it('Warteraum: Plätze belegen, Namen, starten', () => {
+    const r = hybridGame();
+    expect(r.phase).toBe('game');
+    expect(r.game!.players.map((p) => p.name)).toEqual(['Max', 'Anna', 'Detektiv 2']);
+  });
+
+  it('nur der Gastgeber startet, und erst wenn alle Plätze belegt sind', () => {
+    let r = createRoom('ABCD', HOST, 'Nebelhafen', MAP);
+    r = send(r, HOST, { t: 'count', detectives: 1 }, { t: 'claim', seat: 1 });
+    expect(() => send(r, HOST, { t: 'start' })).toThrow(/noch frei/);
+    r = send(r, PHONE, { t: 'claim', seat: 0 });
+    expect(() => send(r, PHONE, { t: 'start' })).toThrow(RoomError);
+  });
+
+  it('der Schatten braucht ein eigenes Gerät', () => {
+    let r = createRoom('ABCD', HOST, 'Nebelhafen', MAP);
+    r = send(r, HOST, { t: 'claim', seat: 1 });
+    expect(() => send(r, HOST, { t: 'claim', seat: 0 })).toThrow(/eigenes Gerät/);
+    r = send(r, PHONE, { t: 'claim', seat: 0 });
+    expect(() => send(r, PHONE, { t: 'claim', seat: 2 })).toThrow(/Schatten/);
+    expect(() => send(r, OTHER, { t: 'claim', seat: 1 })).toThrow(/belegt/);
+  });
+
+  it('Detektiv-Geräte sehen den Schatten nicht, das Schatten-Gerät schon', () => {
+    const r = hybridGame();
+    const online = new Set([HOST, PHONE]);
+    const tablet = viewFor(r, HOST, online);
+    const phone = viewFor(r, PHONE, online);
+    expect(tablet.game!.players[0].position).toBe(UNKNOWN);
+    expect(tablet.game!.schattenStart).toBe(UNKNOWN);
+    expect(phone.game!.players[0].position).toBe(r.game!.players[0].position);
+    expect(JSON.stringify(tablet)).not.toContain(`"schattenStart":${r.game!.schattenStart}`);
+    expect(tablet.seats.filter((s) => s.mine).map((s) => s.index)).toEqual([1, 2]);
+    expect(phone.seats[0]).toMatchObject({ mine: true, online: true, name: 'Max' });
+  });
+
+  it('nur wer am Zug ist, darf ziehen – und nur gültig', () => {
+    let r = hybridGame();
+    const move = legalMoves(r.game!, roomMap(r))[0];
+    expect(() => send(r, HOST, { t: 'move', move })).toThrow(/nicht am Zug/);
+    expect(() => send(r, PHONE, { t: 'move', move: { to: 99999, ticket: 'rad' } })).toThrow(/Ungültiger Zug/);
+    r = send(r, PHONE, { t: 'move', move });
+    expect(r.game!.turn).toBe(1);
+    expect(r.game!.round).toBe(1);
+  });
+
+  it('Rückgängig: Detektiv den eigenen Zug, Schatten nicht nach Abgabe', () => {
+    let r = hybridGame();
+    r = send(r, PHONE, { t: 'move', move: legalMoves(r.game!, roomMap(r))[0] });
+    expect(viewFor(r, PHONE, new Set()).canUndo).toBe(false);
+    expect(() => send(r, PHONE, { t: 'undo' })).toThrow();
+    const before = r.game!;
+    r = send(r, HOST, { t: 'move', move: legalMoves(r.game!, roomMap(r))[0] });
+    expect(viewFor(r, HOST, new Set()).canUndo).toBe(true);
+    r = send(r, HOST, { t: 'undo' });
+    expect(r.game).toEqual(before);
+  });
+
+  it('Gastgeber kann den Platz eines verlorenen Geräts freigeben', () => {
+    let r = hybridGame();
+    r = send(r, HOST, { t: 'release', seat: 0 });
+    r = send(r, OTHER, { t: 'claim', seat: 0 });
+    expect(viewFor(r, OTHER, new Set()).seats[0].mine).toBe(true);
+    // Fremde dürfen das nicht
+    expect(send(r, PHONE, { t: 'release', seat: 1 }).holders[1]).toBe(HOST);
+  });
+
+  it('weniger Detektive gibt überzählige Plätze frei', () => {
+    let r = createRoom('ABCD', HOST, 'Nebelhafen', MAP);
+    r = send(r, OTHER, { t: 'claim', seat: 3 });
+    r = send(r, HOST, { t: 'count', detectives: 2 });
+    expect(r.holders[3]).toBeUndefined();
+  });
+});

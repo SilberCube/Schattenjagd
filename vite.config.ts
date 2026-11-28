@@ -112,7 +112,10 @@ export default defineConfig({
   // Relative Pfade: läuft auch in einem Unterordner (z. B. GitHub Pages).
   base: './',
   plugins: [react(), serviceWorker(), mapEditorSave()],
+  // Online-Modus im Entwicklungsserver: Anfragen an den lokalen Cloudflare-Server (npm run server)
+  server: { proxy: { '/api': { target: 'http://localhost:8787', ws: true } } },
   test: {
     environment: 'node',
+    include: ['src/**/*.test.ts'],
   },
 } as never);

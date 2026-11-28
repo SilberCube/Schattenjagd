@@ -5,24 +5,30 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p server/tsconfig.json && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
     "test:watch": "vitest",
     "icons": "node scripts/make-icons.mjs",
-    "map": "node scripts/generate-map.ts"
+    "map": "node scripts/generate-map.ts",
+    "server": "npm run build && wrangler dev --ip 0.0.0.0 --port 8787",
+    "deploy:server": "npm run build && wrangler deploy",
+    "test:server": "vitest run --config scripts/vitest.server.config.ts"
   },
   "dependencies": {
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261128.1",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.0"
   }
 }

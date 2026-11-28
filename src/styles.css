@@ -159,3 +159,30 @@ button:disabled { opacity: 0.4; cursor: default; }
 .editor svg:not(.tool-bewegen) .node { cursor: pointer; }
 .chip.wide { width: auto; padding: 0 14px; font-size: 15px; }
 .editor-link { display: block; margin: 8px auto 0; }
+
+/* Phase 5: Online & Hybrid */
+.mode-tabs { display: flex; gap: 8px; margin: 0 0 14px; }
+.mode-tabs .tool-chip { flex: 1; padding: 12px; font-size: 15px; }
+.join-row { display: flex; gap: 8px; margin-top: 12px; }
+.join-row input { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 2px solid var(--panel-2); border-radius: 12px; padding: 12px 14px; font-size: 22px; font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; }
+.join-row input:focus { outline: none; border-color: var(--accent); }
+.hint.left { text-align: left; line-height: 1.45; }
+.lobby-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.room-code { font-size: 44px; font-weight: 900; letter-spacing: 0.14em; line-height: 1.1; }
+.qr { border-radius: 8px; flex-shrink: 0; }
+.link-btn.inline { padding: 0; font-size: inherit; }
+.seats { list-style: none; margin: 14px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.seat { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; background: var(--panel-2); border-radius: 12px; padding: 8px 10px; border: 2px solid transparent; }
+.seat.mine { border-color: var(--rad); }
+.seat input { min-width: 0; background: var(--bg); color: var(--text); border: 1px solid #3a3f4b; border-radius: 8px; padding: 7px 9px; }
+.seat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat-status { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.offline { color: #ff8a9b; font-size: 13px; }
+.toast.net { top: auto; bottom: 14px; }
+.toast.seat-free { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.setup-card h2 { margin: 0 0 8px; }
+@media (max-width: 420px) {
+  .room-code { font-size: 34px; }
+  .seat { grid-template-columns: auto 1fr auto; }
+  .seat-status { display: none; }
+}

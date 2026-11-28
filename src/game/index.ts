@@ -3,7 +3,7 @@ export * from './rules';
 export * from './engine';
 export * from './view';
 export { NEBELHAFEN, NEBELHAFEN_DATA, ANCHORS, buildMap } from './map';
-export { buildGameMap, mapHash, parseMapData, serializeMapData } from './mapData';
+export { buildGameMap, mapDataOf, mapHash, parseMapData, serializeMapData } from './mapData';
 export type { MapData } from './mapData';
 export * from './editor';
 export {

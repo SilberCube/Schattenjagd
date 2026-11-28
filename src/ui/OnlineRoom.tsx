@@ -1,0 +1,344 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  MAX_DETECTIVES,
+  MIN_DETECTIVES,
+  canDeclareDouble,
+  lastKnownPosition,
+  legalMoves,
+  schattenRoute,
+} from '../game';
+import type { GameMap, MoveTicket } from '../game';
+import { joinLink, useRoom } from '../online/client';
+import type { RoomConnection } from '../online/client';
+import type { RoomView, SeatView } from '../online/protocol';
+import { Board } from './Board';
+import type { SchattenDisplay } from './Board';
+import { QrCode } from './QrCode';
+import { Sidebar } from './Sidebar';
+import { playerColor } from './theme';
+import { useWakeLock } from './useWakeLock';
+
+interface OnlineRoomProps {
+  code: string;
+  /** forget: Raum gibt es nicht mehr → nicht mehr zum Fortsetzen anbieten. */
+  onLeave: (forget: boolean) => void;
+}
+
+/** Online-/Hybrid-Spiel: Warteraum und Spiel eines Raums. */
+export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
+  const conn = useRoom(code);
+  const onLeave = () => leave(false);
+  const { status, room, map, error } = conn;
+
+  let body;
+  if (status === 'unbekannt') {
+    body = (
+      <div className="setup">
+        <div className="setup-card">
+          <h2>Raum {code} nicht gefunden</h2>
+          <p className="muted">Der Code stimmt nicht, oder der Raum ist abgelaufen (nach 3 Tagen ohne Zug).</p>
+          <button className="primary big" onClick={() => leave(true)}>
+            Zurück
+          </button>
+        </div>
+      </div>
+    );
+  } else if (!room || !map) {
+    body = (
+      <div className="setup">
+        <div className="setup-card">
+          <h2>Raum {code}</h2>
+          <p className="muted">{status === 'getrennt' ? 'Server nicht erreichbar – versuche es weiter …' : 'Verbinde …'}</p>
+          <button className="ghost-btn big" onClick={onLeave}>
+            Abbrechen
+          </button>
+        </div>
+      </div>
+    );
+  } else if (room.phase === 'lobby') {
+    body = <Lobby room={room} conn={conn} onLeave={onLeave} />;
+  } else {
+    body = <OnlineGame room={room} map={map} conn={conn} onLeave={onLeave} />;
+  }
+
+  return (
+    <>
+      {body}
+      {status === 'getrennt' && room && <div className="toast bad net">Verbindung unterbrochen – verbinde neu …</div>}
+      {error && <div className="toast bad">{error}</div>}
+    </>
+  );
+}
+
+// ---------- Warteraum ----------
+
+function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; onLeave: () => void }) {
+  const { send } = conn;
+  const link = joinLink(room.code);
+  const [copied, setCopied] = useState(false);
+  const mineCount = room.seats.filter((s) => s.mine).length;
+  const allTaken = room.seats.every((s) => s.taken);
+
+  const share = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'Schattenjagd', text: `Spiel mit! Raum ${room.code}`, url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
+    } catch {
+      // Teilen abgebrochen
+    }
+  };
+
+  /** Hybrid in einem Tipp: dieses Gerät übernimmt alle freien Detektiv-Plätze. */
+  const takeAllDetectives = () => {
+    for (const s of room.seats) if (s.index > 0 && !s.taken) send({ t: 'claim', seat: s.index });
+  };
+
+  return (
+    <div className="setup">
+      <div className="setup-card lobby">
+        <div className="lobby-head">
+          <div>
+            <div className="muted small">Raum-Code</div>
+            <div className="room-code">{room.code}</div>
+            <div className="muted small">Karte: {room.mapName}</div>
+          </div>
+          <QrCode text={link} size={132} />
+        </div>
+        <p className="hint left">
+          Mitspieler scannen den QR-Code oder geben den Code unter „Online-Spiel beitreten" ein.{' '}
+          <button className="link-btn inline" onClick={share}>
+            {copied ? 'Link kopiert ✓' : 'Link teilen'}
+          </button>
+        </p>
+
+        {room.host && (
+          <div className="count-row">
+            <span>Detektive</span>
+            {Array.from({ length: MAX_DETECTIVES - MIN_DETECTIVES + 1 }, (_, i) => i + MIN_DETECTIVES).map((n) => (
+              <button
+                key={n}
+                className={n === room.detectiveCount ? 'chip active' : 'chip'}
+                onClick={() => send({ t: 'count', detectives: n })}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <ul className="seats">
+          {room.seats.map((s) => (
+            <SeatRow key={s.index} seat={s} host={room.host} send={send} blocked={s.index === 0 ? mineCount > 0 : room.seats[0].mine} />
+          ))}
+        </ul>
+
+        {!room.seats[0].mine && room.seats.some((s) => s.index > 0 && !s.taken) && (
+          <button className="ghost-btn big" onClick={takeAllDetectives}>
+            Alle freien Detektive auf diesem Gerät
+          </button>
+        )}
+
+        {room.host ? (
+          <button className="primary big" disabled={!allTaken} onClick={() => send({ t: 'start' })}>
+            {allTaken ? 'Spiel starten' : 'Warte, bis alle Plätze belegt sind'}
+          </button>
+        ) : (
+          <p className="hint">{allTaken ? 'Gleich geht es los – der Gastgeber startet das Spiel.' : 'Warte auf weitere Mitspieler …'}</p>
+        )}
+        <p className="hint">
+          Hybrid: Das Tablet übernimmt alle Detektive, der Schatten spielt geheim am eigenen Handy.
+        </p>
+        <button className="link-btn editor-link" onClick={onLeave}>
+          Raum verlassen
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SeatRow({ seat, host, send, blocked }: { seat: SeatView; host: boolean; send: RoomConnection['send']; blocked: boolean }) {
+  const [name, setName] = useState(seat.name);
+  const editing = useRef(false);
+  useEffect(() => {
+    if (!editing.current) setName(seat.name);
+  }, [seat.name]);
+  const canEdit = seat.mine || host;
+  const commit = () => {
+    editing.current = false;
+    if (name.trim() !== seat.name) send({ t: 'rename', seat: seat.index, name });
+  };
+  return (
+    <li className={seat.mine ? 'seat mine' : 'seat'}>
+      <span className="dot" style={{ background: playerColor(seat.index), borderColor: seat.index === 0 ? '#ff2e4d' : undefined }} />
+      {canEdit ? (
+        <input
+          value={name}
+          maxLength={16}
+          onFocus={() => (editing.current = true)}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+      ) : (
+        <span className="seat-name">{seat.name}</span>
+      )}
+      <span className="seat-status">
+        {seat.mine ? 'dieses Gerät' : seat.taken ? (seat.online ? 'belegt' : 'belegt · offline') : 'frei'}
+      </span>
+      {seat.mine ? (
+        <button className="ghost-btn small-btn" onClick={() => send({ t: 'release', seat: seat.index })}>
+          Freigeben
+        </button>
+      ) : !seat.taken ? (
+        <button className="primary small-btn" disabled={blocked} onClick={() => send({ t: 'claim', seat: seat.index, name })}>
+          Übernehmen
+        </button>
+      ) : host ? (
+        <button className="ghost-btn small-btn" onClick={() => send({ t: 'release', seat: seat.index })}>
+          Rauswerfen
+        </button>
+      ) : (
+        <span className="small-btn" />
+      )}
+    </li>
+  );
+}
+
+// ---------- Spiel ----------
+
+function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap; conn: RoomConnection; onLeave: () => void }) {
+  const { send } = conn;
+  const view = room.game!;
+  const [selected, setSelected] = useState<number | null>(null);
+  const [endClosed, setEndClosed] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const running = view.status === 'running';
+  useWakeLock(running);
+
+  const mySeats = room.seats.filter((s) => s.mine).map((s) => s.index);
+  const myTurn = running && mySeats.includes(view.turn);
+  const isSchattenDevice = mySeats.includes(0);
+  const secret = isSchattenDevice || !running;
+
+  // Zug kam vom Server zurück (oder jemand anderes ist dran) → Auswahl aufheben
+  useEffect(() => setSelected(null), [view.turn, view.round, view.double]);
+  // Kurzes Vibrieren, wenn dieses Gerät an die Reihe kommt
+  useEffect(() => {
+    if (myTurn) navigator.vibrate?.(120);
+  }, [myTurn, view.turn]);
+  // Neues Spiel (Revanche) → Endbildschirm wieder zeigen
+  useEffect(() => {
+    if (running) setEndClosed(false);
+  }, [running]);
+
+  const moves = myTurn ? legalMoves(view, map) : [];
+  const targets = [...new Set(moves.map((m) => m.to))];
+  const options = selected === null ? [] : moves.filter((m) => m.to === selected);
+  const lastKnown = lastKnownPosition(view);
+  const lastKnownRound = lastKnown === null ? null : [...view.log].reverse().find((l) => l.revealed)!.round;
+  const schattenDisplay: SchattenDisplay = secret ? 'visible' : lastKnown === null ? 'hidden' : 'ghost';
+  const offline = room.seats.filter((s) => s.taken && !s.online && !s.mine).map((s) => s.index);
+  const free = room.seats.filter((s) => !s.taken).map((s) => s.index);
+
+  const onTicket = (ticket: MoveTicket) => {
+    if (selected === null) return;
+    send({ t: 'move', move: { to: selected, ticket } });
+  };
+
+  return (
+    <div className="game">
+      <Board
+        map={map}
+        view={view}
+        schatten={schattenDisplay}
+        ghostRound={lastKnownRound}
+        activeIndex={running ? view.turn : null}
+        targets={targets}
+        selected={selected}
+        route={secret ? schattenRoute(view) : undefined}
+        onTap={(id) => setSelected(targets.includes(id) && id !== selected ? id : null)}
+      />
+      <Sidebar
+        view={view}
+        secret={secret}
+        selected={selected}
+        options={options}
+        canDouble={myTurn && canDeclareDouble(view)}
+        canUndo={room.canUndo}
+        onTicket={onTicket}
+        onCancel={() => setSelected(null)}
+        onDouble={() => send({ t: 'double' })}
+        onUndo={() => send({ t: 'undo' })}
+        onNewGame={() => (running ? setConfirmLeave(true) : room.host ? send({ t: 'lobby' }) : onLeave())}
+        waitingFor={running && !myTurn ? view.players[view.turn].name : null}
+        offline={offline}
+        endLabel={room.host ? 'Revanche' : 'Raum verlassen'}
+        quitLabel="Raum verlassen"
+      />
+
+      {running && free.length > 0 && (
+        <div className="toast bad net seat-free">
+          {free.map((i) => {
+            const allowed = i === 0 ? mySeats.length === 0 : !isSchattenDevice;
+            return (
+              <span key={i}>
+                Platz „{view.players[i].name}" ist frei{' '}
+                {allowed && (
+                  <button className="ghost-btn small-btn" onClick={() => send({ t: 'claim', seat: i })}>
+                    Übernehmen
+                  </button>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {!running && !endClosed && (
+        <div className="overlay">
+          <div className="overlay-card">
+            <div className="overlay-icon">{view.status === 'detectives_won' ? '🚔' : '🌫️'}</div>
+            <h2>{view.status === 'detectives_won' ? 'Die Detektive gewinnen!' : 'Der Schatten entkommt!'}</h2>
+            <p>{view.endReason}</p>
+            <div className="overlay-buttons">
+              <button className="ghost-btn" onClick={() => setEndClosed(true)}>
+                Route ansehen
+              </button>
+              {room.host ? (
+                <button className="primary" onClick={() => send({ t: 'lobby' })}>
+                  Revanche
+                </button>
+              ) : (
+                <button className="primary" onClick={onLeave}>
+                  Raum verlassen
+                </button>
+              )}
+            </div>
+            {!room.host && <p className="muted small">Für eine Revanche bleibt einfach im Raum – der Gastgeber startet sie.</p>}
+          </div>
+        </div>
+      )}
+
+      {confirmLeave && (
+        <div className="overlay">
+          <div className="overlay-card">
+            <h2>Raum verlassen?</h2>
+            <p>Das Spiel läuft auf dem Server weiter. Mit dem Code {room.code} kommst du jederzeit zurück auf deine Plätze.</p>
+            <div className="overlay-buttons">
+              <button className="ghost-btn" onClick={() => setConfirmLeave(false)}>
+                Weiterspielen
+              </button>
+              <button className="primary danger" onClick={onLeave}>
+                Verlassen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

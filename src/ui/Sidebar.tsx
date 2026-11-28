@@ -14,6 +14,13 @@ interface SidebarProps {
   onDouble: () => void;
   onUndo: () => void;
   onNewGame: () => void;
+  /** Online: Name dessen, auf den dieses Gerät wartet (statt „Tippe auf ein Feld“). */
+  waitingFor?: string | null;
+  /** Online: Plätze, deren Gerät gerade nicht verbunden ist. */
+  offline?: number[];
+  /** Beschriftung des Knopfs am Spielende bzw. ganz unten. */
+  endLabel?: string;
+  quitLabel?: string;
 }
 
 const MOVE_TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'schatten'];
@@ -30,6 +37,10 @@ export function Sidebar({
   onDouble,
   onUndo,
   onNewGame,
+  waitingFor,
+  offline = [],
+  endLabel = 'Neues Spiel',
+  quitLabel = 'Spiel beenden',
 }: SidebarProps) {
   const running = view.status === 'running';
   const current = view.players[view.turn];
@@ -61,7 +72,9 @@ export function Sidebar({
             <div className="badge">Doppelzug – {view.double === 'first' ? '1.' : '2.'} Zug</div>
           )}
 
-          {selected === null ? (
+          {waitingFor ? (
+            <p className="muted small">Warte auf {waitingFor} …</p>
+          ) : selected === null ? (
             <p className="muted small">Tippe auf ein leuchtendes Feld.</p>
           ) : (
             <div className="ticket-choice">
@@ -103,7 +116,7 @@ export function Sidebar({
           <div className="turn-title">{view.status === 'detectives_won' ? 'Detektive gewinnen' : 'Schatten entkommt'}</div>
           <p className="small">{view.endReason}</p>
           <button className="primary" onClick={onNewGame}>
-            Neues Spiel
+            {endLabel}
           </button>
         </section>
       )}
@@ -120,6 +133,7 @@ export function Sidebar({
                   {p.name}
                   {i > 0 && p.position !== UNKNOWN && <span className="muted"> · {p.position}</span>}
                   {i === 0 && secret && <span className="muted"> · {p.position}</span>}
+                  {offline.includes(i) && <span className="offline"> · offline</span>}
                 </span>
                 <span className="tickets">
                   {shown.map((t) => (
@@ -179,7 +193,7 @@ export function Sidebar({
       </section>
 
       <button className="ghost-btn quit" onClick={onNewGame}>
-        Spiel beenden
+        {quitLabel}
       </button>
     </aside>
   );

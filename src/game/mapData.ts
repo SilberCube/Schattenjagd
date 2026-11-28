@@ -141,3 +141,15 @@ export const SCHATTEN_STARTS = ${json(m.schattenStarts)};
 export const DETECTIVE_STARTS = ${json(m.detectiveStarts)};
 `;
 }
+
+/** Kartendaten einer Spielkarte (Umkehrung von buildGameMap). */
+export function mapDataOf(map: GameMap): MapData {
+  return {
+    nodes: map.nodes,
+    edges: map.edges,
+    lines: map.lines ?? [],
+    anchors: {},
+    schattenStarts: map.schattenStarts,
+    detectiveStarts: map.detectiveStarts,
+  };
+}

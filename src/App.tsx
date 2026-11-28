@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NEBELHAFEN, buildGameMap } from './game';
 import type { GameMap } from './game';
+import { isRoomCode } from './online/protocol';
+import { activeRoom, rememberRoom, setActiveRoom } from './online/client';
 import { Editor } from './ui/Editor';
+import { OnlineRoom } from './ui/OnlineRoom';
 import { loadCustomMap } from './ui/editorStore';
 import { Game } from './ui/Game';
 import { Setup } from './ui/Setup';
@@ -26,9 +29,26 @@ function savedMap(save: SavedGame): GameMap | null {
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [editing, setEditing] = useState(false);
+  // Online-Raum: aus dem Beitritts-Link (?raum=CODE) oder gewählt
+  const [online, setOnline] = useState<string | null>(() => {
+    const code = new URLSearchParams(location.search).get('raum')?.toUpperCase() ?? '';
+    return isRoomCode(code) ? code : activeRoom();
+  });
+
+  const enterRoom = (code: string) => {
+    rememberRoom(code);
+    setActiveRoom(code);
+    setOnline(code);
+    // Beitritts-Link aus der Adresszeile nehmen, damit Neuladen nicht wieder hineinführt
+    if (location.search) history.replaceState(null, '', location.pathname);
+  };
+  // Über den Beitritts-Link gekommen: Raum merken
+  useEffect(() => {
+    if (online) enterRoom(online);
+  }, []);
   const [gameKey, setGameKey] = useState(0);
   // Beim Öffnen der Setup-Seite immer frisch nachsehen, ob ein laufendes Spiel gespeichert ist.
-  const savedRaw = session || editing ? null : loadGame();
+  const savedRaw = session || editing || online ? null : loadGame();
   const saved = savedRaw && savedMap(savedRaw) ? savedRaw : null;
   const custom = session || editing ? null : loadCustomMap();
 
@@ -38,6 +58,18 @@ export function App() {
   };
 
   if (editing) return <Editor onExit={() => setEditing(false)} />;
+  if (online) return (
+      <OnlineRoom
+        key={online}
+        code={online}
+        onLeave={(forget) => {
+          // Verlassen heißt nicht vergessen: „Fortsetzen“ führt zurück auf die eigenen Plätze
+          if (forget) rememberRoom(null);
+          setActiveRoom(null);
+          setOnline(null);
+        }}
+      />
+    );
 
   if (!session) {
     return (
@@ -50,6 +82,7 @@ export function App() {
         }}
         onResume={() => saved && begin({ setup: saved.setup, map: savedMap(saved)!, saved })}
         onEditor={() => setEditing(true)}
+        onOnline={enterRoom}
       />
     );
   }
