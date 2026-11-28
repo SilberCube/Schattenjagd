@@ -34,9 +34,11 @@ npm run icons    # App-Icons neu erzeugen
 „Network"-Adresse (z. B. `http://192.168.x.x:5173`) im Chrome öffnen. Spielstände werden gespeichert,
 offline/Installieren geht so aber nicht (Browser erlauben das nur über HTTPS).
 
-**Als App installieren (offline):** den Ordner `dist/` nach `npm run build` über HTTPS hosten
-(z. B. GitHub Pages, Netlify), die Seite einmal in Chrome auf dem Tablet öffnen → Menü →
-„App installieren". Danach startet Schattenjagd im Vollbild vom Startbildschirm, auch ohne Internet.
+**Als App installieren (offline):** Die App liegt auf GitHub Pages (HTTPS). Jeder Push auf `main`
+startet `.github/workflows/deploy.yml`: Tests → Build → Veröffentlichen (Dauer ca. 1 Minute).
+Auf dem Tablet die Pages-Adresse einmal in Chrome öffnen → Menü (⋮) → „App installieren".
+Danach startet Schattenjagd im Vollbild vom Startbildschirm, auch ohne Internet. Neue Versionen
+lädt die App im Hintergrund, sobald sie mit Internet gestartet wird; aktiv werden sie beim nächsten Start.
 
 ## Bedienung
 - **Rückgängig:** Wer gerade am Tablet ist, kann seinen letzten Zug zurücknehmen – Detektive nie über den
