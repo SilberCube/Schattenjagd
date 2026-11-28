@@ -32,7 +32,17 @@ export function createGame(map: GameMap, opts: NewGameOptions): GameState {
     })),
   ];
 
-  return { rules, round: 0, turn: 0, players, log: [], double: 'none', status: 'running', endReason: null };
+  return {
+    rules,
+    round: 0,
+    turn: 0,
+    players,
+    schattenStart,
+    log: [],
+    double: 'none',
+    status: 'running',
+    endReason: null,
+  };
 }
 
 export function currentPlayer(s: GameState): Player {

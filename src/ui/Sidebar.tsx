@@ -1,0 +1,154 @@
+import type { GameState, Move, MoveTicket, TicketType } from '../game';
+import { UNKNOWN } from '../game';
+import { TICKET_COLOR, TICKET_LABEL, playerColor } from './theme';
+
+interface SidebarProps {
+  view: GameState;
+  secret: boolean;
+  selected: number | null;
+  options: Move[];
+  canDouble: boolean;
+  onTicket: (t: MoveTicket) => void;
+  onCancel: () => void;
+  onDouble: () => void;
+  onNewGame: () => void;
+}
+
+const MOVE_TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'schatten'];
+
+export function Sidebar({ view, secret, selected, options, canDouble, onTicket, onCancel, onDouble, onNewGame }: SidebarProps) {
+  const running = view.status === 'running';
+  const current = view.players[view.turn];
+  const isSchatten = view.turn === 0;
+  const nextReveal = view.rules.revealRounds.find((r) => r > view.round);
+
+  return (
+    <aside className="sidebar">
+      <div className="round-info">
+        <div>
+          <strong>Runde {Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds)}</strong>
+          <span className="muted"> / {view.rules.maxRounds}</span>
+        </div>
+        {nextReveal && running && (
+          <div className="muted small">
+            Auftauchen in Runde {nextReveal}
+            {nextReveal === view.round + 1 && isSchatten ? ' – jetzt!' : ''}
+          </div>
+        )}
+      </div>
+
+      {running ? (
+        <section className="turn-card" style={{ borderColor: playerColor(view.turn) }}>
+          <div className="turn-title">
+            <span className="dot" style={{ background: playerColor(view.turn), borderColor: isSchatten ? '#ff2e4d' : undefined }} />
+            <span>{current.name} ist am Zug</span>
+          </div>
+          {isSchatten && view.double !== 'none' && (
+            <div className="badge">Doppelzug – {view.double === 'first' ? '1.' : '2.'} Zug</div>
+          )}
+
+          {selected === null ? (
+            <p className="muted small">Tippe auf ein leuchtendes Feld.</p>
+          ) : (
+            <div className="ticket-choice">
+              <div>
+                Nach <strong>Feld {selected}</strong> mit:
+              </div>
+              <div className="ticket-buttons">
+                {options.map((m) => (
+                  <button
+                    key={m.ticket}
+                    className="ticket-btn"
+                    style={{ background: TICKET_COLOR[m.ticket] }}
+                    onClick={() => onTicket(m.ticket)}
+                  >
+                    {TICKET_LABEL[m.ticket]}
+                  </button>
+                ))}
+                <button className="ghost-btn" onClick={onCancel}>
+                  Abbrechen
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isSchatten && secret && canDouble && selected === null && (
+            <button className="double-btn" onClick={onDouble}>
+              Doppelzug einsetzen ({current.tickets.doppel})
+            </button>
+          )}
+        </section>
+      ) : (
+        <section className="turn-card">
+          <div className="turn-title">{view.status === 'detectives_won' ? 'Detektive gewinnen' : 'Schatten entkommt'}</div>
+          <p className="small">{view.endReason}</p>
+          <button className="primary" onClick={onNewGame}>
+            Neues Spiel
+          </button>
+        </section>
+      )}
+
+      <section>
+        <h3>Spieler</h3>
+        <ul className="players">
+          {view.players.map((p, i) => {
+            const shown: TicketType[] = i === 0 && !secret ? ['schatten', 'doppel'] : i === 0 ? [...MOVE_TICKETS, 'doppel'] : ['rad', 'tram', 'metro'];
+            return (
+              <li key={p.id} className={i === view.turn && running ? 'active' : ''}>
+                <span className="dot" style={{ background: playerColor(i), borderColor: i === 0 ? '#ff2e4d' : undefined }} />
+                <span className="pname">
+                  {p.name}
+                  {i > 0 && p.position !== UNKNOWN && <span className="muted"> · {p.position}</span>}
+                  {i === 0 && secret && <span className="muted"> · {p.position}</span>}
+                </span>
+                <span className="tickets">
+                  {shown.map((t) => (
+                    <span key={t} className="tk" style={{ background: TICKET_COLOR[t] }} title={TICKET_LABEL[t]}>
+                      {p.tickets[t]}
+                    </span>
+                  ))}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section>
+        <h3>Fahrtentafel</h3>
+        <div className="logboard">
+          {Array.from({ length: view.rules.maxRounds }, (_, i) => i + 1).map((round) => {
+            const entry = view.log[round - 1];
+            const reveal = view.rules.revealRounds.includes(round);
+            const posShown = entry && entry.position !== UNKNOWN;
+            return (
+              <div
+                key={round}
+                className={`slot${reveal ? ' reveal' : ''}${entry ? ' used' : ''}`}
+                style={entry ? { background: TICKET_COLOR[entry.ticket] } : undefined}
+                title={entry ? TICKET_LABEL[entry.ticket] : undefined}
+              >
+                <span className="slot-round">{round}</span>
+                <span className="slot-pos">{posShown ? entry.position : reveal ? '👁' : ''}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="legend small">
+          {MOVE_TICKETS.map((t) => (
+            <span key={t}>
+              <i className="swatch" style={{ background: TICKET_COLOR[t] }} /> {t === 'rad' ? 'Rad = Straßen' : TICKET_LABEL[t]}
+            </span>
+          ))}
+          <span>
+            <i className="swatch" style={{ background: 'repeating-linear-gradient(90deg, var(--faehre) 0 6px, transparent 6px 10px)' }} /> Fähre
+          </span>
+        </div>
+      </section>
+
+      <button className="ghost-btn quit" onClick={onNewGame}>
+        Spiel beenden
+      </button>
+    </aside>
+  );
+}

@@ -71,6 +71,8 @@ export interface GameState {
   /** Index in players; 0 ist immer der Schatten. */
   turn: number;
   players: Player[];
+  /** Startfeld des Schattens (geheim, für die Routen-Anzeige am Spielende). */
+  schattenStart: number;
   log: LogEntry[];
   double: 'none' | 'first' | 'second';
   status: GameStatus;

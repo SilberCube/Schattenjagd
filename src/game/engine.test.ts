@@ -195,6 +195,7 @@ describe('detectiveView', () => {
     expect(v.players[0].position).toBe(UNKNOWN);
     expect(v.log[0].position).toBe(UNKNOWN);
     expect(v.log[0].ticket).toBe('rad');
+    expect(v.schattenStart).toBe(UNKNOWN);
     expect(s.players[0].position).toBe(2); // Original unverändert
   });
 });

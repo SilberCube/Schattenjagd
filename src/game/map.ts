@@ -15,6 +15,20 @@ const COLS = 10;
 const ROWS = 6;
 const RIVER_BETWEEN = 2; // Fluss zwischen Reihe 2 und 3
 
+/** Gesamtbreite inkl. Hafen/Meer am Ostrand. */
+export const MAP_WIDTH = 1100;
+const RIVER_BASE_Y = (70 + RIVER_BETWEEN * 110 + 70 + (RIVER_BETWEEN + 1) * 110 + 20) / 2;
+
+/** Mittellinie des Flusses an Stelle x. */
+export function riverCenterY(x: number): number {
+  return RIVER_BASE_Y + Math.sin(x / 120) * 14;
+}
+
+/** Halbe Flussbreite an Stelle x (leicht schwankend). */
+export function riverHalfWidth(x: number): number {
+  return 25 + Math.sin(x / 90 + 1) * 4;
+}
+
 /** Feld-ID aus Reihe/Spalte. */
 export const nodeId = (r: number, c: number) => r * COLS + c + 1;
 
@@ -103,13 +117,12 @@ export function buildMap(): GameMap {
     adjacency[e.b].push({ to: e.a, transport: e.transport });
   }
 
-  const riverY = (70 + RIVER_BETWEEN * 110 + 70 + (RIVER_BETWEEN + 1) * 110 + 20) / 2;
   const river: [number, number][] = [];
-  for (let x = 0; x <= 1000; x += 50) river.push([x, Math.round(riverY + Math.sin(x / 120) * 14)]);
+  for (let x = -20; x <= MAP_WIDTH; x += 20) river.push([x, riverCenterY(x)]);
 
   return {
     name: 'Nebelhafen',
-    width: 1000,
+    width: MAP_WIDTH,
     height: 720,
     nodes,
     edges,

@@ -9,6 +9,11 @@ export function lastKnownPosition(s: GameState): number | null {
   return null;
 }
 
+/** Komplette Route des Schattens (Startfeld + alle Züge). Nur mit dem echten Zustand aufrufen. */
+export function schattenRoute(s: GameState): number[] {
+  return [s.schattenStart, ...s.log.map((l) => l.position)];
+}
+
 /**
  * Was die Detektive sehen dürfen: Schatten-Position und nicht aufgedeckte
  * Fahrtentafel-Einträge werden versteckt. Nach Spielende ist alles sichtbar.
@@ -17,6 +22,7 @@ export function detectiveView(s: GameState): GameState {
   if (s.status !== 'running') return s;
   const v = structuredClone(s);
   v.players[0].position = lastKnownPosition(s) ?? UNKNOWN;
+  v.schattenStart = UNKNOWN;
   for (const entry of v.log) if (!entry.revealed) entry.position = UNKNOWN;
   return v;
 }
