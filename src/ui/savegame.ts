@@ -1,10 +1,12 @@
-import type { GameState } from '../game';
+import type { GameState, MapData } from '../game';
 import type { SetupResult } from './Setup';
 
 /** Gespeicherter Spielstand – überlebt Neuladen, App-Wechsel und leeren Akku. */
 export interface SavedGame {
   version: 1;
   mapName: string;
+  /** Die gespielte Karte – so lässt sich das Spiel fortsetzen, auch wenn die Karte inzwischen bearbeitet wurde. */
+  map?: MapData;
   setup: SetupResult;
   state: GameState;
   /** Frühere Zustände für „Rückgängig" (ältester zuerst). */
@@ -18,12 +20,12 @@ const KEY = 'schattenjagd.save.v2'; // v2: Karte mit 150 Feldern
 /** Mehr Rückgängig-Schritte braucht niemand – hält den Speicher klein. */
 export const MAX_HISTORY = 60;
 
-export function loadGame(mapName: string): SavedGame | null {
+export function loadGame(): SavedGame | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const save = JSON.parse(raw) as SavedGame;
-    if (save?.version !== 1 || save.mapName !== mapName || save.state?.status !== 'running') return null;
+    if (save?.version !== 1 || typeof save.mapName !== 'string' || save.state?.status !== 'running') return null;
     if (!Array.isArray(save.history) || !Array.isArray(save.state.players)) return null;
     return save;
   } catch {

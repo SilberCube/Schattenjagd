@@ -2,7 +2,10 @@ export * from './types';
 export * from './rules';
 export * from './engine';
 export * from './view';
-export { NEBELHAFEN, ANCHORS, buildMap } from './map';
+export { NEBELHAFEN, NEBELHAFEN_DATA, ANCHORS, buildMap } from './map';
+export { buildGameMap, mapHash, parseMapData, serializeMapData } from './mapData';
+export type { MapData } from './mapData';
+export * from './editor';
 export {
   MAP_WIDTH,
   MAP_HEIGHT,

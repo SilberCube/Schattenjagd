@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { coastX, riverCenterY, riverHalfWidth } from '../game';
+import { coastX, mapHash, riverCenterY, riverHalfWidth } from '../game';
 import type { GameMap } from '../game';
 import { COLORS, generateCitySvg } from './cityGenerator';
 import { LABELS } from './nebelhafenDecor';
@@ -19,7 +19,8 @@ const memo_ = new Map<string, Promise<string>>();
  * Fällt auf das SVG selbst zurück, wenn das Rastern scheitert.
  */
 function renderCityImage(map: GameMap): Promise<string> {
-  const key = `${map.name}-${map.width}x${map.height}-${CITY_VERSION}`;
+  // Inhalt der Karte im Schlüssel: bearbeitete Karten bekommen ihr eigenes Bild.
+  const key = `${CITY_VERSION}-${map.width}x${map.height}-${mapHash({ nodes: map.nodes, edges: map.edges, lines: map.lines ?? [], anchors: {}, schattenStarts: [], detectiveStarts: [] })}`;
   const hit = memo_.get(key);
   if (hit) return hit;
   const cacheUrl = `/__stadtbild/${key}.png`;
@@ -49,7 +50,11 @@ function renderCityImage(map: GameMap): Promise<string> {
       URL.revokeObjectURL(svgUrl);
       try {
         const cache = await caches.open(CACHE_NAME);
-        for (const req of await cache.keys()) if (!req.url.endsWith(`${key}.png`)) await cache.delete(req);
+        // Nur die letzten Bilder dieser Version behalten (Nebelhafen + eigene Karten)
+        const keys = await cache.keys();
+        const old = keys.filter((r) => !r.url.includes(`/${CITY_VERSION}-`));
+        const mine = keys.filter((r) => r.url.includes(`/${CITY_VERSION}-`) && !r.url.endsWith(`${key}.png`));
+        for (const req of [...old, ...mine.slice(0, Math.max(0, mine.length - 2))]) await cache.delete(req);
         await cache.put(cacheUrl, new Response(blob, { headers: { 'Content-Type': 'image/png' } }));
       } catch {
         // Speichern optional

@@ -129,3 +129,33 @@ input { font: inherit; }
 .sign.band { background: linear-gradient(#fffaf0 0 62%, var(--band) 62%); }
 .badge-m { position: absolute; top: -6px; right: -7px; width: 11px; height: 11px; border-radius: 50%; background: var(--metro); color: #fff; font-size: 7px; line-height: 11px; text-align: center; font-style: normal; border: 1px solid #fff; }
 .legend-hint { margin: 6px 0 0; line-height: 1.35; }
+
+/* Phase 4: Karten-Editor */
+.editor .sidebar { gap: 12px; }
+.editor-head { display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
+.editor-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.small-btn { padding: 9px 12px; font-size: 14px; }
+button:disabled { opacity: 0.4; cursor: default; }
+.tool-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-chip { background: var(--panel-2); padding: 9px 12px; font-size: 14px; font-weight: 600; border: 2px solid transparent; }
+.tool-chip.active { border-color: var(--accent); background: #3a2128; }
+.editor-help { margin: 6px 0 0; line-height: 1.35; }
+.editor-card { background: var(--panel-2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.editor-card .ghost-btn { background: var(--panel); }
+.line-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.line-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--panel); padding: 7px 10px; font-size: 14px; font-weight: 700; border: 2px solid transparent; }
+.line-chip:not(.active) { border-color: transparent !important; }
+.issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+.issue { width: 100%; text-align: left; font-size: 13px; line-height: 1.35; padding: 7px 9px; border-radius: 8px; background: var(--panel); border: 2px solid transparent; }
+.issue.bad { color: #ff8a9b; }
+.issue.hint { color: #f5c96b; }
+.issue.ok { color: var(--rad); }
+.issue.active { border-color: currentColor; }
+.check { display: flex; align-items: center; gap: 8px; }
+.toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: #1e3b2a; color: #d8ffe5; padding: 10px 16px; border-radius: 10px; font-size: 15px; box-shadow: 0 6px 20px #0008; max-width: 90%; }
+.toast.bad { background: #4a1d26; color: #ffd6dd; }
+.editor svg.tool-feld { cursor: crosshair; }
+.editor svg.tool-bewegen .node { cursor: grab; }
+.editor svg:not(.tool-bewegen) .node { cursor: pointer; }
+.chip.wide { width: auto; padding: 0 14px; font-size: 15px; }
+.editor-link { display: block; margin: 8px auto 0; }

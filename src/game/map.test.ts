@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { generateNebelhafen } from './generator';
 import { inRiver } from './geography';
 import type { Pt } from './geography';
-import { NEBELHAFEN as map } from './map';
-import { ANCHORS, DETECTIVE_STARTS, EDGES, LINES, NODES, SCHATTEN_STARTS } from './nebelhafen.data';
+import { draftFromData, validateDraft } from './editor';
+import { NEBELHAFEN as map, NEBELHAFEN_DATA } from './map';
+import { ANCHORS, DETECTIVE_STARTS, EDGES, EDITED, LINES, NODES, SCHATTEN_STARTS } from './nebelhafen.data';
 
 function reachable(start: number, allow: (t: string) => boolean): Set<number> {
   const seen = new Set([start]);
@@ -28,12 +29,13 @@ const tram = map.edges.filter((e) => e.transport === 'tram');
 describe('Karte Nebelhafen', () => {
   const ids = new Set(map.nodes.map((n) => n.id));
 
-  it('hat 150 Felder, fortlaufend nummeriert', () => {
+  // Feinheiten des Generators – eine im Editor bearbeitete Karte meldet sie dort nur als Hinweis
+  it.skipIf(EDITED)('hat 150 Felder, fortlaufend nummeriert', () => {
     expect(map.nodes).toHaveLength(150);
     expect([...ids].sort((a, b) => a - b)).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
   });
 
-  it('gespeicherte Kartendaten entsprechen dem Generator (npm run map ausgeführt?)', () => {
+  it.skipIf(EDITED)('gespeicherte Kartendaten entsprechen dem Generator (npm run map ausgeführt?)', () => {
     const g = generateNebelhafen();
     expect({ nodes: NODES, edges: EDGES, lines: LINES, anchors: ANCHORS, s: SCHATTEN_STARTS, d: DETECTIVE_STARTS }).toEqual({
       nodes: g.nodes,
@@ -52,7 +54,8 @@ describe('Karte Nebelhafen', () => {
     }
   });
 
-  it('jedes Feld hat mindestens zwei Straßen', () => {
+  // Feinheiten des Generators – eine im Editor bearbeitete Karte meldet sie dort nur als Hinweis
+  it.skipIf(EDITED)('jedes Feld hat mindestens zwei Straßen', () => {
     for (const n of map.nodes) {
       const count = map.adjacency[n.id].filter((c) => c.transport === 'rad').length;
       expect(count, `Feld ${n.id}`).toBeGreaterThanOrEqual(2);
@@ -60,10 +63,11 @@ describe('Karte Nebelhafen', () => {
   });
 
   it('alle Felder sind per Rad erreichbar', () => {
-    expect(reachable(1, (t) => t === 'rad').size).toBe(150);
+    expect(reachable(map.nodes[0].id, (t) => t === 'rad').size).toBe(map.nodes.length);
   });
 
-  it('Straßen kreuzen sich nicht (nur an Feldern)', () => {
+  // Feinheiten des Generators – eine im Editor bearbeitete Karte meldet sie dort nur als Hinweis
+  it.skipIf(EDITED)('Straßen kreuzen sich nicht (nur an Feldern)', () => {
     const o = (a: Pt, b: Pt, c: Pt) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
     const crossings: string[] = [];
     for (let i = 0; i < rad.length; i++) {
@@ -77,7 +81,8 @@ describe('Karte Nebelhafen', () => {
     expect(crossings).toEqual([]);
   });
 
-  it('nur wenige Brücken führen über den Fluss', () => {
+  // Feinheiten des Generators – eine im Editor bearbeitete Karte meldet sie dort nur als Hinweis
+  it.skipIf(EDITED)('nur wenige Brücken führen über den Fluss', () => {
     const bridges = rad.filter((e) => {
       const [a, b] = [pos.get(e.a)!, pos.get(e.b)!];
       for (let t = 0.05; t < 1; t += 0.05) if (inRiver([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])) return true;
@@ -95,12 +100,14 @@ describe('Karte Nebelhafen', () => {
     }
   });
 
-  it('Tram fährt nur an Feldern ohne Tramhalt vorbei (sonst wäre es verwirrend)', () => {
+  // Feinheiten des Generators – eine im Editor bearbeitete Karte meldet sie dort nur als Hinweis
+  it.skipIf(EDITED)('Tram fährt nur an Feldern ohne Tramhalt vorbei (sonst wäre es verwirrend)', () => {
     const tramStops = new Set(tram.flatMap((e) => [e.a, e.b]));
     for (const e of tram) for (const v of e.via ?? []) expect(tramStops.has(v), `Tram ${e.a}-${e.b} über ${v}`).toBe(false);
   });
 
-  it('an vielen Stellen kann man zwischen Rad und Tram wählen', () => {
+  // Feinheiten des Generators – eine im Editor bearbeitete Karte meldet sie dort nur als Hinweis
+  it.skipIf(EDITED)('an vielen Stellen kann man zwischen Rad und Tram wählen', () => {
     const both = tram.filter((e) => !e.via?.length);
     expect(both.length).toBeGreaterThanOrEqual(15);
     // …und die Tram kommt auch weiter als das Rad
@@ -119,6 +126,10 @@ describe('Karte Nebelhafen', () => {
     for (const s of map.schattenStarts) {
       for (const c of map.adjacency[s]) if (c.transport === 'rad') expect(map.detectiveStarts).not.toContain(c.to);
     }
+  });
+
+  it('der Karten-Editor findet keine Fehler', () => {
+    expect(validateDraft(draftFromData(NEBELHAFEN_DATA)).filter((i) => i.level === 'fehler')).toEqual([]);
   });
 
   it('hat alle vier Verkehrsmittel', () => {

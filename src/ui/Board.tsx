@@ -150,7 +150,7 @@ function bandPath(x0: number, x1: number, yTop: number, yBot: number, r: number,
  * Haltestellenschild: emailliertes Nummernschild. Unten farbige Bänder für Tram/Metro,
  * oben Plaketten für Metro (M) und Fähre (Anker).
  */
-const StationSign = memo(function StationSign({ id, x, y, types, target, selected, activeColor, darkText, onTap }: SignProps) {
+export const StationSign = memo(function StationSign({ id, x, y, types, target, selected, activeColor, darkText, onTap }: SignProps) {
   const tram = types.has('tram');
   const metro = types.has('metro');
   const ferry = types.has('faehre');

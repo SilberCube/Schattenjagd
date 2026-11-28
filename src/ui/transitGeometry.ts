@@ -68,17 +68,43 @@ function curveWithBend(a: P, b: P, bend: number): Curve {
  */
 export function stationGap(e: Edge, cv: Curve, map: GameMap): number {
   const half = LINE_HALF_WIDTH[e.transport];
-  let min = Infinity;
+  const pts: P[] = [];
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
   for (let i = 1; i < 48; i++) {
     const p = at(cv, i / 48);
     if (p.x < EDGE_MARGIN || p.y < EDGE_MARGIN || p.x > map.width - EDGE_MARGIN || p.y > map.height - EDGE_MARGIN)
       return -Infinity;
-    for (const n of map.nodes) {
-      if (n.id === e.a || n.id === e.b) continue;
-      min = Math.min(min, Math.hypot(p.x - n.x, p.y - n.y) - stationRadius(map, n.id) - half);
-    }
+    pts.push(p);
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  // Nur Stationen nahe der Kurve können die Lücke unter GAP drücken; weiter entfernte
+  // ändern das Ergebnis der Vergleiche nicht (spart im Editor beim Ziehen viel Zeit).
+  const reach = 22 + half + GAP + 1;
+  const radius = stationRadii(map);
+  let min = Infinity;
+  for (const n of map.nodes) {
+    if (n.id === e.a || n.id === e.b) continue;
+    if (n.x < x0 - reach || n.x > x1 + reach || n.y < y0 - reach || n.y > y1 + reach) continue;
+    const r = radius.get(n.id)!;
+    for (const p of pts) min = Math.min(min, Math.hypot(p.x - n.x, p.y - n.y) - r - half);
   }
   return min;
+}
+
+const radiiCache = new WeakMap<GameMap, Map<number, number>>();
+function stationRadii(map: GameMap): Map<number, number> {
+  let m = radiiCache.get(map);
+  if (!m) {
+    m = new Map(map.nodes.map((n) => [n.id, stationRadius(map, n.id)]));
+    radiiCache.set(map, m);
+  }
+  return m;
 }
 
 /** Leichte, feste Krümmung je Straße, damit das Netz organisch wirkt (nicht über Brücken). */

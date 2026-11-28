@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { parseMapData, serializeMapData } from './src/game/mapData.ts';
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {
@@ -68,10 +69,49 @@ self.addEventListener('fetch', (e) => {
   };
 }
 
+/**
+ * Nur im Entwicklungsserver: der Karten-Editor kann die Karte direkt ins Projekt schreiben
+ * (src/game/nebelhafen.data.ts). Nur vom eigenen Rechner aus, nicht aus dem WLAN.
+ */
+function mapEditorSave(): Plugin {
+  return {
+    name: 'schattenjagd-karten-editor',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__editor/karte-speichern', (req, res) => {
+        const remote = req.socket.remoteAddress ?? '';
+        if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote)) {
+          res.statusCode = 403;
+          return res.end('Speichern ins Projekt geht nur am PC selbst (localhost). Bitte exportieren.');
+        }
+        if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json')) {
+          res.statusCode = 405;
+          return res.end('Nur POST mit JSON');
+        }
+        let body = '';
+        req.on('data', (c) => {
+          body += c;
+          if (body.length > 2_000_000) req.destroy();
+        });
+        req.on('end', () => {
+          try {
+            const data = parseMapData(JSON.parse(body));
+            writeFileSync('src/game/nebelhafen.data.ts', serializeMapData(data, true));
+            res.end('ok');
+          } catch (e) {
+            res.statusCode = 400;
+            res.end((e as Error).message);
+          }
+        });
+      });
+    },
+  };
+}
+
 export default defineConfig({
   // Relative Pfade: läuft auch in einem Unterordner (z. B. GitHub Pages).
   base: './',
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), serviceWorker(), mapEditorSave()],
   test: {
     environment: 'node',
   },

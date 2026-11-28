@@ -9,7 +9,7 @@ import {
   legalMoves,
   schattenRoute,
 } from '../game';
-import type { GameMap, GameState, MoveTicket } from '../game';
+import type { GameMap, GameState, MapData, MoveTicket } from '../game';
 import { Board } from './Board';
 import type { SchattenDisplay } from './Board';
 import { MAX_HISTORY, clearGame, storeGame } from './savegame';
@@ -38,13 +38,17 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
   const [confirmQuit, setConfirmQuit] = useState(false);
 
   const running = state.status === 'running';
+  const mapData = useMemo<MapData>(
+    () => ({ nodes: map.nodes, edges: map.edges, lines: map.lines ?? [], anchors: {}, schattenStarts: map.schattenStarts, detectiveStarts: map.detectiveStarts }),
+    [map],
+  );
   useWakeLock(running);
 
   // Automatisch speichern; ein beendetes Spiel wird nicht mehr zum Fortsetzen angeboten.
   useEffect(() => {
-    if (running) storeGame({ mapName: map.name, setup, state, history, handBack });
+    if (running) storeGame({ mapName: map.name, map: mapData, setup, state, history, handBack });
     else clearGame();
-  }, [running, map.name, setup, state, history, handBack]);
+  }, [running, map.name, mapData, setup, state, history, handBack]);
 
   const schattenTurn = running && state.turn === 0;
   const secret = (schattenTurn && unlocked) || !running;

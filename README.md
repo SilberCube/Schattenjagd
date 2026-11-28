@@ -11,7 +11,8 @@ npm test         # Tests der Spiellogik
 npm run build    # Produktions-Build (inkl. Service Worker für offline)
 npm run preview  # fertigen Build lokal ansehen
 npm run icons    # App-Icons neu erzeugen
-npm run map      # Karte Nebelhafen neu erzeugen (schreibt src/game/nebelhafen.data.ts)
+npm run map      # Karte Nebelhafen neu erzeugen (schreibt src/game/nebelhafen.data.ts;
+                 # nach Bearbeitung im Editor nur mit: npm run map -- --force)
 ```
 
 ## Aufbau
@@ -20,7 +21,9 @@ npm run map      # Karte Nebelhafen neu erzeugen (schreibt src/game/nebelhafen.d
   - `rules.ts` – Regelwerte (Runden, Tickets, Auftauchrunden)
   - `geography.ts` – Fluss, Küste, Kanal, Bahn, Viertel, Wahrzeichen-Flächen
   - `generator.ts` – erzeugt die Karte (Felder, Straßennetz, Linien, Startfelder)
-  - `nebelhafen.data.ts` – die erzeugte Karte (150 Felder, nicht von Hand ändern)
+  - `nebelhafen.data.ts` – die erzeugte Karte (150 Felder, nicht von Hand ändern – dafür gibt es den Karten-Editor)
+  - `mapData.ts` – Kartendaten bauen, prüfen (Import) und als Quelltext schreiben
+  - `editor.ts` – Bearbeitungsschritte und Prüfung des Karten-Editors
   - `map.ts` – baut daraus die Spielkarte
   - `testkarte.ts` – kleine feste Karte nur für die Engine-Tests
   - `engine.ts` – Spielablauf: Spiel anlegen, gültige Züge, Zug ausführen, Doppelzug, Sieg
@@ -30,7 +33,8 @@ npm run map      # Karte Nebelhafen neu erzeugen (schreibt src/game/nebelhafen.d
   - `Game.tsx` – Spielablauf inkl. Übergabe-Bildschirmen (Schatten ↔ Detektive)
   - `Board.tsx` + `useZoomPan.ts` – Stadtplan mit Pinch-Zoom und Verschieben
   - `Sidebar.tsx` – Zug-/Ticketwahl, Spieler, Fahrtentafel
-  - `savegame.ts` – automatisches Speichern/Fortsetzen (localStorage)
+  - `savegame.ts` – automatisches Speichern/Fortsetzen (localStorage, inkl. gespielter Karte)
+  - `Editor.tsx` + `editorStore.ts` – Karten-Editor, Entwurf und eigene Karte speichern, Export/Import
   - `useWakeLock.ts` – Bildschirm bleibt während des Spiels an
 - `public/` – Web-App-Manifest und Icons; `vite.config.ts` erzeugt beim Build den Service Worker
 
@@ -50,6 +54,17 @@ lädt die App im Hintergrund, sobald sie mit Internet gestartet wird; aktiv werd
   Schatten-Zug hinweg, der Schatten nur, bevor er das Tablet zurückgibt.
 - **Pausieren:** App einfach schließen. Beim nächsten Start erscheint „Fortsetzen".
 
+## Karten-Editor
+Auf der Startseite unten „Karten-Editor". Werkzeuge: **Verschieben** (Feld ziehen; antippen → Startfeld setzen/löschen),
+**Neues Feld**, **Straße** (zwei Felder antippen schaltet die Straße an/aus), **Linie** (Linie wählen, Felder antippen
+hängt Halte an bzw. nimmt sie heraus; die Tram sucht sich ihren Weg über die Straßen), **Startfelder**.
+Rückgängig/Wieder, der Entwurf wird automatisch gespeichert. Die **Prüfung** zeigt Fehler (✕, Karte unspielbar) und
+Hinweise (!, z. B. kreuzende Straßen, zu dichte Felder) – antippen markiert die betroffenen Felder.
+- **Zum Spielen übernehmen:** auf der Startseite erscheint dann die Wahl „Nebelhafen / Eigene Karte".
+- **Exportieren/Importieren:** Karte als JSON-Datei, z. B. vom Tablet auf den PC.
+- **Ins Projekt speichern (nur `npm run dev` am PC):** schreibt `src/game/nebelhafen.data.ts` – nach dem Push
+  spielen alle mit der bearbeiteten Karte. Ein laufendes Spiel speichert seine Karte mit und bleibt fortsetzbar.
+
 ## Fahrplan
 | Phase | Inhalt | Stand |
 |---|---|---|
@@ -57,6 +72,6 @@ lädt die App im Hintergrund, sobald sie mit Internet gestartet wird; aktiv werd
 | 1 | Spiellogik + Tests | ✅ |
 | 2 | Tablet-Oberfläche (Hot-Seat, Übergabe-Bildschirm, Fahrtentafel) | ✅ |
 | 3 | Feinschliff: Animationen, Rückgängig, Spielstand speichern, PWA/offline | ✅ |
-| 4 | Größere Karte (150 Felder), Haltestellenschilder, Tram auf Straßen | ✅ (Karten-Editor offen) |
+| 4 | Größere Karte (150 Felder), Haltestellenschilder, Tram auf Straßen, Karten-Editor | ✅ |
 | 5 | Hybrid-/Online-Modus | offen |
 | 6 | KI-Gegner, Statistiken, Sound | offen |

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { MAX_DETECTIVES, MIN_DETECTIVES } from '../game';
+import { MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN } from '../game';
+import type { GameMap } from '../game';
 import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
 
@@ -10,11 +11,16 @@ export interface SetupResult {
 
 interface SetupProps {
   saved: SavedGame | null;
-  onStart: (r: SetupResult) => void;
+  /** Im Karten-Editor übernommene Karte (falls vorhanden). */
+  customMap: GameMap | null;
+  onStart: (r: SetupResult, map: GameMap) => void;
   onResume: () => void;
+  onEditor: () => void;
 }
 
-export function Setup({ saved, onStart, onResume }: SetupProps) {
+export function Setup({ saved, customMap, onStart, onResume, onEditor }: SetupProps) {
+  const [useCustom, setUseCustom] = useState(false);
+  const map = useCustom && customMap ? customMap : NEBELHAFEN;
   const [schattenName, setSchattenName] = useState('Schatten');
   const [names, setNames] = useState(['Detektiv 1', 'Detektiv 2', 'Detektiv 3']);
 
@@ -25,7 +31,7 @@ export function Setup({ saved, onStart, onResume }: SetupProps) {
     onStart({
       schattenName: schattenName.trim() || 'Schatten',
       detectiveNames: names.map((n, i) => n.trim() || `Detektiv ${i + 1}`),
-    });
+    }, map);
 
   return (
     <div className="setup">
@@ -38,7 +44,7 @@ export function Setup({ saved, onStart, onResume }: SetupProps) {
             <div>
               <strong>Laufendes Spiel</strong>
               <div className="muted small">
-                Runde {saved.state.round} · {saved.setup.schattenName} gegen {saved.setup.detectiveNames.length}{' '}
+                {saved.mapName !== NEBELHAFEN.name && `${saved.mapName} · `}Runde {saved.state.round} · {saved.setup.schattenName} gegen {saved.setup.detectiveNames.length}{' '}
                 {saved.setup.detectiveNames.length === 1 ? 'Detektiv' : 'Detektive'} ·{' '}
                 {new Date(saved.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
               </div>
@@ -64,6 +70,18 @@ export function Setup({ saved, onStart, onResume }: SetupProps) {
           ))}
         </div>
 
+        {customMap && (
+          <div className="count-row">
+            <span>Karte</span>
+            <button className={!useCustom ? 'chip wide active' : 'chip wide'} onClick={() => setUseCustom(false)}>
+              Nebelhafen
+            </button>
+            <button className={useCustom ? 'chip wide active' : 'chip wide'} onClick={() => setUseCustom(true)}>
+              Eigene Karte
+            </button>
+          </div>
+        )}
+
         {names.map((name, i) => (
           <label className="field" key={i}>
             <span className="dot" style={{ background: playerColor(i + 1) }} />
@@ -81,6 +99,9 @@ export function Setup({ saved, onStart, onResume }: SetupProps) {
         </button>
         {saved && <p className="hint">Ein neues Spiel überschreibt den gespeicherten Spielstand.</p>}
         <p className="hint">Ein Spieler kann auch mehrere Detektive steuern.</p>
+        <button className="link-btn editor-link" onClick={onEditor}>
+          Karten-Editor
+        </button>
       </div>
     </div>
   );
