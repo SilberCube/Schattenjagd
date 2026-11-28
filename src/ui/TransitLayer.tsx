@@ -6,88 +6,99 @@ import { TRANSPORT_COLOR } from './theme';
 
 type P = { x: number; y: number };
 
-/** Teilstück einer Kante, das über dem Fluss liegt (für Brücken), sonst null. */
-function riverCrossing(a: P, b: P): [P, P] | null {
-  let tMin = Infinity;
-  let tMax = -Infinity;
-  const steps = 60;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const x = a.x + (b.x - a.x) * t;
-    const y = a.y + (b.y - a.y) * t;
-    if (Math.abs(y - riverCenterY(x)) < riverHalfWidth(x) + 7) {
-      tMin = Math.min(tMin, t);
-      tMax = Math.max(tMax, t);
-    }
-  }
-  if (tMin === Infinity) return null;
-  const at = (t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-  return [at(tMin), at(tMax)];
+/** Leichte, aber feste Krümmung je Kante, damit Straßen organisch wirken. */
+function bendFactor(e: Edge): number {
+  if (e.transport === 'metro' || e.transport === 'faehre') return 0;
+  const h = (e.a * 73 + e.b * 151 + (e.transport === 'tram' ? 29 : 0)) % 7;
+  return (h - 3) * 0.028; // -0.084 … +0.084
 }
 
-const seg = (e: Edge, pos: Map<number, MapNode>) => {
+interface Curve {
+  a: P;
+  c: P;
+  b: P;
+}
+
+function curveOf(e: Edge, pos: Map<number, MapNode>): Curve {
   const a = pos.get(e.a)!;
   const b = pos.get(e.b)!;
-  return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
-};
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const k = bendFactor(e) * len;
+  return { a, b, c: { x: (a.x + b.x) / 2 - (dy / len) * k, y: (a.y + b.y) / 2 + (dx / len) * k } };
+}
+
+const at = ({ a, c, b }: Curve, t: number): P => ({
+  x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t ** 2 * b.x,
+  y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t ** 2 * b.y,
+});
+
+const d = ({ a, c, b }: Curve) => `M${a.x} ${a.y} Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x} ${b.y}`;
+
+/** Teil der Kurve über dem Fluss (für Brücken) als Pfad, sonst null. */
+function bridgePath(cv: Curve): string | null {
+  const pts: P[] = [];
+  for (let i = 0; i <= 80; i++) {
+    const p = at(cv, i / 80);
+    if (Math.abs(p.y - riverCenterY(p.x)) < riverHalfWidth(p.x) + 8) pts.push(p);
+  }
+  if (pts.length < 2) return null;
+  return 'M' + pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L');
+}
 
 /**
  * Verkehrsnetz über dem Stadtplan:
- * Rad = Hauptstraßen (weiß mit grüner Mittellinie), Tram/Metro = farbige Linien mit Rand,
- * Fähre = gestrichelte Route über das Wasser. Brücken dort, wo Straßen/Trams den Fluss queren.
+ * Rad = Hauptstraßen, Tram/Metro = farbige Linien mit Rand, Fähre = gestrichelt über das Wasser.
  */
 export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }) {
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
-  const of = (t: Edge['transport']) => map.edges.filter((e) => e.transport === t);
+  const of = (t: Edge['transport']) => map.edges.filter((e) => e.transport === t).map((e) => ({ e, cv: curveOf(e, pos) }));
   const rad = of('rad');
   const tram = of('tram');
   const metro = of('metro');
   const faehre = of('faehre');
-
-  const bridges = [...rad, ...tram]
-    .map((e) => riverCrossing(pos.get(e.a)!, pos.get(e.b)!))
-    .filter((c): c is [P, P] => c !== null);
+  const bridges = [...rad, ...tram].map(({ cv }) => bridgePath(cv)).filter((p): p is string => p !== null);
+  const key = (e: Edge) => `${e.a}-${e.b}-${e.transport}`;
 
   return (
-    <g className="transit" pointerEvents="none" strokeLinecap="round">
-      {/* Straßen-Rand */}
-      {rad.map((e) => (
-        <line key={`rc-${e.a}-${e.b}`} {...seg(e, pos)} stroke="#c4b48b" strokeWidth={13} />
+    <g className="transit" pointerEvents="none" strokeLinecap="round" fill="none">
+      {/* Straßen: Rand, Brücken, Fahrbahn */}
+      {rad.map(({ e, cv }) => (
+        <path key={`rc-${key(e)}`} d={d(cv)} stroke="#b4ad9f" strokeWidth={13.5} />
       ))}
-      {/* Brücken */}
-      {bridges.map(([p, q], i) => (
+      {bridges.map((p, i) => (
         <g key={`br-${i}`}>
-          <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#6f6553" strokeWidth={19} strokeLinecap="butt" />
-          <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#e9e2cf" strokeWidth={14} strokeLinecap="butt" />
+          <path d={p} stroke="rgba(20,40,60,0.35)" strokeWidth={20} strokeLinecap="butt" transform="translate(2 3)" />
+          <path d={p} stroke="#7d7466" strokeWidth={19} strokeLinecap="butt" />
+          <path d={p} stroke="#d9d2c2" strokeWidth={15} strokeLinecap="butt" />
         </g>
       ))}
-      {/* Straßen */}
-      {rad.map((e) => (
-        <line key={`r-${e.a}-${e.b}`} {...seg(e, pos)} stroke="#fffdf4" strokeWidth={9} />
+      {rad.map(({ e, cv }) => (
+        <path key={`r-${key(e)}`} d={d(cv)} stroke="#ffffff" strokeWidth={10} />
       ))}
 
       {/* Straßennamen */}
       {STREET_NAMES.map(([a, b, name]) => {
-        const p = pos.get(a);
-        const q = pos.get(b);
-        if (!p || !q) return null;
-        let angle = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
+        const hit = rad.find(({ e }) => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+        if (!hit) return null;
+        const m = at(hit.cv, 0.5);
+        let angle = (Math.atan2(hit.cv.b.y - hit.cv.a.y, hit.cv.b.x - hit.cv.a.x) * 180) / Math.PI;
         if (angle > 90) angle -= 180;
         if (angle < -90) angle += 180;
-        const mx = (p.x + q.x) / 2;
-        const my = (p.y + q.y) / 2;
         return (
           <text
             key={name}
-            x={mx}
-            y={my}
-            fontSize={6.2}
+            x={m.x}
+            y={m.y}
+            fontSize={6.4}
             textAnchor="middle"
             dominantBaseline="central"
-            fill="#8b7a58"
+            fill="#8a8170"
+            stroke="none"
             fontFamily="Georgia, 'Times New Roman', serif"
             fontStyle="italic"
-            transform={`rotate(${angle.toFixed(1)} ${mx} ${my})`}
+            transform={`rotate(${angle.toFixed(1)} ${m.x.toFixed(1)} ${m.y.toFixed(1)})`}
           >
             {name}
           </text>
@@ -95,30 +106,27 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
       })}
 
       {/* Tram */}
-      {tram.map((e) => (
-        <line key={`tc-${e.a}-${e.b}`} {...seg(e, pos)} stroke="#fff" strokeWidth={9} opacity={0.9} />
+      {tram.map(({ e, cv }) => (
+        <path key={`tc-${key(e)}`} d={d(cv)} stroke="#fff" strokeWidth={9} />
       ))}
-      {tram.map((e) => (
-        <line key={`t-${e.a}-${e.b}`} {...seg(e, pos)} stroke={TRANSPORT_COLOR.tram} strokeWidth={5} />
+      {tram.map(({ e, cv }) => (
+        <path key={`t-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.tram} strokeWidth={5} />
       ))}
 
       {/* Metro */}
-      {metro.map((e) => (
-        <line key={`mc-${e.a}-${e.b}`} {...seg(e, pos)} stroke="#fff" strokeWidth={12} opacity={0.9} />
+      {metro.map(({ e, cv }) => (
+        <path key={`mc-${key(e)}`} d={d(cv)} stroke="#fff" strokeWidth={12} />
       ))}
-      {metro.map((e) => (
-        <line key={`m-${e.a}-${e.b}`} {...seg(e, pos)} stroke={TRANSPORT_COLOR.metro} strokeWidth={7} />
+      {metro.map(({ e, cv }) => (
+        <path key={`m-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.metro} strokeWidth={7} />
       ))}
 
       {/* Fähre */}
-      {faehre.map((e) => (
-        <line
-          key={`f-${e.a}-${e.b}`}
-          {...seg(e, pos)}
-          stroke={TRANSPORT_COLOR.faehre}
-          strokeWidth={3.5}
-          strokeDasharray="9 7"
-        />
+      {faehre.map(({ e, cv }) => (
+        <path key={`fc-${key(e)}`} d={d(cv)} stroke="#ffffff" strokeWidth={5.5} strokeDasharray="9 7" opacity={0.8} />
+      ))}
+      {faehre.map(({ e, cv }) => (
+        <path key={`f-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.faehre} strokeWidth={3.5} strokeDasharray="9 7" />
       ))}
     </g>
   );

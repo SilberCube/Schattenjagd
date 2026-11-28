@@ -79,8 +79,9 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
                   strokeWidth={isSelected ? 7 : 4}
                 />
               )}
+              <circle cx={n.x + 1.8} cy={n.y + 2.6} r={types.has('metro') ? r + 6 : r + 1} fill="rgba(20,20,10,0.3)" />
               {types.has('metro') && (
-                <circle cx={n.x} cy={n.y} r={r + 5} fill="none" stroke={TRANSPORT_COLOR.metro} strokeWidth={3} />
+                <circle cx={n.x} cy={n.y} r={r + 5} fill="#fff" stroke={TRANSPORT_COLOR.metro} strokeWidth={3.5} />
               )}
               <circle
                 cx={n.x}
