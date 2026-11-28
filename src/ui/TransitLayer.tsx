@@ -1,12 +1,13 @@
 import { memo } from 'react';
 import { riverCenterY, riverHalfWidth } from '../game';
 import type { Edge, GameMap } from '../game';
-import { STREET_NAMES } from './nebelhafenDecor';
+import { streetNames } from './nebelhafenDecor';
 import { TRANSPORT_COLOR } from './theme';
-import { at, curveOf } from './transitGeometry';
+import { at, curveOf, curvePath, pairKey, roadCurves, tramPolyline } from './transitGeometry';
 import type { Curve, P } from './transitGeometry';
 
-const d = ({ a, c, b }: Curve) => `M${a.x} ${a.y} Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x} ${b.y}`;
+const d = curvePath;
+const poly = (pts: P[]) => 'M' + pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L');
 
 /** Teil der Kurve über dem Fluss (für Brücken) als Pfad, sonst null. */
 function bridgePath(cv: Curve): string | null {
@@ -16,43 +17,68 @@ function bridgePath(cv: Curve): string | null {
     if (Math.abs(p.y - riverCenterY(p.x)) < riverHalfWidth(p.x) + 8) pts.push(p);
   }
   if (pts.length < 2) return null;
-  return 'M' + pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L');
+  return poly(pts);
 }
+
+/** Abstand nebeneinanderliegender Tramspuren auf einer Straße. */
+const TRAM_LANE = 4.2;
 
 /**
  * Verkehrsnetz über dem Stadtplan:
- * Rad = Hauptstraßen, Tram/Metro = farbige Linien mit Rand, Fähre = gestrichelt über das Wasser.
+ * Rad = Straßen, Tram = orange Spur auf der Straße (mehrere Linien nebeneinander),
+ * Metro = violette Untergrundlinie, Fähre = gestrichelt über das Wasser.
  */
 export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }) {
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
+  const roads = roadCurves(map);
+  const rad = [...roads.values()];
   const of = (t: Edge['transport']) => map.edges.filter((e) => e.transport === t).map((e) => ({ e, cv: curveOf(e, pos, map) }));
-  const rad = of('rad');
-  const tram = of('tram');
   const metro = of('metro');
   const faehre = of('faehre');
-  const bridges = [...rad, ...tram].map(({ cv }) => bridgePath(cv)).filter((p): p is string => p !== null);
+  const bridges = rad.map(({ cv }) => bridgePath(cv)).filter((p): p is string => p !== null);
   const key = (e: Edge) => `${e.a}-${e.b}-${e.transport}`;
 
+  // Tram: welche Linien nutzen welchen Straßenabschnitt? → Spur je Linie
+  const tramEdges = map.edges.filter((e) => e.transport === 'tram');
+  const lanes = new Map<string, Edge[]>();
+  for (const e of tramEdges) {
+    const path = [e.a, ...(e.via ?? []), e.b];
+    for (let i = 0; i < path.length - 1; i++) {
+      const k = pairKey(path[i], path[i + 1]);
+      lanes.set(k, [...(lanes.get(k) ?? []), e]);
+    }
+  }
+  const trams = tramEdges.map((e) => ({
+    e,
+    pts: tramPolyline(e, roads, (a, b) => {
+      const list = lanes.get(pairKey(a, b)) ?? [e];
+      const i = list.indexOf(e);
+      return (i - (list.length - 1) / 2) * TRAM_LANE;
+    }),
+  }));
+
+  const names = streetNames(map);
+
   return (
-    <g className="transit" pointerEvents="none" strokeLinecap="round" fill="none">
+    <g className="transit" pointerEvents="none" strokeLinecap="round" strokeLinejoin="round" fill="none">
       {/* Straßen: Rand, Brücken, Fahrbahn */}
       {rad.map(({ e, cv }) => (
-        <path key={`rc-${key(e)}`} d={d(cv)} stroke="#b4ad9f" strokeWidth={13.5} />
+        <path key={`rc-${key(e)}`} d={d(cv)} stroke="#a9a192" strokeWidth={13.5} />
       ))}
       {bridges.map((p, i) => (
         <g key={`br-${i}`}>
-          <path d={p} stroke="rgba(20,40,60,0.35)" strokeWidth={20} strokeLinecap="butt" transform="translate(2 3)" />
-          <path d={p} stroke="#7d7466" strokeWidth={19} strokeLinecap="butt" />
-          <path d={p} stroke="#d9d2c2" strokeWidth={15} strokeLinecap="butt" />
+          <path d={p} stroke="rgba(20,40,60,0.35)" strokeWidth={21} strokeLinecap="butt" transform="translate(2 3)" />
+          <path d={p} stroke="#7d7466" strokeWidth={20} strokeLinecap="butt" />
+          <path d={p} stroke="#d9d2c2" strokeWidth={16} strokeLinecap="butt" />
         </g>
       ))}
       {rad.map(({ e, cv }) => (
-        <path key={`r-${key(e)}`} d={d(cv)} stroke="#ffffff" strokeWidth={10} />
+        <path key={`r-${key(e)}`} d={d(cv)} stroke="#fffdf7" strokeWidth={10} />
       ))}
 
       {/* Straßennamen */}
-      {STREET_NAMES.map(([a, b, name]) => {
-        const hit = rad.find(({ e }) => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+      {names.map(([a, b, name]) => {
+        const hit = roads.get(pairKey(a, b));
         if (!hit) return null;
         const m = at(hit.cv, 0.5);
         let angle = (Math.atan2(hit.cv.b.y - hit.cv.a.y, hit.cv.b.x - hit.cv.a.x) * 180) / Math.PI;
@@ -63,7 +89,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
             key={name}
             x={m.x}
             y={m.y}
-            fontSize={6.4}
+            fontSize={6}
             textAnchor="middle"
             dominantBaseline="central"
             fill="#8a8170"
@@ -77,20 +103,23 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
         );
       })}
 
-      {/* Tram */}
-      {tram.map(({ e, cv }) => (
-        <path key={`tc-${key(e)}`} d={d(cv)} stroke="#fff" strokeWidth={9} />
+      {/* Tram: Spuren auf der Straße */}
+      {trams.map(({ e, pts }) => (
+        <path key={`tc-${key(e)}`} d={poly(pts)} stroke="#fff" strokeWidth={5.4} />
       ))}
-      {tram.map(({ e, cv }) => (
-        <path key={`t-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.tram} strokeWidth={5} />
+      {trams.map(({ e, pts }) => (
+        <path key={`t-${key(e)}`} d={poly(pts)} stroke={TRANSPORT_COLOR.tram} strokeWidth={3.2} />
       ))}
 
-      {/* Metro */}
+      {/* Metro: Untergrundlinie */}
       {metro.map(({ e, cv }) => (
-        <path key={`mc-${key(e)}`} d={d(cv)} stroke="#fff" strokeWidth={12} />
+        <path key={`mc-${key(e)}`} d={d(cv)} stroke="#fff" strokeWidth={11} opacity={0.9} />
       ))}
       {metro.map(({ e, cv }) => (
         <path key={`m-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.metro} strokeWidth={7} />
+      ))}
+      {metro.map(({ e, cv }) => (
+        <path key={`md-${key(e)}`} d={d(cv)} stroke="#d9c2ff" strokeWidth={2} strokeDasharray="6 7" />
       ))}
 
       {/* Fähre */}

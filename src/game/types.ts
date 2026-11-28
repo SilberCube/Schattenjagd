@@ -14,6 +14,19 @@ export interface Edge {
   a: number;
   b: number;
   transport: Transport;
+  /**
+   * Felder, an denen die Linie zwischen a und b ohne Halt vorbeifährt (Tram fährt die
+   * Straße entlang). Nur für die Darstellung – spielerisch zählt die direkte Verbindung.
+   */
+  via?: number[];
+}
+
+/** Eine Tram-/Metro-/Fährlinie (für Darstellung und Legende). */
+export interface TransitLine {
+  name: string;
+  transport: Exclude<Transport, 'rad'>;
+  /** Halte der Reihe nach. */
+  stops: number[];
 }
 
 export interface Connection {
@@ -32,6 +45,7 @@ export interface GameMap {
   detectiveStarts: number[];
   /** Polyline des Flusses (nur Optik). */
   river: [number, number][];
+  lines?: TransitLine[];
 }
 
 export type Role = 'schatten' | 'detektiv';

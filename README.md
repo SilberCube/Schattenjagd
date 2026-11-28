@@ -11,13 +11,18 @@ npm test         # Tests der Spiellogik
 npm run build    # Produktions-Build (inkl. Service Worker für offline)
 npm run preview  # fertigen Build lokal ansehen
 npm run icons    # App-Icons neu erzeugen
+npm run map      # Karte Nebelhafen neu erzeugen (schreibt src/game/nebelhafen.data.ts)
 ```
 
 ## Aufbau
 - `src/game/` – reine Spiellogik ohne Oberfläche (später auch für Server/KI nutzbar)
   - `types.ts` – Datentypen
   - `rules.ts` – Regelwerte (Runden, Tickets, Auftauchrunden)
-  - `map.ts` – Stadtplan Nebelhafen (Knoten, Linien, Startfelder)
+  - `geography.ts` – Fluss, Küste, Kanal, Bahn, Viertel, Wahrzeichen-Flächen
+  - `generator.ts` – erzeugt die Karte (Felder, Straßennetz, Linien, Startfelder)
+  - `nebelhafen.data.ts` – die erzeugte Karte (150 Felder, nicht von Hand ändern)
+  - `map.ts` – baut daraus die Spielkarte
+  - `testkarte.ts` – kleine feste Karte nur für die Engine-Tests
   - `engine.ts` – Spielablauf: Spiel anlegen, gültige Züge, Zug ausführen, Doppelzug, Sieg
   - `view.ts` – Sicht der Detektive (Position des Schattens versteckt)
 - `src/ui/` – Oberfläche
@@ -52,6 +57,6 @@ lädt die App im Hintergrund, sobald sie mit Internet gestartet wird; aktiv werd
 | 1 | Spiellogik + Tests | ✅ |
 | 2 | Tablet-Oberfläche (Hot-Seat, Übergabe-Bildschirm, Fahrtentafel) | ✅ |
 | 3 | Feinschliff: Animationen, Rückgängig, Spielstand speichern, PWA/offline | ✅ |
-| 4 | Karten-Editor, größere Karte | offen |
+| 4 | Größere Karte (150 Felder), Haltestellenschilder, Tram auf Straßen | ✅ (Karten-Editor offen) |
 | 5 | Hybrid-/Online-Modus | offen |
 | 6 | KI-Gegner, Statistiken, Sound | offen |

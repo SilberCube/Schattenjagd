@@ -1,36 +1,40 @@
-import { riverCenterY, riverHalfWidth } from '../game/map';
-import { createRng } from '../game/rng';
 import {
-  AREAS,
-  BAHNHOF,
   CANALS,
-  CONTAINER_YARD,
-  DISTRICTS,
-  DOCK,
-  LEUCHTTURM,
-  MARKTPLATZ,
-  PIERS,
-  RAILWAY,
-  SIDINGS,
-  STADION,
+  PARK_LAKE,
+  RAILWAYS,
+  ZONES,
   coastX,
-} from './nebelhafenDecor';
-import type { District, DistrictStyle, Pt } from './nebelhafenDecor';
+  districtAt,
+  distToPolyline,
+  inRiver,
+  inShape,
+  inWater,
+  pointInPolygon,
+  riverCenterY,
+  riverHalfWidth,
+  shapeBounds,
+  shapeCenter,
+} from '../game';
+import type { DistrictStyle, GameMap, Pt, Zone } from '../game';
+import { createRng } from '../game/rng';
+import { ROAD_HALF, at, roadCurves, tangentAt } from './transitGeometry';
+import type { Curve } from './transitGeometry';
 
 /**
- * Erzeugt den illustrierten Stadtplan-Hintergrund als SVG-Text (deterministisch):
- * Gebäude in Schrägansicht (Dach + sichtbare Wände), Grünflächen, Bäume, Wasser,
- * Bahnstrecke und Wahrzeichen. Keine Schrift – die liegt als Vektor darüber.
+ * Illustrierter Stadtplan als SVG-Text (deterministisch): Häuser in Schrägansicht stehen
+ * entlang der echten Straßen, dahinter Höfe und Gärten; Parks, Wasser, Bahn und Wahrzeichen.
+ * Keine Schrift und keine Straßen – die liegen als Vektor darüber.
  */
 
 export const COLORS = {
-  street: '#f3f2ed',
+  ground: '#e9e4d5',
   water: '#4ea9de',
   waterDeep: '#3a96cf',
   waterEdge: '#2f7fb4',
   ripple: '#86c9ee',
   quay: '#a5a49c',
   grass: '#86c75c',
+  lawn: '#cfe1ad',
   park: '#7cc152',
   parkEdge: '#5ea23a',
   path: '#f4efdf',
@@ -44,6 +48,7 @@ const BROWN_ROOFS = ['#9b5b3f', '#a8694a', '#8e533c'];
 const GREY_ROOFS = ['#c4c9cd', '#b3b9be', '#d1d4d6', '#a9b0b6', '#bcc2c2'];
 const BLUE_ROOFS = ['#8fa3b5', '#9aaebf', '#7f95a8'];
 const WALLS = ['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0'];
+const BRICK_WALLS = ['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72'];
 const MODERN_WALLS = ['#dfe3e6', '#d3d8dc', '#e7e9ea'];
 
 type RoofKind = 'pitched' | 'flat' | 'saw';
@@ -53,91 +58,89 @@ interface Roof {
   wall: string;
 }
 
-interface StyleDef {
-  u: [number, number];
-  v: [number, number];
-  street: number;
+/** Bebauung je Viertel-Stil. */
+interface Frontage {
+  w: [number, number];
+  d: [number, number];
+  H: [number, number];
+  gap: [number, number];
+  setback: number;
+  roof: 'red' | 'mixed' | 'grey' | 'brick' | 'industry' | 'villa';
+  second: number;
+  trees: number;
+  lawn: number;
 }
 
-const STYLES: Record<DistrictStyle, StyleDef> = {
-  altstadt: { u: [17, 25], v: [14, 19], street: 3 },
-  villen: { u: [22, 30], v: [18, 24], street: 3.6 },
-  wohn: { u: [28, 38], v: [18, 24], street: 3.4 },
-  blockrand: { u: [32, 42], v: [24, 32], street: 3.8 },
-  industrie: { u: [40, 58], v: [28, 38], street: 4.8 },
-  kanal: { u: [24, 32], v: [17, 22], street: 3.2 },
+const FRONTAGE: Record<DistrictStyle, Frontage> = {
+  altstadt: { w: [6, 10], d: [8, 11], H: [4.5, 7], gap: [0, 0.5], setback: 0, roof: 'red', second: 0.75, trees: 0.12, lawn: 0.15 },
+  blockrand: { w: [9, 15], d: [8, 10], H: [7, 10], gap: [0, 0.4], setback: 0, roof: 'mixed', second: 0.45, trees: 0.45, lawn: 0.45 },
+  wohn: { w: [10, 17], d: [7, 9], H: [6, 9], gap: [3, 7], setback: 2.5, roof: 'mixed', second: 0.35, trees: 0.55, lawn: 0.6 },
+  villen: { w: [8, 11], d: [7, 9], H: [3, 4.5], gap: [8, 15], setback: 4, roof: 'villa', second: 0.12, trees: 0.85, lawn: 0.85 },
+  kanal: { w: [6, 9], d: [7, 9], H: [5, 7.5], gap: [0, 0.8], setback: 0, roof: 'brick', second: 0.55, trees: 0.25, lawn: 0.3 },
+  neubau: { w: [22, 34], d: [8, 10], H: [10, 15], gap: [10, 16], setback: 4, roof: 'grey', second: 0.3, trees: 0.6, lawn: 0.7 },
+  industrie: { w: [20, 38], d: [14, 22], H: [6, 9], gap: [5, 10], setback: 2, roof: 'industry', second: 0.25, trees: 0.08, lawn: 0.05 },
 };
-
-// ---------- Helfer ----------
 
 function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
   const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
-  const r = c((n >> 16) & 255);
-  const g = c((n >> 8) & 255);
-  const b = c(n & 255);
-  return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+  return '#' + ((1 << 24) + (c((n >> 16) & 255) << 16) + (c((n >> 8) & 255) << 8) + c(n & 255)).toString(16).slice(1);
 }
 
-function pointInPolygon([x, y]: Pt, poly: Pt[]): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i];
-    const [xj, yj] = poly[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+/** Einfaches Raster für schnelle Nachbarsuchen. */
+class Grid<T> {
+  private cells = new Map<string, T[]>();
+  constructor(private size: number) {}
+  private key(x: number, y: number) {
+    return `${Math.floor(x / this.size)},${Math.floor(y / this.size)}`;
   }
-  return inside;
+  add(x: number, y: number, item: T) {
+    const k = this.key(x, y);
+    const list = this.cells.get(k);
+    if (list) list.push(item);
+    else this.cells.set(k, [item]);
+  }
+  near(x: number, y: number, radius = 1): T[] {
+    const cx = Math.floor(x / this.size);
+    const cy = Math.floor(y / this.size);
+    const out: T[] = [];
+    for (let i = -radius; i <= radius; i++) {
+      for (let j = -radius; j <= radius; j++) {
+        const list = this.cells.get(`${cx + i},${cy + j}`);
+        if (list) out.push(...list);
+      }
+    }
+    return out;
+  }
 }
 
-function distToSegment([px, py]: Pt, [ax, ay]: Pt, [bx, by]: Pt): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len2 = dx * dx + dy * dy;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-
-function distToPolyline(p: Pt, line: Pt[]): number {
-  let d = Infinity;
-  for (let i = 0; i < line.length - 1; i++) d = Math.min(d, distToSegment(p, line[i], line[i + 1]));
-  return d;
-}
-
-const inRect = ([x, y]: Pt, r: { x: number; y: number; w: number; h: number }, pad = 0) =>
-  x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad;
-
-const inWater = ([x, y]: Pt, pad = 0) =>
-  Math.abs(y - riverCenterY(x)) < riverHalfWidth(x) + pad || x > coastX(y) - pad;
-
-function isReserved(p: Pt): boolean {
-  if (inWater(p, 2)) return true;
-  if (AREAS.some((a) => pointInPolygon(p, a.points))) return true;
-  if (inRect(p, MARKTPLATZ, 2) || inRect(p, BAHNHOF, 3) || inRect(p, DOCK, 4) || inRect(p, CONTAINER_YARD, 3)) return true;
-  if (((p[0] - STADION.cx) / (STADION.rx + 5)) ** 2 + ((p[1] - STADION.cy) / (STADION.ry + 5)) ** 2 < 1) return true;
-  if (distToPolyline(p, RAILWAY) < 8) return true;
-  if (SIDINGS.some((s) => distToPolyline(p, s) < 6)) return true;
-  if (CANALS.some((c) => distToPolyline(p, c) < 7)) return true;
-  return false;
-}
-
-function districtAt([x, y]: Pt): District {
-  const side = y < riverCenterY(x) ? 'N' : 'S';
-  let best = DISTRICTS[0];
-  let bestD = Infinity;
-  for (const d of DISTRICTS) {
-    if (d.side !== side) continue;
-    const dist = Math.hypot(x - d.cx, y - d.cy);
-    if (dist < bestD) {
-      bestD = dist;
-      best = d;
+/** Überlappen zwei konvexe Vierecke? (Trennachsen-Test) */
+function polysOverlap(a: Pt[], b: Pt[]): boolean {
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i];
+      const [x2, y2] = poly[(i + 1) % poly.length];
+      const nx = y2 - y1;
+      const ny = x1 - x2;
+      let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+      for (const [x, y] of a) {
+        const v = x * nx + y * ny;
+        minA = Math.min(minA, v);
+        maxA = Math.max(maxA, v);
+      }
+      for (const [x, y] of b) {
+        const v = x * nx + y * ny;
+        minB = Math.min(minB, v);
+        maxB = Math.max(maxB, v);
+      }
+      if (maxA <= minB || maxB <= minA) return false;
     }
   }
-  return best;
+  return true;
 }
 
-// ---------- Generator ----------
-
-export function generateCitySvg(width: number, height: number, seed = 20261128): string {
+export function generateCitySvg(map: GameMap, seed = 20261128): string {
+  const { width, height } = map;
   const rng = createRng(seed);
   const rand = (a: number, b: number) => a + rng() * (b - a);
   const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
@@ -147,8 +150,9 @@ export function generateCitySvg(width: number, height: number, seed = 20261128):
     w > 0.3 && h > 0.3 ? `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}"${extra}/>` : '';
   const polygon = (p: Pt[], fill: string, extra = '') => `<polygon points="${pts(p)}" fill="${fill}"${extra}/>`;
   const path = (p: Pt[]) => 'M' + p.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L');
+  const ellipse = (cx: number, cy: number, rx: number, ry: number, fill: string, extra = '') =>
+    `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}"${extra}/>`;
 
-  /** Baumkrone mit Schatten und Glanzlicht. */
   const tree = (x: number, y: number, r: number) =>
     `<circle cx="${f(x + r * 0.35)}" cy="${f(y + r * 0.45)}" r="${f(r)}" fill="rgba(20,50,10,0.22)"/>` +
     `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${COLORS.treeDark}"/>` +
@@ -158,7 +162,7 @@ export function generateCitySvg(width: number, height: number, seed = 20261128):
    * Gebäude in Schrägansicht. (ox, oy) ist die Richtung „Welt-unten" im lokalen (gedrehten)
    * Koordinatensystem; die Wände ragen um H Einheiten in diese Richtung.
    */
-  const box = (x: number, y: number, w: number, h: number, H: number, roof: Roof, ox: number, oy: number) => {
+  const box = (x: number, y: number, w: number, h: number, H: number, roof: Roof, ox = 0, oy = 1) => {
     const dx = H * ox;
     const dy = H * oy;
     const A: Pt = [x, y];
@@ -167,28 +171,36 @@ export function generateCitySvg(width: number, height: number, seed = 20261128):
     const D: Pt = [x, y + h];
     const sh = ([px, py]: Pt, k = 1): Pt => [px + dx * k, py + dy * k];
     let s = rect(x + dx * 0.9 + 1.6, y + dy * 0.9 + 1.2, w, h, 'rgba(40,35,25,0.18)');
-    if (dx > 0.25) s += polygon([B, C, sh(C), sh(B)], shade(roof.wall, 0.74));
-    else if (dx < -0.25) s += polygon([A, D, sh(D), sh(A)], shade(roof.wall, 0.74));
-    s += polygon([D, C, sh(C), sh(D)], roof.wall);
-    if (w > 6 && H > 2.5) {
+    // sichtbare Seitenwände (die „unteren" Kanten im Weltsystem)
+    const faces: [Pt, Pt, number][] = [
+      [D, C, oy],
+      [B, C, ox],
+      [A, D, -ox],
+      [A, B, -oy],
+    ];
+    for (const [p, q, facing] of faces) {
+      if (facing > 0.2) s += polygon([p, q, sh(q), sh(p)], shade(roof.wall, facing > 0.7 ? 1 : 0.76));
+    }
+    if (w > 6 && H > 2.5 && oy > 0.5) {
       const p = sh(D, 0.45);
       const q = sh(C, 0.45);
       s += `<line x1="${f(p[0] + 1.4)}" y1="${f(p[1])}" x2="${f(q[0] - 1.4)}" y2="${f(q[1])}" stroke="${shade(roof.wall, 0.55)}" stroke-width="1.2" stroke-dasharray="1.3 1.7"/>`;
     }
     if (roof.kind === 'pitched') {
       const light = shade(roof.color, 1.14);
-      if (w >= h) {
-        s += rect(x, y, w, h / 2, light) + rect(x, y + h / 2, w, h / 2, roof.color);
-      } else {
-        s += rect(x, y, w / 2, h, light) + rect(x + w / 2, y, w / 2, h, roof.color);
-      }
+      if (w >= h) s += rect(x, y, w, h / 2, light) + rect(x, y + h / 2, w, h / 2, roof.color);
+      else s += rect(x, y, w / 2, h, light) + rect(x + w / 2, y, w / 2, h, roof.color);
       s += rect(x, y, w, h, 'none', ` stroke="${shade(roof.color, 0.7)}" stroke-width="0.6"`);
     } else {
       s += rect(x, y, w, h, roof.color, ` stroke="${shade(roof.color, 0.72)}" stroke-width="0.6"`);
       s += rect(x + 1.1, y + 1.1, w - 2.2, h - 2.2, shade(roof.color, 1.07));
       if (roof.kind === 'saw') {
-        for (let lx = x + 3; lx < x + w - 1; lx += 3.4) {
-          s += `<line x1="${f(lx)}" y1="${f(y + 1.2)}" x2="${f(lx)}" y2="${f(y + h - 1.2)}" stroke="${shade(roof.color, 0.8)}" stroke-width="0.9"/>`;
+        const vertical = w >= h;
+        const len = vertical ? w : h;
+        for (let l = 3; l < len - 1; l += 3.4) {
+          s += vertical
+            ? `<line x1="${f(x + l)}" y1="${f(y + 1.2)}" x2="${f(x + l)}" y2="${f(y + h - 1.2)}" stroke="${shade(roof.color, 0.8)}" stroke-width="0.9"/>`
+            : `<line x1="${f(x + 1.2)}" y1="${f(y + l)}" x2="${f(x + w - 1.2)}" y2="${f(y + l)}" stroke="${shade(roof.color, 0.8)}" stroke-width="0.9"/>`;
         }
       } else if (w > 8 && h > 8 && rng() < 0.45) {
         s += rect(x + rand(2, w - 6), y + rand(2, h - 6), 3.5, 3, shade(roof.color, 0.85));
@@ -197,303 +209,474 @@ export function generateCitySvg(width: number, height: number, seed = 20261128):
     return s;
   };
 
-  const redRoof = (): Roof => ({ kind: 'pitched', color: pick(RED_ROOFS), wall: pick(WALLS) });
-  const greyRoof = (): Roof => ({ kind: 'flat', color: pick(GREY_ROOFS), wall: pick(MODERN_WALLS) });
-
-  // ----- Block-Inhalte (lokale Koordinaten) -----
-  type BlockFn = (x: number, y: number, w: number, h: number, ox: number, oy: number) => string;
-
-  const perimeter = (
-    x: number, y: number, w: number, h: number, ox: number, oy: number,
-    seg: [number, number], depth: [number, number], H: [number, number],
-    roof: () => Roof, yard: string, yardTrees: number,
-  ) => {
-    const d = rand(depth[0], depth[1]);
-    if (w < 2 * d + 4 || h < 2 * d + 4) return box(x, y, w, h, rand(H[0], H[1]), roof(), ox, oy);
-    let s = rect(x, y, w, h, yard);
-    for (let i = 0; i < yardTrees; i++) {
-      s += tree(x + d + rand(2, w - 2 * d - 2), y + d + rand(1, h - 2 * d - 3), rand(2.2, 3.4));
+  const roofFor = (kind: Frontage['roof']): Roof => {
+    switch (kind) {
+      case 'red':
+        return rng() < 0.9 ? { kind: 'pitched', color: pick(RED_ROOFS), wall: pick(WALLS) } : { kind: 'flat', color: pick(GREY_ROOFS), wall: pick(WALLS) };
+      case 'villa':
+        return { kind: 'pitched', color: pick([...RED_ROOFS, ...BROWN_ROOFS, ...BLUE_ROOFS]), wall: pick(WALLS) };
+      case 'brick':
+        return { kind: 'pitched', color: pick([...RED_ROOFS, ...BROWN_ROOFS]), wall: pick(BRICK_WALLS) };
+      case 'grey':
+        return { kind: 'flat', color: pick(GREY_ROOFS), wall: pick(MODERN_WALLS) };
+      case 'industry':
+        return { kind: rng() < 0.55 ? 'saw' : 'flat', color: pick([...GREY_ROOFS, ...BLUE_ROOFS]), wall: pick(MODERN_WALLS) };
+      default:
+        return rng() < 0.6 ? { kind: 'pitched', color: pick(RED_ROOFS), wall: pick(WALLS) } : { kind: 'flat', color: pick(GREY_ROOFS), wall: pick(MODERN_WALLS) };
     }
-    const row = (yy: number) => {
-      let r = '';
-      for (let cx = x; cx < x + w - 0.5; ) {
-        const sw = Math.min(rand(seg[0], seg[1]), x + w - cx);
-        r += box(cx, yy, sw, d, rand(H[0], H[1]), roof(), ox, oy);
-        cx += sw;
-      }
-      return r;
-    };
-    const col = (xx: number) => {
-      let r = '';
-      for (let cy = y + d; cy < y + h - d - 0.5; ) {
-        const sh = Math.min(rand(seg[0], seg[1]), y + h - d - cy);
-        r += box(xx, cy, d, sh, rand(H[0], H[1]), roof(), ox, oy);
-        cy += sh;
-      }
-      return r;
-    };
-    return s + row(y) + col(x) + col(x + w - d) + row(y + h - d);
   };
 
-  const blocks: Record<DistrictStyle, BlockFn> = {
-    altstadt: (x, y, w, h, ox, oy) =>
-      perimeter(x, y, w, h, ox, oy, [4, 7], [5, 7], [4, 6.5],
-        () => (rng() < 0.9 ? redRoof() : { ...greyRoof(), wall: pick(WALLS) }), '#d5cdbd', rng() < 0.4 ? 1 : 0),
+  // ---------- Straßen-Geometrie für Abstandsprüfungen ----------
+  const roads = [...roadCurves(map).values()];
+  const roadGrid = new Grid<[Pt, Pt]>(40);
+  const roadPolys: { cv: Curve; pts: Pt[]; len: number; bridge: boolean }[] = [];
+  for (const { cv } of roads) {
+    const p: Pt[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const q = at(cv, i / 24);
+      p.push([q.x, q.y]);
+    }
+    let len = 0;
+    for (let i = 0; i < p.length - 1; i++) {
+      len += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]);
+      const mx = (p[i][0] + p[i + 1][0]) / 2;
+      const my = (p[i][1] + p[i + 1][1]) / 2;
+      roadGrid.add(mx, my, [p[i], p[i + 1]]);
+    }
+    roadPolys.push({ cv, pts: p, len, bridge: p.some((q) => inRiver(q, 2)) });
+  }
+  const roadDist = (p: Pt): number => {
+    let d = Infinity;
+    for (const [a, b] of roadGrid.near(p[0], p[1], 1)) d = Math.min(d, distToSegLocal(p, a, b));
+    return d;
+  };
+  function distToSegLocal([px, py]: Pt, [ax, ay]: Pt, [bx, by]: Pt): number {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  }
+  const stationGrid = new Grid<Pt>(40);
+  for (const n of map.nodes) stationGrid.add(n.x, n.y, [n.x, n.y]);
+  const nearStation = (p: Pt, r: number) => stationGrid.near(p[0], p[1], 1).some((s) => Math.hypot(s[0] - p[0], s[1] - p[1]) < r);
 
-    villen: (x, y, w, h, ox, oy) => {
-      let s = rect(x, y, w, h, COLORS.grass);
-      const trees = 2 + Math.floor(rng() * 3);
-      const houses = w > 24 ? 2 : 1;
-      for (let i = 0; i < trees; i++) s += tree(x + rand(3, w - 3), y + rand(3, h - 3), rand(2.6, 4.4));
-      for (let i = 0; i < houses; i++) {
-        const hw = rand(7, 10);
-        const hh = rand(6, 8);
-        const hx = x + (i + 0.5) * (w / houses) - hw / 2 + rand(-1.5, 1.5);
-        const hy = y + rand(1.5, Math.max(2, h - hh - 5));
-        s += box(hx, hy, hw, hh, rand(3, 4.5), { kind: 'pitched', color: pick([...RED_ROOFS, ...BROWN_ROOFS]), wall: pick(WALLS) }, ox, oy);
-      }
-      return s;
-    },
-
-    wohn: (x, y, w, h, ox, oy) => {
-      let s = rect(x, y, w, h, '#a3d27f');
-      const roof = rng() < 0.55 ? redRoof : greyRoof;
-      const rows: number[] = [];
-      for (let yy = y + 1.5; yy + 6 <= y + h - 4; yy += rand(9.5, 11.5)) rows.push(yy);
-      for (const yy of rows) {
-        if (rng() < 0.35) s += tree(x + w - 4, yy + 8, rand(2, 3));
-      }
-      for (const yy of rows) {
-        const inset = rand(1, 3);
-        const len = w - 2 * inset - (rng() < 0.35 ? rand(0, w * 0.35) : 0);
-        s += box(x + inset, yy, len, rand(5.5, 6.5), rand(6, 9), roof(), ox, oy);
-      }
-      return s;
-    },
-
-    blockrand: (x, y, w, h, ox, oy) => {
-      const red = rng() < 0.55;
-      return perimeter(x, y, w, h, ox, oy, [8, 14], [6, 8], [7, 10.5],
-        () => (red ? redRoof() : greyRoof()), COLORS.grass, 1 + Math.floor(rng() * 3));
-    },
-
-    industrie: (x, y, w, h, ox, oy) => {
-      let s = rect(x, y, w, h, '#d0cfc8');
-      const split = w > 40 && rng() < 0.6;
-      const parts = split ? [[x + 2, w / 2 - 3], [x + w / 2 + 1, w / 2 - 3]] : [[x + 2, w - 4]];
-      for (const [px, pw] of parts) {
-        const roof: Roof = { kind: rng() < 0.6 ? 'saw' : 'flat', color: pick([...GREY_ROOFS, ...BLUE_ROOFS]), wall: pick(MODERN_WALLS) };
-        s += box(px, y + 2, pw, h - rand(9, 13), rand(5, 8), roof, ox, oy);
-      }
-      if (rng() < 0.3) {
-        const cx = x + w - 6;
-        const cy = y + h - 7;
-        s += `<ellipse cx="${f(cx)}" cy="${f(cy + 5)}" rx="4" ry="2" fill="#8d9499"/>` +
-          rect(cx - 4, cy, 8, 5, '#aab1b6') + `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="4" ry="2" fill="#d3d8db"/>`;
-      }
-      return s;
-    },
-
-    kanal: (x, y, w, h, ox, oy) =>
-      rng() < 0.6
-        ? perimeter(x, y, w, h, ox, oy, [4.5, 8], [5, 6.5], [5, 7.5],
-            () => ({ kind: 'pitched', color: pick([...RED_ROOFS, ...BROWN_ROOFS]), wall: pick(['#d9a98a', '#e3b99b', '#cf9b7c', ...WALLS]) }),
-            '#cfc7b6', rng() < 0.5 ? 1 : 0)
-        : blocks.wohn(x, y, w, h, ox, oy),
+  const blocked = (p: Pt, pad: number): boolean => {
+    if (p[0] < -5 || p[1] < -5 || p[0] > width + 5 || p[1] > height + 5) return true;
+    if (inWater(p, pad)) return true;
+    if (ZONES.some((z) => inShape(p, z.shape, pad))) return true;
+    if (RAILWAYS.some((r) => distToPolyline(p, r) < 9 + pad)) return true;
+    if (CANALS.some((c) => distToPolyline(p, c) < 7 + pad)) return true;
+    return false;
   };
 
-  const plaza: BlockFn = (x, y, w, h) => {
-    let s = rect(x, y, w, h, COLORS.pavement);
-    s += `<circle cx="${f(x + w / 2)}" cy="${f(y + h / 2)}" r="3" fill="${COLORS.water}" stroke="#9b9585" stroke-width="1"/>`;
-    s += tree(x + 3.5, y + 3.5, 3) + tree(x + w - 3.5, y + 3.5, 3) + tree(x + 3.5, y + h - 3.5, 3) + tree(x + w - 3.5, y + h - 3.5, 3);
-    return s;
-  };
-
-  /** Alle Elemente mit Höhe, nach Welt-y sortiert (hinten zuerst). */
+  // ---------- Häuser entlang der Straßen ----------
+  type Building = { poly: Pt[]; ext: Pt[]; cx: number; cy: number };
+  const buildingGrid = new Grid<Building>(30);
   const tall: { y: number; svg: string }[] = [];
 
-  // ----- Häuserblocks je Viertel -----
-  for (const d of DISTRICTS) {
-    const st = STYLES[d.style];
-    const a = (d.angle * Math.PI) / 180;
-    const cos = Math.cos(a);
-    const sin = Math.sin(a);
-    const ox = sin; // Welt-unten (0,1) im lokalen System
-    const oy = cos;
-    const toWorld = (u: number, v: number): Pt => [u * cos - v * sin, u * sin + v * cos];
-    const corners: Pt[] = [[0, 0], [width, 0], [0, height], [width, height]];
-    const us = corners.map(([x, y]) => x * cos + y * sin);
-    const vs = corners.map(([x, y]) => -x * sin + y * cos);
+  const tryPlace = (cx: number, cy: number, ang: number, w: number, d: number, H: number, roof: Roof): boolean => {
+    const cos = Math.cos(ang);
+    const sin = Math.sin(ang);
+    const toW = (u: number, v: number): Pt => [cx + u * cos - v * sin, cy + u * sin + v * cos];
+    const poly = [toW(-w / 2, -d / 2), toW(w / 2, -d / 2), toW(w / 2, d / 2), toW(-w / 2, d / 2)];
+    const ext = poly.map(([x, y]): Pt => [x, y + H]);
+    const checks: Pt[] = [...poly, ...ext, [cx, cy], toW(0, -d / 2), toW(0, d / 2), toW(-w / 2, 0), toW(w / 2, 0)];
+    for (const p of checks) {
+      if (blocked(p, 1.5)) return false;
+      if (roadDist(p) < ROAD_HALF + 0.8) return false;
+      if (nearStation(p, 20)) return false;
+    }
+    const hull = [...poly, ...ext];
+    const bbox = (pp: Pt[]) => [Math.min(...pp.map((p) => p[0])), Math.min(...pp.map((p) => p[1])), Math.max(...pp.map((p) => p[0])), Math.max(...pp.map((p) => p[1]))];
+    const [x0, y0, x1, y1] = bbox(hull);
+    for (const b of buildingGrid.near(cx, cy, 2)) {
+      const [bx0, by0, bx1, by1] = bbox([...b.poly, ...b.ext]);
+      if (bx1 < x0 || bx0 > x1 || by1 < y0 || by0 > y1) continue;
+      if (polysOverlap(poly, b.poly)) return false;
+    }
+    buildingGrid.add(cx, cy, { poly, ext, cx, cy });
+    const deg = (ang * 180) / Math.PI;
+    tall.push({
+      y: cy,
+      svg: `<g transform="translate(${f(cx)} ${f(cy)}) rotate(${deg.toFixed(1)})">${box(-w / 2, -d / 2, w, d, H, roof, Math.sin(ang), Math.cos(ang))}</g>`,
+    });
+    return true;
+  };
 
-    const breaks = (min: number, max: number, size: [number, number]) => {
-      const cells: [number, number][] = [];
-      let pos = min - 40;
-      let i = 0;
-      while (pos < max + 40) {
-        const len = rand(size[0], size[1]);
-        cells.push([pos, pos + len]);
-        pos += len + (i % 4 === 3 ? st.street * 1.9 : st.street);
-        i++;
-      }
-      return cells;
+  for (const road of roadPolys) {
+    if (road.bridge) continue;
+    // Bogenlänge → Punkt
+    const cum: number[] = [0];
+    for (let i = 1; i < road.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(road.pts[i][0] - road.pts[i - 1][0], road.pts[i][1] - road.pts[i - 1][1]));
+    const tAt = (s: number) => {
+      let i = 1;
+      while (i < cum.length - 1 && cum[i] < s) i++;
+      const t0 = (i - 1) / (road.pts.length - 1);
+      const t1 = i / (road.pts.length - 1);
+      return t0 + ((s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1])) * (t1 - t0);
     };
-    const cols = breaks(Math.min(...us), Math.max(...us), st.u);
-    const rows = breaks(Math.min(...vs), Math.max(...vs), st.v);
-
-    for (const [v0, v1] of rows) {
-      for (const [u0, u1] of cols) {
-        const center = toWorld((u0 + u1) / 2, (v0 + v1) / 2);
-        if (center[0] < -30 || center[0] > width + 30 || center[1] < -30 || center[1] > height + 30) continue;
-        if (districtAt(center) !== d) continue;
-        const cornersW = [toWorld(u0, v0), toWorld(u1, v0), toWorld(u1, v1), toWorld(u0, v1), center];
-        if (cornersW.some(isReserved)) continue;
-        const fn = d.style !== 'industrie' && rng() < 0.035 ? plaza : blocks[d.style];
-        tall.push({
-          y: center[1],
-          svg: `<g transform="rotate(${d.angle})">${fn(u0, v0, u1 - u0, v1 - v0, ox, oy)}</g>`,
-        });
-      }
-    }
-  }
-
-  // ----- Wahrzeichen (Welt-Koordinaten, keine Drehung: ox=0, oy=1) -----
-  {
-    const m = MARKTPLATZ;
-    let s = rect(m.x, m.y, m.w, m.h, COLORS.pavement, ' stroke="#c9c1ae" stroke-width="1"');
-    for (let x = m.x + 4; x < m.x + m.w; x += 5) s += `<line x1="${x}" y1="${m.y}" x2="${x}" y2="${m.y + m.h}" stroke="#d6cfbf" stroke-width="0.5"/>`;
-    for (let x = m.x + 4; x < m.x + m.w; x += 11) s += tree(x, m.y + 3.5, 3);
-    s += `<circle cx="${m.x + m.w - 12}" cy="${m.y + m.h - 10}" r="5" fill="${COLORS.water}" stroke="#9b9585" stroke-width="1.4"/>`;
-    tall.push({ y: m.y, svg: s });
-    // Dom: Langhaus, Querhaus, Turm
-    const stone = '#dccfb5';
-    const slate: Roof = { kind: 'pitched', color: '#6f8496', wall: stone };
-    const dx = m.x + 14;
-    const dy = m.y + 12;
-    tall.push({
-      y: dy + 12,
-      svg:
-        box(dx + 18, dy, 9, 24, 11, slate, 0, 1) +
-        box(dx, dy + 7, 36, 10, 11, slate, 0, 1) +
-        `<circle cx="${dx + 38}" cy="${dy + 12}" r="6" fill="#62778a" stroke="#4d5f70" stroke-width="0.8"/>` +
-        box(dx - 7, dy + 6, 8, 8, 24, { kind: 'flat', color: '#62778a', wall: stone }, 0, 1) +
-        `<path d="M${dx - 7} ${dy + 6} L${dx - 3} ${dy + 1} L${dx + 1} ${dy + 6} Z" fill="#53687a"/>`,
-    });
-  }
-  {
-    const b = BAHNHOF;
-    let s = rect(b.x, b.y, b.w, b.h, COLORS.pavement);
-    s += box(b.x + 4, b.y + 14, b.w - 8, b.h - 22, 9, { kind: 'flat', color: '#c6d6e0', wall: '#c9b48f' }, 0, 1);
-    for (let x = b.x + 9; x < b.x + b.w - 6; x += 5) {
-      s += `<line x1="${x}" y1="${b.y + 15}" x2="${x}" y2="${b.y + b.h - 9}" stroke="#9fb4c2" stroke-width="1.2"/>`;
-    }
-    s += box(b.x + 2, b.y + 6, b.w - 4, 9, 13, { kind: 'pitched', color: '#7d8b97', wall: '#dcc9a3' }, 0, 1);
-    s += box(b.x + b.w / 2 - 4, b.y - 2, 8, 8, 20, { kind: 'flat', color: '#7d8b97', wall: '#dcc9a3' }, 0, 1);
-    s += `<circle cx="${b.x + b.w / 2}" cy="${b.y + 12}" r="2.4" fill="#fff" stroke="#555" stroke-width="0.6"/>`;
-    tall.push({ y: b.y + 20, svg: s });
-  }
-  {
-    const st = STADION;
-    const H = 6;
-    tall.push({
-      y: st.cy,
-      svg:
-        `<ellipse cx="${st.cx + 2}" cy="${st.cy + H + 2}" rx="${st.rx}" ry="${st.ry}" fill="rgba(40,35,25,0.2)"/>` +
-        `<ellipse cx="${st.cx}" cy="${st.cy + H}" rx="${st.rx}" ry="${st.ry}" fill="#9a9ea3"/>` +
-        rect(st.cx - st.rx, st.cy, st.rx * 2, H, '#9a9ea3') +
-        `<ellipse cx="${st.cx}" cy="${st.cy}" rx="${st.rx}" ry="${st.ry}" fill="#d9dcdf" stroke="#8d9297" stroke-width="0.8"/>` +
-        `<ellipse cx="${st.cx}" cy="${st.cy}" rx="${st.rx - 4}" ry="${st.ry - 4}" fill="#c65f45"/>` +
-        `<ellipse cx="${st.cx}" cy="${st.cy}" rx="${st.rx - 7.5}" ry="${st.ry - 9}" fill="#5fb43a"/>` +
-        `<line x1="${st.cx - st.rx + 8}" y1="${st.cy}" x2="${st.cx + st.rx - 8}" y2="${st.cy}" stroke="#fff" stroke-width="0.8"/>` +
-        `<circle cx="${st.cx}" cy="${st.cy}" r="3" fill="none" stroke="#fff" stroke-width="0.8"/>`,
-    });
-  }
-  {
-    const l = LEUCHTTURM;
-    const H = 20;
-    tall.push({
-      y: l.y + 100,
-      svg:
-        `<circle cx="${l.x}" cy="${l.y + 2}" r="8" fill="#cfc8b4" stroke="#8f8a7a" stroke-width="1"/>` +
-        rect(l.x - 3.5, l.y - H, 7, H, '#f4f1ea', ' stroke="#9a9a9a" stroke-width="0.6"') +
-        rect(l.x - 3.5, l.y - H + 4, 7, 4, '#d23b2f') +
-        rect(l.x - 3.5, l.y - H + 12, 7, 4, '#d23b2f') +
-        `<circle cx="${l.x}" cy="${l.y - H}" r="4.5" fill="#f7d35a" stroke="#8a6d1c" stroke-width="0.8"/>` +
-        `<circle cx="${l.x}" cy="${l.y - H}" r="13" fill="none" stroke="#f7d35a" stroke-width="1" stroke-dasharray="2 3"/>`,
-    });
-  }
-  {
-    const y = CONTAINER_YARD;
-    let s = rect(y.x, y.y, y.w, y.h, '#c9c7bf');
-    const cols = ['#c0392b', '#2e86c1', '#27ae60', '#d68910', '#7d3c98', '#839192', '#16a085'];
-    for (let cy = y.y + 3; cy < y.y + y.h - 4; cy += 5.4) {
-      for (let cx = y.x + 2; cx < y.x + y.w - 9; cx += 13) {
-        if (rng() < 0.85) {
-          const c = pick(cols);
-          s += box(cx, cy, 11, 3.4, 1.8, { kind: 'flat', color: c, wall: shade(c, 0.8) }, 0, 1);
+    for (const side of [-1, 1]) {
+      for (let s = 15; s < road.len - 15; ) {
+        const mid = tAt(Math.min(road.len - 15, s + 6));
+        const mp = at(road.cv, mid);
+        const st = FRONTAGE[districtAt([mp.x, mp.y]).style];
+        const w = rand(st.w[0], st.w[1]);
+        if (s + w > road.len - 14) break;
+        const t = tAt(s + w / 2);
+        const p = at(road.cv, t);
+        const tg = tangentAt(road.cv, t);
+        const nx = -tg.y * side;
+        const ny = tg.x * side;
+        const ang = Math.atan2(tg.y, tg.x);
+        const d = rand(st.d[0], st.d[1]);
+        const H = rand(st.H[0], st.H[1]);
+        const roof = roofFor(st.roof);
+        let placed = false;
+        for (const extra of [0, H * Math.max(0, -ny), 3]) {
+          const off = ROAD_HALF + 1.6 + st.setback + extra + d / 2;
+          if (tryPlace(p.x + nx * off, p.y + ny * off, ang, w, d, H, roof)) {
+            placed = true;
+            // zweite Reihe (Hinterhaus)
+            if (rng() < st.second) {
+              const d2 = rand(st.d[0], st.d[1]) * 0.9;
+              const off2 = off + d / 2 + rand(2.5, 6) + d2 / 2;
+              tryPlace(p.x + nx * off2, p.y + ny * off2, ang, w * rand(0.7, 1), d2, rand(st.H[0], st.H[1]) * 0.9, roofFor(st.roof));
+            }
+            break;
+          }
         }
+        s += placed ? w + rand(st.gap[0], st.gap[1]) : 4;
       }
     }
-    tall.push({ y: y.y + y.h / 2, svg: s });
   }
 
-  // ----- Ausgabe: Boden, Grün, Wasser, Bahn, dann alles Hohe sortiert -----
+  // ---------- Höfe, Gärten, Bäume ----------
+  const insideBuilding = (p: Pt) =>
+    buildingGrid.near(p[0], p[1], 1).some((b) => pointInPolygon(p, b.poly) || pointInPolygon(p, [b.poly[3], b.poly[2], b.ext[2], b.ext[3]]));
+  const lawns: string[] = [];
+  const treesOut: { y: number; svg: string }[] = [];
+  for (let gy = 4; gy < height; gy += 8) {
+    for (let gx = 4; gx < width; gx += 8) {
+      const p: Pt = [gx + rand(-3, 3), gy + rand(-3, 3)];
+      if (blocked(p, 2) || roadDist(p) < ROAD_HALF + 3 || nearStation(p, 18) || insideBuilding(p)) continue;
+      const st = FRONTAGE[districtAt(p).style];
+      if (rng() < st.lawn) lawns.push(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(rand(5, 7))}" fill="${COLORS.lawn}"/>`);
+      if (rng() < st.trees * 0.45 && roadDist(p) > ROAD_HALF + 4) treesOut.push({ y: p[1], svg: tree(p[0], p[1], rand(2.3, 3.6)) });
+    }
+  }
+  // Uferpromenade mit Bäumen
+  for (const side of [-1, 1]) {
+    for (let x = 6; x < coastX(riverCenterY(1300)) - 10; x += rand(8, 12)) {
+      const p: Pt = [x, riverCenterY(x) + side * (riverHalfWidth(x) + 6)];
+      if (roadDist(p) < ROAD_HALF + 3 || nearStation(p, 18) || insideBuilding(p)) continue;
+      if (RAILWAYS.some((r) => distToPolyline(p, r) < 12) || CANALS.some((c) => distToPolyline(p, c) < 10)) continue;
+      if (rng() < 0.8) treesOut.push({ y: p[1], svg: tree(p[0], p[1], rand(2.5, 3.4)) });
+    }
+  }
+  tall.push(...treesOut);
+
+  // ---------- Wahrzeichen ----------
+  const flat: string[] = [];
+  for (const z of ZONES) drawZone(z);
+
+  function drawZone(z: Zone) {
+    const b = shapeBounds(z.shape);
+    const [cx, cy] = shapeCenter(z.shape);
+    const shapeSvg = (fill: string, extra = '') =>
+      z.shape.type === 'ellipse' ? ellipse(z.shape.cx, z.shape.cy, z.shape.rx, z.shape.ry, fill, extra) : polygon(z.shape.points, fill, extra);
+    const scatterTrees = (count: number, avoid: (p: Pt) => boolean) => {
+      for (let i = 0; i < count; i++) {
+        const p: Pt = [rand(b.minX + 3, b.maxX - 3), rand(b.minY + 3, b.maxY - 3)];
+        if (!inShape(p, z.shape) || avoid(p)) continue;
+        tall.push({ y: p[1], svg: tree(p[0], p[1], rand(2.6, 4.6)) });
+      }
+    };
+
+    switch (z.kind) {
+      case 'park': {
+        flat.push(shapeSvg(COLORS.park, ` stroke="${COLORS.parkEdge}" stroke-width="1.6" stroke-linejoin="round"`));
+        const lake = z.id === 'stadtpark' ? PARK_LAKE : null;
+        // geschwungene Wege
+        if (z.shape.type === 'poly') {
+          const ps = z.shape.points;
+          for (let i = 0; i < ps.length; i += 2) {
+            const a = ps[i];
+            const c = ps[(i + ps.length / 2) % ps.length];
+            const ctrl: Pt = [cx + rand(-30, 30), cy + rand(-30, 30)];
+            flat.push(`<path d="M${f(a[0])} ${f(a[1])} Q${f(ctrl[0])} ${f(ctrl[1])} ${f(c[0])} ${f(c[1])}" fill="none" stroke="${COLORS.path}" stroke-width="2.2"/>`);
+          }
+        }
+        if (lake) {
+          flat.push(ellipse(lake.cx, lake.cy, lake.rx + 3, lake.ry + 3, '#d8cfae'));
+          flat.push(ellipse(lake.cx, lake.cy, lake.rx, lake.ry, COLORS.water, ` stroke="${COLORS.waterEdge}" stroke-width="1.2"`));
+          flat.push(ellipse(lake.cx + 14, lake.cy - 4, 11, 6, COLORS.park));
+          tall.push({ y: lake.cy - 4, svg: tree(lake.cx + 14, lake.cy - 6, 3.8) });
+          for (let i = 0; i < 6; i++) {
+            flat.push(`<path d="M${f(lake.cx - 40 + i * 12)} ${f(lake.cy + 12 - (i % 2) * 18)} q3 -1.6 6 0" fill="none" stroke="${COLORS.ripple}" stroke-width="1"/>`);
+          }
+          // Ruderboot und Glashaus
+          flat.push(`<g transform="translate(${lake.cx - 22} ${lake.cy + 6}) rotate(-15)"><ellipse rx="6" ry="2.4" fill="#8a5a33"/><ellipse rx="4" ry="1.4" fill="#c59a6a"/></g>`);
+          const gx = 690;
+          const gy = 132;
+          tall.push({
+            y: gy,
+            svg:
+              ellipse(gx + 2, gy + 9, 20, 9, 'rgba(40,35,25,0.2)') +
+              ellipse(gx, gy + 6, 19, 8.5, '#9fc6c8') +
+              rect(gx - 19, gy - 2, 38, 8, '#bcdcdd') +
+              ellipse(gx, gy - 2, 19, 8.5, '#d8eeee', ' stroke="#7aa6a8" stroke-width="0.8"') +
+              ellipse(gx, gy - 7, 9, 5, '#e9f6f6', ' stroke="#7aa6a8" stroke-width="0.8"') +
+              `<line x1="${gx - 19}" y1="${gy - 2}" x2="${gx + 19}" y2="${gy - 2}" stroke="#7aa6a8" stroke-width="0.5"/>`,
+          });
+        }
+        const area = (b.maxX - b.minX) * (b.maxY - b.minY);
+        scatterTrees(Math.round(area / 60), (p) =>
+          lake ? ((p[0] - lake.cx) / (lake.rx + 6)) ** 2 + ((p[1] - lake.cy) / (lake.ry + 6)) ** 2 < 1 || Math.hypot(p[0] - 690, p[1] - 132) < 26 : false,
+        );
+        break;
+      }
+      case 'burg': {
+        if (z.shape.type !== 'ellipse') break;
+        const { rx, ry } = z.shape;
+        flat.push(ellipse(cx + 3, cy + 5, rx, ry, 'rgba(40,60,20,0.25)'));
+        flat.push(ellipse(cx, cy, rx, ry, '#8fc463', ' stroke="#6a9c45" stroke-width="1.4"'));
+        flat.push(ellipse(cx - 4, cy - 5, rx * 0.75, ry * 0.72, '#9ccd6e'));
+        flat.push(ellipse(cx - 7, cy - 9, rx * 0.5, ry * 0.47, '#a9d67b'));
+        // Serpentinenweg
+        flat.push(`<path d="M${f(cx + rx - 4)} ${f(cy + 18)} Q${f(cx + 20)} ${f(cy + 30)} ${f(cx + 6)} ${f(cy + 14)} Q${f(cx - 14)} ${f(cy + 2)} ${f(cx + 8)} ${f(cy - 2)}" fill="none" stroke="${COLORS.path}" stroke-width="2.2"/>`);
+        // Felsen und Bäume am Hang
+        for (let i = 0; i < 26; i++) {
+          const a = rand(0, Math.PI * 2);
+          const r = rand(0.62, 0.92);
+          const p: Pt = [cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r];
+          tall.push({ y: p[1], svg: i % 4 === 0 ? ellipse(p[0], p[1], 3.4, 2.4, '#b9b3a2', ' stroke="#8c8676" stroke-width="0.6"') : tree(p[0], p[1], rand(2.6, 3.8)) });
+        }
+        // Burg: Mauerring mit Türmen, Bergfried
+        const bx = cx - 6;
+        const by = cy - 12;
+        const ring: Pt[] = [];
+        for (let i = 0; i < 6; i++) ring.push([bx + Math.cos((i / 6) * Math.PI * 2) * 30, by + Math.sin((i / 6) * Math.PI * 2) * 20]);
+        let s = polygon(ring.map(([x, y]) => [x + 2, y + 9] as Pt), 'rgba(40,35,25,0.22)');
+        s += polygon(ring.map(([x, y]) => [x, y + 7] as Pt), '#a99d82');
+        s += polygon(ring, '#d2c7a8', ' stroke="#8f8468" stroke-width="1.2"');
+        s += polygon(ring.map(([x, y]) => [bx + (x - bx) * 0.82, by + (y - by) * 0.82] as Pt), '#c8bc9b');
+        s += box(bx - 9, by - 9, 18, 14, 20, { kind: 'flat', color: '#9b9078', wall: '#d9cfb3' });
+        s += box(bx + 4, by + 2, 16, 8, 9, { kind: 'pitched', color: '#6f8496', wall: '#d9cfb3' });
+        for (const [x, y] of ring) {
+          s += rect(x - 4, y - 8, 8, 10, '#c4b896') + ellipse(x, y + 2, 4, 2, '#b3a786') + ellipse(x, y - 8, 4.4, 2.4, '#7d6f57');
+          s += `<path d="M${f(x - 4.6)} ${f(y - 8)} L${f(x)} ${f(y - 16)} L${f(x + 4.6)} ${f(y - 8)} Z" fill="#6f8496"/>`;
+        }
+        s += `<line x1="${bx}" y1="${by - 29}" x2="${bx}" y2="${by - 40}" stroke="#5c4f38" stroke-width="0.9"/><path d="M${bx} ${by - 40} l9 2.5 l-9 2.5 z" fill="#d23b2f"/>`;
+        tall.push({ y: by + 20, svg: s });
+        break;
+      }
+      case 'rennbahn': {
+        if (z.shape.type !== 'ellipse') break;
+        const { rx, ry } = z.shape;
+        flat.push(ellipse(cx, cy, rx, ry, '#8fca61', ' stroke="#6aa847" stroke-width="1.2"'));
+        flat.push(ellipse(cx, cy, rx - 9, ry - 9, 'none', ' stroke="#c98b55" stroke-width="10"'));
+        flat.push(ellipse(cx, cy, rx - 3.5, ry - 3.5, 'none', ' stroke="#fff" stroke-width="0.9"'));
+        flat.push(ellipse(cx, cy, rx - 14.5, ry - 14.5, 'none', ' stroke="#fff" stroke-width="0.9"'));
+        flat.push(ellipse(cx, cy, rx - 15, ry - 15, '#9ad46c'));
+        flat.push(ellipse(cx + 18, cy + 2, 12, 6, COLORS.water, ` stroke="${COLORS.waterEdge}" stroke-width="0.8"`));
+        flat.push(`<line x1="${f(cx - 6)}" y1="${f(cy + ry - 14)}" x2="${f(cx - 6)}" y2="${f(cy + ry - 4)}" stroke="#fff" stroke-width="1.6"/>`);
+        tall.push({ y: cy - ry + 6, svg: box(cx - 34, cy - ry + 4, 68, 8, 8, { kind: 'flat', color: '#8aa0b2', wall: '#e9e2d0' }) });
+        for (const k of [-1, 0, 1]) {
+          const hx = cx - 30 + k * 7;
+          flat.push(ellipse(hx, cy + ry - 9.5 - Math.abs(k) * 0.5, 2.2, 1.3, ['#5b3a24', '#2b2b2b', '#8b5a2b'][k + 1]));
+        }
+        break;
+      }
+      case 'friedhof': {
+        flat.push(shapeSvg('#8fc06c', ' stroke="#5e9a42" stroke-width="1.4"'));
+        for (let y = b.minY + 7; y < b.maxY - 5; y += 5) {
+          for (let x = b.minX + 7; x < b.maxX - 5; x += 4) {
+            if (inShape([x, y], z.shape) && rng() < 0.75 && Math.hypot(x - cx, y - cy) > 14) flat.push(rect(x, y, 1.6, 2.4, '#b9b7ad'));
+          }
+        }
+        if (z.shape.type === 'poly') {
+          const ps = z.shape.points;
+          for (let i = 0; i < ps.length; i++) {
+            const [ax, ay] = ps[i];
+            const [qx, qy] = ps[(i + 1) % ps.length];
+            for (let t = 0.08; t < 1; t += 0.14) tall.push({ y: ay + (qy - ay) * t, svg: tree(ax + (qx - ax) * t, ay + (qy - ay) * t, 3) });
+          }
+        }
+        const chapel: Roof = { kind: 'pitched', color: '#6f8496', wall: '#dccfb5' };
+        tall.push({ y: cy, svg: box(cx - 3, cy - 9, 6, 15, 7, chapel) + box(cx - 8, cy - 4, 16, 5, 7, chapel) });
+        break;
+      }
+      case 'kirmes': {
+        flat.push(shapeSvg('#e9d9a8', ' stroke="#cbb77f" stroke-width="1.2"'));
+        // Riesenrad
+        const wx = cx - 18;
+        const wy = cy - 6;
+        const R = 22;
+        let s = `<line x1="${wx - 12}" y1="${wy + R + 8}" x2="${wx}" y2="${wy}" stroke="#7a7f86" stroke-width="2"/><line x1="${wx + 12}" y1="${wy + R + 8}" x2="${wx}" y2="${wy}" stroke="#7a7f86" stroke-width="2"/>`;
+        s += `<circle cx="${wx}" cy="${wy}" r="${R}" fill="none" stroke="#e4e7ea" stroke-width="2.4"/><circle cx="${wx}" cy="${wy}" r="${R}" fill="none" stroke="#9aa1a8" stroke-width="0.8"/>`;
+        const gondola = ['#e74c3c', '#f1c40f', '#3498db', '#2ecc71', '#9b59b6', '#e67e22'];
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          const gx = wx + Math.cos(a) * R;
+          const gy = wy + Math.sin(a) * R;
+          s += `<line x1="${wx}" y1="${wy}" x2="${f(gx)}" y2="${f(gy)}" stroke="#b7bdc3" stroke-width="0.7"/>`;
+          s += rect(gx - 2.4, gy, 4.8, 4, gondola[i % gondola.length], ' stroke="#444" stroke-width="0.4"');
+        }
+        s += `<circle cx="${wx}" cy="${wy}" r="2.6" fill="#7a7f86"/>`;
+        tall.push({ y: wy + R, svg: s });
+        // Karussell
+        const kx = cx + 28;
+        const ky = cy + 14;
+        let k = ellipse(kx + 1.5, ky + 6, 12, 5, 'rgba(40,35,25,0.2)') + rect(kx - 11, ky - 1, 22, 6, '#f3e6c8') + ellipse(kx, ky + 5, 11, 4.4, '#e8d6ad');
+        for (let i = 0; i < 8; i++) {
+          const a0 = (i / 8) * Math.PI * 2;
+          const a1 = ((i + 1) / 8) * Math.PI * 2;
+          k += `<path d="M${kx} ${ky - 4} L${f(kx + Math.cos(a0) * 12)} ${f(ky - 1 + Math.sin(a0) * 5)} L${f(kx + Math.cos(a1) * 12)} ${f(ky - 1 + Math.sin(a1) * 5)} Z" fill="${i % 2 ? '#fff' : '#d8383b'}"/>`;
+        }
+        tall.push({ y: ky + 5, svg: k });
+        // Zelte und Buden
+        for (let i = 0; i < 5; i++) {
+          const tx = cx + rand(-40, 45);
+          const ty = cy + rand(8, 34);
+          if (!inShape([tx, ty], z.shape, 0) || Math.hypot(tx - wx, ty - wy) < 30 || Math.hypot(tx - kx, ty - ky) < 16) continue;
+          const c = pick(['#d8383b', '#2e86c1', '#27ae60', '#f39c12']);
+          tall.push({
+            y: ty,
+            svg: box(tx - 5, ty - 3, 10, 6, 3.5, { kind: 'flat', color: c, wall: '#f4efe2' }) +
+              `<path d="M${f(tx - 5)} ${f(ty - 3)} h10" stroke="#fff" stroke-width="1.4" stroke-dasharray="1.6 1.6"/>`,
+          });
+        }
+        break;
+      }
+      case 'hafen': {
+        flat.push(shapeSvg('#c9c7bf', ' stroke="#a3a097" stroke-width="1"'));
+        const cols = ['#c0392b', '#2e86c1', '#27ae60', '#d68910', '#7d3c98', '#839192', '#16a085'];
+        for (let y = b.minY + 4; y < b.maxY - 6; y += 5.4) {
+          for (let x = b.minX + 4; x < b.maxX - 30; x += 13) {
+            if (rng() < 0.82) {
+              const c = pick(cols);
+              tall.push({ y, svg: box(x, y, 11, 3.4, 1.8, { kind: 'flat', color: c, wall: shade(c, 0.8) }) });
+            }
+          }
+        }
+        // Kaikante mit Kränen zum Meer
+        for (let y = b.minY + 14; y < b.maxY; y += 34) {
+          const x = b.maxX - 12;
+          tall.push({
+            y: y + 30,
+            svg:
+              `<g stroke="#b9861a" stroke-width="1.6" fill="none"><line x1="${x - 5}" y1="${y + 8}" x2="${x - 5}" y2="${y - 18}"/><line x1="${x + 5}" y1="${y + 8}" x2="${x + 5}" y2="${y - 18}"/>` +
+              `<line x1="${x - 12}" y1="${y - 18}" x2="${x + 30}" y2="${y - 18}"/><line x1="${x - 5}" y1="${y - 10}" x2="${x + 5}" y2="${y - 10}"/></g>` +
+              rect(x - 7, y - 22, 14, 5, '#f0bf3a', ' stroke="#b9861a" stroke-width="0.8"'),
+          });
+        }
+        break;
+      }
+      case 'bahnhof': {
+        flat.push(shapeSvg(COLORS.pavement));
+        let s = box(b.minX + 4, b.minY + 18, b.maxX - b.minX - 8, b.maxY - b.minY - 22, 9, { kind: 'flat', color: '#c6d6e0', wall: '#c9b48f' });
+        for (let x = b.minX + 9; x < b.maxX - 6; x += 6) {
+          s += `<line x1="${x}" y1="${b.minY + 19}" x2="${x}" y2="${b.maxY - 5}" stroke="#9fb4c2" stroke-width="1.2"/>`;
+        }
+        s += box(b.minX + 2, b.minY + 6, b.maxX - b.minX - 4, 12, 13, { kind: 'pitched', color: '#7d8b97', wall: '#dcc9a3' });
+        const mx = (b.minX + b.maxX) / 2;
+        s += box(mx - 5, b.minY - 2, 10, 9, 22, { kind: 'flat', color: '#7d8b97', wall: '#dcc9a3' });
+        s += `<circle cx="${mx}" cy="${b.minY + 14}" r="2.6" fill="#fff" stroke="#555" stroke-width="0.6"/>`;
+        tall.push({ y: b.minY + 24, svg: s });
+        break;
+      }
+      case 'markt': {
+        flat.push(shapeSvg(COLORS.pavement, ' stroke="#c9c1ae" stroke-width="1"'));
+        for (let x = b.minX + 4; x < b.maxX; x += 5) flat.push(`<line x1="${x}" y1="${b.minY}" x2="${x}" y2="${b.maxY}" stroke="#d6cfbf" stroke-width="0.5"/>`);
+        // Dom
+        const stone = '#dccfb5';
+        const slate: Roof = { kind: 'pitched', color: '#6f8496', wall: stone };
+        const dx = b.minX + 10;
+        const dy = b.minY + 6;
+        tall.push({
+          y: dy + 14,
+          svg:
+            box(dx + 20, dy, 10, 26, 12, slate) +
+            box(dx, dy + 8, 42, 11, 12, slate) +
+            `<circle cx="${dx + 44}" cy="${dy + 13.5}" r="6.5" fill="#62778a" stroke="#4d5f70" stroke-width="0.8"/>` +
+            box(dx - 6, dy + 7, 9, 9, 26, { kind: 'flat', color: '#62778a', wall: stone }) +
+            `<path d="M${dx - 6} ${dy + 7} L${dx - 1.5} ${dy + 1} L${dx + 3} ${dy + 7} Z" fill="#53687a"/>`,
+        });
+        // Brunnen und Marktstände
+        flat.push(`<circle cx="${b.maxX - 14}" cy="${b.maxY - 12}" r="5.5" fill="${COLORS.water}" stroke="#9b9585" stroke-width="1.4"/>`);
+        for (let i = 0; i < 4; i++) {
+          const sx = b.minX + 8 + i * 12;
+          const sy = b.maxY - 14;
+          tall.push({ y: sy, svg: box(sx, sy, 9, 6, 3, { kind: 'flat', color: i % 2 ? '#d8383b' : '#2e86c1', wall: '#f4efe2' }) + `<path d="M${sx} ${sy} h9" stroke="#fff" stroke-width="1.2" stroke-dasharray="1.5 1.5"/>` });
+        }
+        break;
+      }
+      case 'stadion': {
+        if (z.shape.type !== 'ellipse') break;
+        const { rx, ry } = z.shape;
+        const H = 7;
+        tall.push({
+          y: cy,
+          svg:
+            ellipse(cx + 2, cy + H + 2, rx, ry, 'rgba(40,35,25,0.2)') +
+            ellipse(cx, cy + H, rx, ry, '#9a9ea3') +
+            rect(cx - rx, cy, rx * 2, H, '#9a9ea3') +
+            ellipse(cx, cy, rx, ry, '#d9dcdf', ' stroke="#8d9297" stroke-width="0.8"') +
+            ellipse(cx, cy, rx - 6, ry - 6, '#c65f45') +
+            ellipse(cx, cy, rx - 11, ry - 11, '#5fb43a') +
+            `<rect x="${f(cx - rx + 16)}" y="${f(cy - ry + 14)}" width="${f(2 * rx - 32)}" height="${f(2 * ry - 28)}" fill="none" stroke="#fff" stroke-width="0.8"/>` +
+            `<line x1="${f(cx)}" y1="${f(cy - ry + 14)}" x2="${f(cx)}" y2="${f(cy + ry - 14)}" stroke="#fff" stroke-width="0.8"/>` +
+            `<circle cx="${f(cx)}" cy="${f(cy)}" r="4" fill="none" stroke="#fff" stroke-width="0.8"/>`,
+        });
+        break;
+      }
+      case 'uni': {
+        flat.push(shapeSvg('#a6d17d', ' stroke="#7fb05a" stroke-width="1"'));
+        const roof: Roof = { kind: 'pitched', color: '#b8573c', wall: '#efe0c0' };
+        const w = b.maxX - b.minX;
+        let s = box(b.minX + 6, b.minY + 4, w - 12, 12, 11, roof);
+        s += box(b.minX + 6, b.minY + 16, 12, 30, 10, roof);
+        s += box(b.maxX - 18, b.minY + 16, 12, 30, 10, roof);
+        const mx = (b.minX + b.maxX) / 2;
+        s += ellipse(mx, b.minY + 4, 8, 5, '#6d8f8f', ' stroke="#4f6e6e" stroke-width="0.8"') + ellipse(mx - 2, b.minY + 2.5, 3.5, 2, '#8fb1b1');
+        tall.push({ y: b.minY + 20, svg: s });
+        tall.push({ y: b.minY + 40, svg: tree(mx - 10, b.minY + 34, 3.4) + tree(mx + 10, b.minY + 38, 3.6) + tree(mx, b.minY + 46, 3) });
+        break;
+      }
+      case 'muehle': {
+        flat.push(shapeSvg('#a3d27f'));
+        for (let i = 0; i < 5; i++) flat.push(`<path d="M${f(b.minX + 6)} ${f(b.minY + 12 + i * 9)} h${f(b.maxX - b.minX - 12)}" stroke="#c6dc8f" stroke-width="3"/>`);
+        let s = ellipse(cx + 2, cy + 6, 9, 4, 'rgba(40,35,25,0.2)') + rect(cx - 7, cy - 14, 14, 18, '#efe3c6') + ellipse(cx, cy + 4, 7, 3, '#e2d4b2') + ellipse(cx, cy - 14, 7, 3, '#7d6047');
+        s += `<path d="M${cx - 7} ${cy - 14} L${cx} ${cy - 24} L${cx + 7} ${cy - 14} Z" fill="#8c6a4e"/>`;
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + 0.35;
+          const ex = cx + Math.cos(a) * 22;
+          const ey = cy - 18 + Math.sin(a) * 22;
+          s += `<line x1="${cx}" y1="${cy - 18}" x2="${f(ex)}" y2="${f(ey)}" stroke="#6b5440" stroke-width="1.4"/>`;
+          const px = -Math.sin(a) * 3.5;
+          const py = Math.cos(a) * 3.5;
+          s += polygon([[cx + Math.cos(a) * 7, cy - 18 + Math.sin(a) * 7], [ex, ey], [ex + px, ey + py], [cx + Math.cos(a) * 7 + px, cy - 18 + Math.sin(a) * 7 + py]], '#f6f1e4', ' stroke="#8b7a62" stroke-width="0.5"');
+        }
+        s += `<circle cx="${cx}" cy="${cy - 18}" r="2" fill="#5c4632"/>`;
+        tall.push({ y: cy + 4, svg: s });
+        break;
+      }
+    }
+  }
+
+  // ---------- Ausgabe ----------
   const out: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    rect(0, 0, width, height, COLORS.street),
+    rect(0, 0, width, height, COLORS.ground),
+    ...lawns,
+    ...flat,
   ];
-
-  // Parks und Friedhof
-  for (const area of AREAS) {
-    const xs = area.points.map((p) => p[0]);
-    const ys = area.points.map((p) => p[1]);
-    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    if (area.kind === 'park') {
-      out.push(polygon(area.points, COLORS.park, ` stroke="${COLORS.parkEdge}" stroke-width="1.6" stroke-linejoin="round"`));
-      const c: Pt = [(minX + maxX) / 2 + rand(-6, 6), (minY + maxY) / 2 + rand(-12, 12)];
-      const mid = (i: number, j: number): Pt => [
-        (area.points[i][0] + area.points[j][0]) / 2,
-        (area.points[i][1] + area.points[j][1]) / 2,
-      ];
-      for (const [p, q] of [[mid(0, 3), mid(1, 2)], [mid(0, 1), mid(2, 3)]] as [Pt, Pt][]) {
-        out.push(`<path d="M${f(p[0])} ${f(p[1])} Q${f(c[0])} ${f(c[1])} ${f(q[0])} ${f(q[1])}" fill="none" stroke="${COLORS.path}" stroke-width="2"/>`);
-      }
-      if (area.pond) {
-        const pd = area.pond;
-        out.push(`<ellipse cx="${pd.cx}" cy="${pd.cy}" rx="${pd.rx}" ry="${pd.ry}" fill="${COLORS.water}" stroke="${COLORS.waterEdge}" stroke-width="1.2"/>`);
-      }
-      const count = Math.round(((maxX - minX) * (maxY - minY)) / 38);
-      const treesHere: { y: number; s: string }[] = [];
-      for (let i = 0; i < count; i++) {
-        const p: Pt = [rand(minX + 2, maxX - 2), rand(minY + 2, maxY - 2)];
-        if (!pointInPolygon(p, area.points)) continue;
-        if (area.pond && ((p[0] - area.pond.cx) / (area.pond.rx + 4)) ** 2 + ((p[1] - area.pond.cy) / (area.pond.ry + 4)) ** 2 < 1) continue;
-        if (distToSegment(p, c, [(minX + maxX) / 2, minY]) < 2.5) continue;
-        treesHere.push({ y: p[1], s: tree(p[0], p[1], rand(2.6, 4.8)) });
-      }
-      treesHere.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.s));
-    } else {
-      out.push(polygon(area.points, '#8fc06c', ' stroke="#5e9a42" stroke-width="1.4"'));
-      for (let y = minY + 6; y < maxY - 4; y += 5) {
-        for (let x = minX + 6; x < maxX - 4; x += 4) {
-          if (pointInPolygon([x, y], area.points) && rng() < 0.8) out.push(rect(x, y, 1.6, 2.4, '#b9b7ad'));
-        }
-      }
-      for (let i = 0; i < area.points.length; i++) {
-        const [ax, ay] = area.points[i];
-        const [bx, by] = area.points[(i + 1) % area.points.length];
-        for (let t = 0.1; t < 1; t += 0.2) out.push(tree(ax + (bx - ax) * t, ay + (by - ay) * t, 2.8));
-      }
-      const cx = (minX + maxX) / 2;
-      const cy = (minY + maxY) / 2;
-      const chapel: Roof = { kind: 'pitched', color: '#6f8496', wall: '#dccfb5' };
-      out.push(box(cx - 3, cy - 8, 6, 14, 6, chapel, 0, 1), box(cx - 7, cy - 3, 14, 5, 6, chapel, 0, 1));
-    }
-  }
 
   // Kanäle
   for (const c of CANALS) {
-    out.push(`<path d="${path(c)}" fill="none" stroke="${COLORS.quay}" stroke-width="12" stroke-linejoin="round"/>`);
-    out.push(`<path d="${path(c)}" fill="none" stroke="${COLORS.water}" stroke-width="8.5" stroke-linejoin="round"/>`);
+    out.push(`<path d="${path(c)}" fill="none" stroke="${COLORS.quay}" stroke-width="13" stroke-linejoin="round"/>`);
+    out.push(`<path d="${path(c)}" fill="none" stroke="${COLORS.water}" stroke-width="9.5" stroke-linejoin="round"/>`);
   }
 
   // Fluss und Meer
@@ -501,21 +684,16 @@ export function generateCitySvg(width: number, height: number, seed = 20261128):
     const top: string[] = [];
     const bottom: string[] = [];
     for (let x = -20; x <= width + 20; x += 8) {
-      const cy = riverCenterY(x);
-      const hw = riverHalfWidth(x);
-      top.push(`${x},${f(cy - hw)}`);
-      bottom.unshift(`${x},${f(cy + hw)}`);
+      top.push(`${x},${f(riverCenterY(x) - riverHalfWidth(x))}`);
+      bottom.unshift(`${x},${f(riverCenterY(x) + riverHalfWidth(x))}`);
     }
     const river = [...top, ...bottom].join(' ');
     const sea: string[] = [];
     for (let y = -10; y <= height + 10; y += 6) sea.push(`${f(coastX(y))},${y}`);
     sea.push(`${width + 20},${height + 10}`, `${width + 20},-10`);
-
     out.push(`<polygon points="${river}" fill="${COLORS.water}" stroke="${COLORS.quay}" stroke-width="4"/>`);
     out.push(`<polygon points="${sea.join(' ')}" fill="${COLORS.water}" stroke="${COLORS.quay}" stroke-width="4"/>`);
     out.push(`<polygon points="${river}" fill="${COLORS.water}"/>`);
-    out.push(rect(975, riverCenterY(995) - riverHalfWidth(995) + 1, 40, 2 * riverHalfWidth(995) - 2, COLORS.water));
-    // tiefere Fahrrinne
     const chan: string[] = [];
     const chanB: string[] = [];
     for (let x = -20; x <= width; x += 8) {
@@ -523,76 +701,78 @@ export function generateCitySvg(width: number, height: number, seed = 20261128):
       chanB.unshift(`${x},${f(riverCenterY(x) + 7)}`);
     }
     out.push(`<polygon points="${[...chan, ...chanB].join(' ')}" fill="${COLORS.waterDeep}" opacity="0.45"/>`);
-
-    out.push(rect(DOCK.x, DOCK.y, DOCK.w, DOCK.h, COLORS.water, ` stroke="${COLORS.quay}" stroke-width="2.5"`));
-    out.push(box(DOCK.x + 6, DOCK.y + 5, 24, 9, 4, { kind: 'flat', color: '#c24a3b', wall: '#4d565e' }, 0, 1));
-
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 220; i++) {
       const x = rand(-10, width);
-      const cy = riverCenterY(x);
-      const hw = riverHalfWidth(x);
-      const y = cy + rand(-hw + 4, hw - 4);
+      const y = riverCenterY(x) + rand(-riverHalfWidth(x) + 4, riverHalfWidth(x) - 4);
       if (x > coastX(y) - 4) continue;
       out.push(`<path d="M${f(x)} ${f(y)} q3 -1.8 6 0" fill="none" stroke="${COLORS.ripple}" stroke-width="1.1"/>`);
     }
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 140; i++) {
       const y = rand(0, height);
       const x = rand(coastX(y) + 8, width);
       out.push(`<path d="M${f(x)} ${f(y)} q3 -2 6 0 q3 2 6 0" fill="none" stroke="${COLORS.ripple}" stroke-width="1.1"/>`);
     }
+    // Mole mit Leuchtturm an der Flussmündung
+    const my = riverCenterY(1400) - riverHalfWidth(1400) - 6;
+    const mx0 = coastX(my) - 4;
+    out.push(rect(mx0, my - 4, 62, 8, '#d4ccb8', ' stroke="#9d9584" stroke-width="1"'));
+    const lx = mx0 + 58;
+    const ly = my;
+    tall.push({
+      y: 9999,
+      svg:
+        `<circle cx="${f(lx)}" cy="${f(ly + 2)}" r="8" fill="#cfc8b4" stroke="#8f8a7a" stroke-width="1"/>` +
+        rect(lx - 3.5, ly - 20, 7, 20, '#f4f1ea', ' stroke="#9a9a9a" stroke-width="0.6"') +
+        rect(lx - 3.5, ly - 16, 7, 4, '#d23b2f') +
+        rect(lx - 3.5, ly - 8, 7, 4, '#d23b2f') +
+        `<circle cx="${f(lx)}" cy="${f(ly - 20)}" r="4.5" fill="#f7d35a" stroke="#8a6d1c" stroke-width="0.8"/>` +
+        `<circle cx="${f(lx)}" cy="${f(ly - 20)}" r="13" fill="none" stroke="#f7d35a" stroke-width="1" stroke-dasharray="2 3"/>`,
+    });
   }
 
-  // Uferbäume entlang des Flusses
-  for (const side of [-1, 1]) {
-    for (let x = 6; x < 985; x += rand(9, 14)) {
-      const y = riverCenterY(x) + side * (riverHalfWidth(x) + 6);
-      const p: Pt = [x, y];
-      if (distToPolyline(p, RAILWAY) < 12 || CANALS.some((c) => distToPolyline(p, c) < 10) || inRect(p, DOCK, 6)) continue;
-      if (rng() < 0.75) out.push(tree(x, y, rand(2.6, 3.6)));
-    }
+  // Bahnstrecken mit Brücke
+  for (const r of RAILWAYS) {
+    const d = path(r);
+    out.push(`<path d="${d}" fill="none" stroke="#cfcac0" stroke-width="15"/>`);
+    out.push(`<path d="${d}" fill="none" stroke="#b9b3a6" stroke-width="15" stroke-dasharray="1 5" opacity="0.6"/>`);
   }
-
-  // Molen
-  for (const p of PIERS) out.push(box(p.x, p.y, p.w, p.h - 3, 3, { kind: 'flat', color: '#d4ccb8', wall: '#9d9584' }, 0, 1));
-
-  // Bahnstrecke mit Brücke
   {
-    const r = path(RAILWAY);
-    out.push(`<path d="${r}" fill="none" stroke="#cfcac0" stroke-width="15"/>`);
-    out.push(`<path d="${r}" fill="none" stroke="#b9b3a6" stroke-width="15" stroke-dasharray="1 5" opacity="0.6"/>`);
-    for (const s of SIDINGS) {
-      out.push(`<path d="${path(s)}" fill="none" stroke="#cfcac0" stroke-width="7"/>`);
-      out.push(`<path d="${path(s)}" fill="none" stroke="#6b6660" stroke-width="1.6"/>`);
-    }
-    const by = riverCenterY(705);
-    const bh = riverHalfWidth(705) + 6;
-    out.push(rect(694, by - bh, 22, 2 * bh + 5, '#5b544a'));
-    out.push(rect(697, by - bh, 16, 2 * bh, '#b8ae98'));
-    for (let y = by - bh + 3; y < by + bh; y += 6) out.push(`<line x1="697" y1="${f(y)}" x2="713" y2="${f(y)}" stroke="#8f8573" stroke-width="0.8"/>`);
-    out.push(`<path d="${r}" fill="none" stroke="#5f5a54" stroke-width="7" stroke-dasharray="1 2.6"/>`);
-    out.push(`<path d="${r} " fill="none" stroke="#5f5a54" stroke-width="1.2" transform="translate(-2.2 0)"/>`);
-    out.push(`<path d="${r}" fill="none" stroke="#5f5a54" stroke-width="1.2" transform="translate(2.2 0)"/>`);
+    const bx = 1014;
+    const by = riverCenterY(bx);
+    const bh = riverHalfWidth(bx) + 6;
+    out.push(rect(bx - 11, by - bh, 22, 2 * bh + 5, '#5b544a'));
+    out.push(rect(bx - 8, by - bh, 16, 2 * bh, '#b8ae98'));
+    for (let y = by - bh + 3; y < by + bh; y += 6) out.push(`<line x1="${bx - 8}" y1="${f(y)}" x2="${bx + 8}" y2="${f(y)}" stroke="#8f8573" stroke-width="0.8"/>`);
+  }
+  for (const r of RAILWAYS) {
+    const d = path(r);
+    out.push(`<path d="${d}" fill="none" stroke="#5f5a54" stroke-width="7" stroke-dasharray="1 2.6"/>`);
+    out.push(`<path d="${d}" fill="none" stroke="#5f5a54" stroke-width="1.2" transform="translate(-2.2 0)"/>`);
+    out.push(`<path d="${d}" fill="none" stroke="#5f5a54" stroke-width="1.2" transform="translate(2.2 0)"/>`);
   }
 
   // Alles mit Höhe – von hinten (oben) nach vorne (unten)
   tall.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
 
-  // Kräne, Boote, Lastkähne
-  const crane = (x: number, y: number, rot: number) =>
-    `<g transform="translate(${x} ${y}) rotate(${rot})" stroke="#b9861a" stroke-width="1.6" fill="none">` +
-    `<rect x="-4" y="-4" width="8" height="8" fill="#f0bf3a"/><line x1="0" y1="0" x2="0" y2="-22"/>` +
-    `<line x1="-3" y1="-20" x2="3" y2="-20"/></g>`;
-  out.push(crane(DOCK.x - 4, DOCK.y + 18, -10), crane(DOCK.x + DOCK.w + 4, DOCK.y + 16, 12), crane(985, 470, -80), crane(985, 500, -95));
+  // Boote
   const boat = (x: number, y: number, r: number, s = 1) =>
-    `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})">` +
+    `<g transform="translate(${f(x)} ${f(y)}) rotate(${r}) scale(${s})">` +
     `<path d="M-12 1 Q0 8 12 1 L9 -3 L-9 -3 Z" fill="#7a4a2a"/>` +
     `<path d="M0 -3 L0 -20 L10 -6 Z" fill="#fbf8ef" stroke="#9a8a6a" stroke-width="0.8"/>` +
     `<path d="M0 -3 L0 -15 L-7 -5 Z" fill="#e4553f"/></g>`;
   const barge = (x: number, y: number, r: number) =>
-    `<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-14" y="-4" width="28" height="8" rx="3.5" fill="#4b3a2c"/>` +
+    `<g transform="translate(${f(x)} ${f(y)}) rotate(${r})"><rect x="-14" y="-4" width="28" height="8" rx="3.5" fill="#4b3a2c"/>` +
     `<rect x="-10" y="-2.6" width="13" height="5.2" fill="#d4a24c"/><rect x="5" y="-3" width="6" height="6" fill="#f1ece0"/></g>`;
-  out.push(boat(1040, 300, -20), boat(1068, 405, 10), boat(1030, 575, -5), boat(1075, 640, 15, 0.8), boat(1060, 40, 0, 0.9));
-  out.push(barge(310, riverCenterY(310) + 6, 4), barge(800, riverCenterY(800) - 8, -6), barge(40, riverCenterY(40) - 4, 2), barge(560, riverCenterY(560) + 9, 3));
+  const ship = (x: number, y: number) =>
+    `<g transform="translate(${f(x)} ${f(y)}) rotate(-90)"><path d="M-30 -7 L22 -7 Q32 0 22 7 L-30 7 Z" fill="#c24a3b" stroke="#7d2a20" stroke-width="0.8"/>` +
+    `<rect x="-26" y="-5" width="30" height="10" fill="#2e86c1"/><rect x="-22" y="-5" width="8" height="10" fill="#27ae60"/><rect x="6" y="-4.5" width="9" height="9" fill="#f4f1ea"/></g>`;
+  out.push(boat(1440, 300, -20), boat(1465, 420, 10), boat(1440, 700, -5), boat(1470, 830, 15, 0.8), boat(1450, 120, 0, 0.9));
+  out.push(ship(1388, 900));
+  for (const x of [180, 470, 760, 1180]) {
+    const off = rng() < 0.5 ? -9 : 9;
+    if (roadPolys.some((r) => r.bridge && r.pts.some((p) => Math.abs(p[0] - x) < 26))) continue;
+    out.push(barge(x, riverCenterY(x) + off, Math.atan(Math.cos(x / 190) * 42 / 190) * 57));
+  }
 
   out.push('</svg>');
   return out.join('');

@@ -14,7 +14,7 @@ export interface SavedGame {
   savedAt: number;
 }
 
-const KEY = 'schattenjagd.save.v1';
+const KEY = 'schattenjagd.save.v2'; // v2: Karte mit 150 Feldern
 /** Mehr Rückgängig-Schritte braucht niemand – hält den Speicher klein. */
 export const MAX_HISTORY = 60;
 

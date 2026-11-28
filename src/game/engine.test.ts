@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, canDeclareDouble, createGame, declareDouble, legalMoves, legalMovesFor } from './engine';
-import { NEBELHAFEN as map } from './map';
+import { TESTKARTE as map } from './testkarte';
 import { createRng } from './rng';
 import type { GameState } from './types';
 import { UNKNOWN, detectiveView, lastKnownPosition } from './view';

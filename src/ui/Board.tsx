@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { UNKNOWN } from '../game';
 import type { GameMap, GameState } from '../game';
 import { CityLabels, CityLayer } from './CityLayer';
@@ -53,50 +54,20 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
           />
         )}
 
-        {map.nodes.map((n) => {
-          const types = stationTypes(n.id);
-          const r = types.has('metro') ? 20 : types.has('tram') ? 17 : 15;
-          const isTarget = targetSet.has(n.id);
-          const isSelected = selected === n.id;
-          return (
-            <g
-              key={n.id}
-              className={isTarget ? 'node target' : 'node'}
-              onClick={() => onTap(n.id)}
-            >
-              <circle cx={n.x} cy={n.y} r={30} fill="transparent" />
-              {isTarget && (
-                <circle cx={n.x} cy={n.y} r={r + 9} fill="none" stroke="#14161c" strokeWidth={isSelected ? 10 : 7} opacity={0.55} />
-              )}
-              {isTarget && (
-                <circle
-                  className="pulse"
-                  cx={n.x}
-                  cy={n.y}
-                  r={r + 9}
-                  fill="none"
-                  stroke={activeColor}
-                  strokeWidth={isSelected ? 7 : 4}
-                />
-              )}
-              <circle cx={n.x + 1.8} cy={n.y + 2.6} r={types.has('metro') ? r + 6 : r + 1} fill="rgba(20,20,10,0.3)" />
-              {types.has('metro') && (
-                <circle cx={n.x} cy={n.y} r={r + 5} fill="#fff" stroke={TRANSPORT_COLOR.metro} strokeWidth={3.5} />
-              )}
-              <circle
-                cx={n.x}
-                cy={n.y}
-                r={r}
-                fill={isSelected ? activeColor : '#f4f1ea'}
-                stroke={types.has('tram') ? TRANSPORT_COLOR.tram : '#555'}
-                strokeWidth={types.has('tram') ? 4 : 2}
-              />
-              <text x={n.x} y={n.y + 5} textAnchor="middle" fontSize={14} fontWeight={700} fill="#14161c">
-                {n.id}
-              </text>
-            </g>
-          );
-        })}
+        {map.nodes.map((n) => (
+          <StationSign
+            key={n.id}
+            id={n.id}
+            x={n.x}
+            y={n.y}
+            types={stationTypes(n.id)}
+            target={targetSet.has(n.id)}
+            selected={selected === n.id}
+            activeColor={activeColor}
+            darkText={activeIndex !== 0}
+            onTap={onTap}
+          />
+        ))}
 
         {view.players.map((p, i) => {
           if (p.position === UNKNOWN) return null;
@@ -154,3 +125,92 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
     </div>
   );
 }
+
+interface SignProps {
+  id: number;
+  x: number;
+  y: number;
+  types: Set<string>;
+  target: boolean;
+  selected: boolean;
+  activeColor: string;
+  darkText: boolean;
+  onTap: (id: number) => void;
+}
+
+/** Band unten im Schild; rundet nur die äußeren Ecken ab. */
+function bandPath(x0: number, x1: number, yTop: number, yBot: number, r: number, roundL: boolean, roundR: boolean): string {
+  let p = `M${x0} ${yTop} H${x1}`;
+  p += roundR ? ` V${yBot - r} Q${x1} ${yBot} ${x1 - r} ${yBot}` : ` V${yBot}`;
+  p += roundL ? ` H${x0 + r} Q${x0} ${yBot} ${x0} ${yBot - r}` : ` H${x0}`;
+  return p + ' Z';
+}
+
+/**
+ * Haltestellenschild: emailliertes Nummernschild. Unten farbige Bänder für Tram/Metro,
+ * oben Plaketten für Metro (M) und Fähre (Anker).
+ */
+const StationSign = memo(function StationSign({ id, x, y, types, target, selected, activeColor, darkText, onTap }: SignProps) {
+  const tram = types.has('tram');
+  const metro = types.has('metro');
+  const ferry = types.has('faehre');
+  const digits = String(id).length;
+  const w = digits === 1 ? 22 : digits === 2 ? 27 : 33;
+  const band = tram || metro ? 6 : 0;
+  const h = 19 + band;
+  const x0 = -w / 2;
+  const x1 = w / 2;
+  const y0 = -h / 2;
+  const y1 = h / 2;
+  const r = 4.5;
+  const plate = selected ? activeColor : '#fffaf0';
+  return (
+    <g className={target ? 'node target' : 'node'} transform={`translate(${x} ${y})`} onClick={() => onTap(id)}>
+      <rect x={x0 - 10} y={y0 - 10} width={w + 20} height={h + 20} fill="transparent" />
+      {target && (
+        <>
+          <rect x={x0 - 6} y={y0 - 6} width={w + 12} height={h + 12} rx={9} fill="none" stroke="#14161c" strokeWidth={selected ? 9 : 6.5} opacity={0.5} />
+          <rect className="pulse" x={x0 - 6} y={y0 - 6} width={w + 12} height={h + 12} rx={9} fill="none" stroke={activeColor} strokeWidth={selected ? 6 : 3.6} />
+        </>
+      )}
+      {/* Schatten und Materialstärke */}
+      <rect x={x0 + 1.8} y={y0 + 3.6} width={w} height={h} rx={r} fill="rgba(20,20,10,0.32)" />
+      <rect x={x0} y={y0 + 2.4} width={w} height={h} rx={r} fill="#5f574b" />
+      <rect x={x0} y={y0} width={w} height={h} rx={r} fill={plate} />
+      {band > 0 && tram && (
+        <path d={bandPath(x0, metro ? 0 : x1, y1 - band, y1, r, true, !metro)} fill={TRANSPORT_COLOR.tram} />
+      )}
+      {band > 0 && metro && (
+        <path d={bandPath(tram ? 0 : x0, x1, y1 - band, y1, r, !tram, true)} fill={TRANSPORT_COLOR.metro} />
+      )}
+      <rect x={x0} y={y0} width={w} height={h} rx={r} fill="none" stroke="#2d2a26" strokeWidth={1.6} />
+      <rect x={x0 + 2} y={y0 + 2} width={w - 4} height={h - 4 - band} rx={2.5} fill="none" stroke="#2d2a26" strokeWidth={0.6} opacity={0.35} />
+      <text
+        x={0}
+        y={y0 + 14}
+        textAnchor="middle"
+        fontSize={13.5}
+        fontWeight={800}
+        fill={selected && !darkText ? '#fff' : '#1d1b18'}
+        fontFamily="'Trebuchet MS', 'Segoe UI', sans-serif"
+      >
+        {id}
+      </text>
+      {metro && (
+        <g transform={`translate(${x1 - 1} ${y0 + 1})`}>
+          <circle r={7.2} fill={TRANSPORT_COLOR.metro} stroke="#fff" strokeWidth={1.6} />
+          <text y={3} textAnchor="middle" fontSize={8.5} fontWeight={800} fill="#fff" fontFamily="'Trebuchet MS', sans-serif">
+            M
+          </text>
+        </g>
+      )}
+      {ferry && (
+        <g transform={`translate(${x0 + 1} ${y0 + 1})`}>
+          <circle r={6.8} fill={TRANSPORT_COLOR.faehre} stroke="#fff" strokeWidth={1.5} />
+          <path d="M0 -3.4 V3.2 M-3 0.6 Q0 4.6 3 0.6 M-2 -1.4 H2" stroke="#fff" strokeWidth={1.2} fill="none" strokeLinecap="round" />
+          <circle cy={-3.8} r={1} fill="none" stroke="#fff" strokeWidth={0.9} />
+        </g>
+      )}
+    </g>
+  );
+});

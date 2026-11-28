@@ -155,15 +155,27 @@ export function Sidebar({
           })}
         </div>
         <div className="legend small">
-          {MOVE_TICKETS.map((t) => (
-            <span key={t}>
-              <i className="swatch" style={{ background: TICKET_COLOR[t] }} /> {t === 'rad' ? 'Rad = Straßen' : TICKET_LABEL[t]}
-            </span>
-          ))}
+          <span>
+            <i className="sign" /> Rad: alle Straßen
+          </span>
+          <span>
+            <i className="sign band" style={{ ['--band' as string]: 'var(--tram)' }} /> Tramhalt
+          </span>
+          <span>
+            <i className="sign band" style={{ ['--band' as string]: 'var(--metro)' }}>
+              <b className="badge-m">M</b>
+            </i>{' '}
+            Metro
+          </span>
           <span>
             <i className="swatch" style={{ background: 'repeating-linear-gradient(90deg, var(--faehre) 0 6px, transparent 6px 10px)' }} /> Fähre
+            (nur {TICKET_LABEL.schatten})
           </span>
         </div>
+        <p className="muted small legend-hint">
+          Die Tram fährt die Straße entlang und hält nur an Schildern mit orangem Band. Halten Rad und Tram am selben
+          Ziel, wählst du das Ticket.
+        </p>
       </section>
 
       <button className="ghost-btn quit" onClick={onNewGame}>

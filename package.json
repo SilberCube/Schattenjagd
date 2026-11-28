@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "test": "vitest run",
     "test:watch": "vitest",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "map": "node scripts/generate-map.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

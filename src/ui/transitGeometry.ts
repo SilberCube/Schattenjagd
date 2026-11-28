@@ -1,13 +1,24 @@
+import { inRiver } from '../game';
 import type { Edge, GameMap, MapNode, Transport } from '../game';
 
 export type P = { x: number; y: number };
 
-/** Quadratische Bézierkurve: Start a, Kontrollpunkt c, Ende b. */
+/**
+ * Bézierkurve: Start a, Kontrollpunkt c, Ende b (quadratisch).
+ * Mit c2 kubisch (S-Kurve) – nur für Metro/Fähre, wenn ein einfacher Bogen nicht reicht.
+ */
 export interface Curve {
   a: P;
   c: P;
   b: P;
+  c2?: P;
 }
+
+/** SVG-Pfad der Kurve. */
+export const curvePath = ({ a, c, b, c2 }: Curve) =>
+  c2
+    ? `M${a.x} ${a.y} C${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c2.x.toFixed(1)} ${c2.y.toFixed(1)} ${b.x} ${b.y}`
+    : `M${a.x} ${a.y} Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x} ${b.y}`;
 
 /** Halbe Breite der gezeichneten Linie inkl. weißem Rand (siehe TransitLayer). */
 const LINE_HALF_WIDTH: Record<Transport, number> = { rad: 6.75, tram: 4.5, metro: 6, faehre: 2.75 };
@@ -15,19 +26,33 @@ const LINE_HALF_WIDTH: Record<Transport, number> = { rad: 6.75, tram: 4.5, metro
 export const GAP = 2;
 /** Abstand, den Linien zum Kartenrand halten. */
 const EDGE_MARGIN = 22;
+/** Halbe Breite einer Straße (Rand) – Gebäude halten mehr Abstand. */
+export const ROAD_HALF = 6.75;
 
-/** Sichtbarer Radius einer Station (wie in Board.tsx gezeichnet, inkl. Rand). */
+/** Sichtbarer Radius eines Stationsschilds (wie in Board.tsx gezeichnet). */
 export function stationRadius(map: GameMap, id: number): number {
   const types = new Set(map.adjacency[id].map((c) => c.transport));
-  if (types.has('metro')) return 20 + 5 + 1.75;
-  if (types.has('tram')) return 17 + 2;
-  return 15 + 1;
+  return types.has('metro') ? 22 : 18;
 }
 
-export const at = ({ a, c, b }: Curve, t: number): P => ({
-  x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t ** 2 * b.x,
-  y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t ** 2 * b.y,
-});
+export const at = ({ a, c, b, c2 }: Curve, t: number): P => {
+  const u = 1 - t;
+  if (c2) {
+    return {
+      x: u ** 3 * a.x + 3 * u * u * t * c.x + 3 * u * t * t * c2.x + t ** 3 * b.x,
+      y: u ** 3 * a.y + 3 * u * u * t * c.y + 3 * u * t * t * c2.y + t ** 3 * b.y,
+    };
+  }
+  return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
+};
+
+/** Richtung (normiert) der Kurve bei t. */
+export const tangentAt = ({ a, c, b }: Curve, t: number): P => {
+  const x = 2 * (1 - t) * (c.x - a.x) + 2 * t * (b.x - c.x);
+  const y = 2 * (1 - t) * (c.y - a.y) + 2 * t * (b.y - c.y);
+  const l = Math.hypot(x, y) || 1;
+  return { x: x / l, y: y / l };
+};
 
 function curveWithBend(a: P, b: P, bend: number): Curve {
   const dx = b.x - a.x;
@@ -56,25 +81,26 @@ export function stationGap(e: Edge, cv: Curve, map: GameMap): number {
   return min;
 }
 
-/** Leichte, feste Krümmung je Straße/Tram, damit das Netz organisch wirkt. */
-function styleBend(e: Edge): number {
-  if (e.transport === 'metro' || e.transport === 'faehre') return 0;
-  const h = (e.a * 73 + e.b * 151 + (e.transport === 'tram' ? 29 : 0)) % 7;
-  return (h - 3) * 0.028; // -0.084 … +0.084
+/** Leichte, feste Krümmung je Straße, damit das Netz organisch wirkt (nicht über Brücken). */
+function styleBend(e: Edge, a: P, b: P): number {
+  if (e.transport !== 'rad') return 0;
+  for (let t = 0.1; t < 1; t += 0.1) if (inRiver([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t], 4)) return 0;
+  const h = (e.a * 73 + e.b * 151) % 9;
+  return (h - 4) * 0.025; // -0.1 … +0.1
 }
 
 const BEND_STEPS = Array.from({ length: 30 }, (_, i) => (i + 1) * 0.025); // bis 0,75
 
 /**
- * Kurve einer Verbindung. Tram, Metro und Fähre überspringen Stationen (Expresslinien) –
- * damit niemand glaubt, sie hielten dort, weichen sie solchen Stationen im Bogen aus
- * (so wenig gekrümmt wie möglich).
+ * Kurve einer direkten Verbindung (Straße, Metro, Fähre). Metro und Fähre überspringen
+ * Stationen – damit niemand glaubt, sie hielten dort, weichen sie solchen Stationen im Bogen aus.
+ * (Die Tram fährt dagegen die Straßen entlang, siehe tramPolyline.)
  */
 export function curveOf(e: Edge, pos: Map<number, MapNode>, map: GameMap): Curve {
   const a = pos.get(e.a)!;
   const b = pos.get(e.b)!;
-  const base = curveWithBend(a, b, styleBend(e));
-  if (e.transport === 'rad') return base;
+  const base = curveWithBend(a, b, styleBend(e, a, b));
+  if (e.transport === 'rad' || e.transport === 'tram') return base;
 
   let best = base;
   let bestGap = stationGap(e, base, map);
@@ -90,5 +116,67 @@ export function curveOf(e: Edge, pos: Map<number, MapNode>, map: GameMap): Curve
       }
     }
   }
+  // S-Kurven: zwei Kontrollpunkte unabhängig seitlich versetzen (möglichst sanft zuerst)
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const ks: number[] = [];
+  for (let k = -0.7; k <= 0.701; k += 0.05) ks.push(Math.round(k * 100) / 100);
+  const combos = ks.flatMap((k1) => ks.map((k2) => [k1, k2])).sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1]));
+  for (const [k1, k2] of combos) {
+    const cv: Curve = {
+      a,
+      b,
+      c: { x: a.x + dx / 3 + nx * k1 * len, y: a.y + dy / 3 + ny * k1 * len },
+      c2: { x: a.x + (2 * dx) / 3 + nx * k2 * len, y: a.y + (2 * dy) / 3 + ny * k2 * len },
+    };
+    const gap = stationGap(e, cv, map);
+    if (gap >= GAP) return cv;
+    if (gap > bestGap) {
+      best = cv;
+      bestGap = gap;
+    }
+  }
   return best;
+}
+
+export const pairKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+/** Alle Straßenkurven, nach Feldpaar. */
+export function roadCurves(map: GameMap): Map<string, { e: Edge; cv: Curve }> {
+  const pos = new Map(map.nodes.map((n) => [n.id, n]));
+  const out = new Map<string, { e: Edge; cv: Curve }>();
+  for (const e of map.edges) if (e.transport === 'rad') out.set(pairKey(e.a, e.b), { e, cv: curveOf(e, pos, map) });
+  return out;
+}
+
+/**
+ * Verlauf einer Tramverbindung als Punktfolge entlang der Straßen, seitlich versetzt
+ * (mehrere Linien auf derselben Straße liegen nebeneinander).
+ * offsetOf(a, b) liefert den Versatz für den Straßenabschnitt a–b (bezogen auf Richtung kleinere→größere Nummer).
+ */
+export function tramPolyline(
+  e: Edge,
+  roads: Map<string, { e: Edge; cv: Curve }>,
+  offsetOf: (a: number, b: number) => number,
+): P[] {
+  const path = [e.a, ...(e.via ?? []), e.b];
+  const pts: P[] = [];
+  for (let i = 0; i < path.length - 1; i++) {
+    const [from, to] = [path[i], path[i + 1]];
+    const road = roads.get(pairKey(from, to));
+    if (!road) continue;
+    const forward = road.e.a === from;
+    // Versatz bezogen auf die Straßenrichtung (nicht die Fahrtrichtung) → Linien bleiben auf ihrer Spur
+    const off = offsetOf(road.e.a, road.e.b);
+    for (let k = 0; k <= 14; k++) {
+      const t = forward ? k / 14 : 1 - k / 14;
+      const p = at(road.cv, t);
+      const tg = tangentAt(road.cv, t);
+      pts.push({ x: p.x - tg.y * off, y: p.y + tg.x * off });
+    }
+  }
+  return pts;
 }

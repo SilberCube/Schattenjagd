@@ -8,14 +8,21 @@ durch die Stadt bewegt. 1–5 **Detektive** versuchen, ihn zu stellen.
 - **Der Schatten gewinnt**, wenn er nach der letzten Runde (Standard: **22**) noch frei ist – oder kein Detektiv mehr ziehen kann.
 
 ## Verkehrsmittel
-| Verkehrsmittel | Farbe   | Reichweite | Wer darf?                    |
-|----------------|---------|------------|------------------------------|
-| Rad            | Grün    | kurz       | alle                         |
-| Tram           | Orange  | mittel     | alle                         |
-| Metro          | Violett | weit       | alle                         |
-| Fähre          | Türkis  | quer über den Fluss | **nur der Schatten mit Schattenticket** |
+| Verkehrsmittel | Auf der Karte | Reichweite | Wer darf?                    |
+|----------------|---------------|------------|------------------------------|
+| Rad            | jede Straße, bis zum nächsten Schild | kurz | alle            |
+| Tram           | orange Spur auf der Straße; hält nur an Schildern mit **orangem Band** | mittel | alle |
+| Metro          | violette Linie; hält nur an Schildern mit **M-Plakette** | weit | alle |
+| Fähre          | türkis gestrichelt; Anleger mit **Anker-Plakette** | den Fluss entlang | **nur der Schatten mit Schattenticket** |
 
-Jeder Zug kostet ein Ticket des benutzten Verkehrsmittels.
+Jeder Zug kostet ein Ticket des benutzten Verkehrsmittels. Die Tram fährt an Schildern ohne orangem
+Band vorbei – mit ihr kommt man also weiter als mit dem Rad. Sind zwei Felder sowohl per Rad als auch
+per Tram verbunden, wählt man das Ticket selbst (z. B. Tramtickets sparen).
+
+## Stadtplan Nebelhafen
+150 Felder in einer Hafenstadt: Der Fluss „Nebel" teilt die Stadt, nur wenige Brücken führen hinüber.
+Dazu Burgberg, Stadtpark mit See, Rennbahn, Festwiese, Stadion und Containerhafen – dort führen keine
+Straßen hindurch, man muss außen herum.
 
 ## Tickets zu Spielbeginn
 | | Rad | Tram | Metro | Schatten | Doppelzug |
