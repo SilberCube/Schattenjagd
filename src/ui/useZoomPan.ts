@@ -1,11 +1,12 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent, MouseEvent, WheelEvent } from 'react';
 
-interface ViewBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+interface View {
+  /** Mittelpunkt des sichtbaren Ausschnitts in Kartenkoordinaten */
+  cx: number;
+  cy: number;
+  /** Zoomstufe: 1 = ganze Karte passt hinein */
+  s: number;
 }
 interface Pt {
   x: number;
@@ -13,28 +14,54 @@ interface Pt {
 }
 
 const TAP_TOLERANCE = 10; // px, ab hier ist es ein Ziehen statt Tippen
+const MAX_ZOOM = 8;
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Verschieben (1 Finger / Maus), Zoomen (2 Finger / Mausrad) für ein SVG. */
+/**
+ * Verschieben (1 Finger / Maus), Zoomen (2 Finger / Mausrad) für ein SVG.
+ * Der Ausschnitt übernimmt das Seitenverhältnis des Bildschirmbereichs – so füllt die Karte
+ * beim Hineinzoomen auch hochkant am Handy die ganze Fläche statt nur einen schmalen Streifen.
+ */
 export function useZoomPan(width: number, height: number) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [vb, setVb] = useState<ViewBox>({ x: 0, y: 0, w: width, h: height });
+  const [size, setSize] = useState({ w: width, h: height });
+  const [view, setView] = useState<View>({ cx: width / 2, cy: height / 2, s: 1 });
   const pointers = useRef(new Map<number, Pt>());
   const startPt = useRef<Pt | null>(null);
   const dragged = useRef(false);
 
-  const clamp = useCallback(
-    (v: ViewBox): ViewBox => {
-      const w = Math.min(width, Math.max(width / 5, v.w));
-      const h = (w * height) / width;
-      return {
-        w,
-        h,
-        x: Math.min(width - w / 2, Math.max(-w / 2, v.x)),
-        y: Math.min(height - h / 2, Math.max(-h / 2, v.y)),
-      };
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) setSize({ w: r.width, h: r.height });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  /** Kartenmaß des Ausschnitts bei Zoomstufe s */
+  const dims = useCallback(
+    (s: number) => {
+      const k = Math.max(width / size.w, height / size.h); // Karteneinheiten pro Pixel bei s = 1
+      return { w: (size.w * k) / s, h: (size.h * k) / s };
     },
-    [width, height],
+    [width, height, size],
+  );
+
+  /** Zoom begrenzen und den Ausschnitt auf der Karte halten (kleinere Seite mittig). */
+  const clamp = useCallback(
+    (v: View): View => {
+      const s = Math.min(MAX_ZOOM, Math.max(1, v.s));
+      const { w, h } = dims(s);
+      const fit = (c: number, view: number, total: number) =>
+        view >= total ? total / 2 : Math.min(total - view / 2, Math.max(view / 2, c));
+      return { s, cx: fit(v.cx, w, width), cy: fit(v.cy, h, height) };
+    },
+    [dims, width, height],
   );
 
   const toSvg = (p: Pt): Pt => {
@@ -44,11 +71,12 @@ export function useZoomPan(width: number, height: number) {
     return { x: r.x, y: r.y };
   };
 
+  /** factor > 1 zoomt heraus (wie bisher: Ausschnitt wird größer) */
   const zoomAt = (factor: number, c: Pt) =>
-    setVb((v) => {
-      const next = clamp({ ...v, w: v.w * factor });
-      const f = next.w / v.w;
-      return clamp({ w: next.w, h: next.h, x: c.x - (c.x - v.x) * f, y: c.y - (c.y - v.y) * f });
+    setView((v) => {
+      const s = Math.min(MAX_ZOOM, Math.max(1, v.s / factor));
+      const f = v.s / s;
+      return clamp({ s, cx: c.x - (c.x - v.cx) * f, cy: c.y - (c.y - v.cy) * f });
     });
 
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
@@ -70,7 +98,7 @@ export function useZoomPan(width: number, height: number) {
       if (!dragged.current) return;
       const a = toSvg(prev);
       const b = toSvg(cur);
-      setVb((v) => clamp({ ...v, x: v.x + a.x - b.x, y: v.y + a.y - b.y }));
+      setView((v) => clamp({ ...v, cx: v.cx + a.x - b.x, cy: v.cy + a.y - b.y }));
     } else if (pointers.current.size === 2) {
       dragged.current = true;
       const other = [...pointers.current.entries()].find(([id]) => id !== e.pointerId)![1];
@@ -99,13 +127,15 @@ export function useZoomPan(width: number, height: number) {
     }
   };
 
-  const reset = () => setVb({ x: 0, y: 0, w: width, h: height });
-  const zoomBy = (factor: number) => zoomAt(factor, { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 });
+  const shown = clamp(view);
+  const { w, h } = dims(shown.s);
+  const reset = () => setView({ cx: width / 2, cy: height / 2, s: 1 });
+  const zoomBy = (factor: number) => zoomAt(factor, { x: shown.cx, y: shown.cy });
 
   return {
     svgRef,
-    viewBox: `${vb.x} ${vb.y} ${vb.w} ${vb.h}`,
-    zoomed: vb.w < width,
+    viewBox: `${shown.cx - w / 2} ${shown.cy - h / 2} ${w} ${h}`,
+    zoomed: shown.s > 1,
     reset,
     zoomBy,
     handlers: {
