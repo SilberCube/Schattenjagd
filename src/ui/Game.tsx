@@ -11,6 +11,7 @@ import {
 } from '../game';
 import type { GameMap, GameState, MapData, MoveTicket } from '../game';
 import { Board } from './Board';
+import { Newspaper } from './Paper';
 import type { SchattenDisplay } from './Board';
 import { MAX_HISTORY, clearGame, storeGame } from './savegame';
 import type { SavedGame } from './savegame';
@@ -149,15 +150,15 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
 
       {overlay === 'toSchatten' && (
         <div className="overlay opaque">
-          <div className="overlay-card">
-            <div className="overlay-icon">🕶️</div>
-            <h2>Tablet an {state.players[0].name}</h2>
+          <div className="overlay-card envelope">
+            <div className="seal">S</div>
+            <h2>Vertraulich – nur für {state.players[0].name}</h2>
             <p>Detektive, wegschauen! Der Schatten zieht {state.round === 0 ? 'zum ersten Mal' : `in Runde ${state.round + 1}`}.</p>
             {state.rules.revealRounds.includes(state.round + 1) && (
               <p className="warn">Achtung: In dieser Runde musst du auftauchen!</p>
             )}
             <button className="primary big" onClick={() => setUnlocked(true)}>
-              Ich bin {state.players[0].name} – aufdecken
+              Ich bin {state.players[0].name} – Umschlag öffnen
             </button>
             {undoSide === 'detectives' && (
               <button className="link-btn" onClick={undo}>
@@ -171,11 +172,14 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
       {overlay === 'handBack' && (
         <div className="overlay opaque">
           <div className="overlay-card">
-            <div className="overlay-icon">🔍</div>
-            <h2>Zug ausgeführt</h2>
+            <div className="stamp">Zug notiert</div>
+            <h2>Umschlag schließen</h2>
             <p>Gib das Tablet zurück an die Detektive.</p>
             {state.log.at(-1)?.revealed && (
-              <p className="warn">Der Schatten ist aufgetaucht: Feld {state.log.at(-1)!.position}!</p>
+              <div className="notice">
+                <div className="notice-head">Schatten gesichtet!</div>
+                <div className="type">Zeugen melden ihn auf Feld {state.log.at(-1)!.position}.</div>
+              </div>
             )}
             <button className="primary big" onClick={() => setHandBack(false)}>
               Weiter – {state.players[state.turn].name} ist dran
@@ -191,19 +195,22 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
 
       {overlay === 'end' && (
         <div className="overlay">
-          <div className="overlay-card">
-            <div className="overlay-icon">{state.status === 'detectives_won' ? '🚔' : '🌫️'}</div>
-            <h2>{state.status === 'detectives_won' ? 'Die Detektive gewinnen!' : 'Der Schatten entkommt!'}</h2>
-            <p>{state.endReason}</p>
-            <div className="overlay-buttons">
-              <button className="ghost-btn" onClick={() => setEndOverlayClosed(true)}>
-                Route ansehen
-              </button>
-              <button className="primary" onClick={onExit}>
-                Neues Spiel
-              </button>
-            </div>
-          </div>
+          <Newspaper
+            detectivesWon={state.status === 'detectives_won'}
+            round={state.round}
+            buttons={
+              <>
+                <button className="ghost-btn" onClick={() => setEndOverlayClosed(true)}>
+                  Route ansehen
+                </button>
+                <button className="primary" onClick={onExit}>
+                  Neues Spiel
+                </button>
+              </>
+            }
+          >
+            {state.endReason}
+          </Newspaper>
         </div>
       )}
 

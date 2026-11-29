@@ -16,6 +16,8 @@
     "test:server": "vitest run --config scripts/vitest.server.config.ts"
   },
   "dependencies": {
+    "@fontsource/im-fell-english": "^5.3.0",
+    "@fontsource/special-elite": "^5.3.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -70,7 +70,9 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   return (
     <div className="setup">
       <div className="setup-card">
-        <h1>SCHATTENJAGD</h1>
+        <div className="stamp cover">Streng geheim</div>
+        <div className="file-no">Akte Nr. 0417 · Polizei Nebelhafen</div>
+        <h1>Schattenjagd</h1>
         <p className="subtitle">Ein Schatten. Eine Stadt. Keine Spur.</p>
 
         <div className="mode-tabs">
@@ -113,7 +115,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
             )}
 
             <label className="field">
-              <span className="dot" style={{ background: playerColor(0), borderColor: '#ff2e4d' }} />
+              <span className="dot" style={{ background: playerColor(0), borderColor: 'var(--blut)' }} />
               <span className="field-label">Schatten</span>
               <input value={schattenName} onChange={(e) => setSchattenName(e.target.value)} maxLength={16} />
             </label>

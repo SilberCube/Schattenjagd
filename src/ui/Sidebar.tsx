@@ -1,5 +1,6 @@
 import type { GameState, Move, MoveTicket, TicketType } from '../game';
 import { UNKNOWN } from '../game';
+import { EyeIcon } from './Paper';
 import { TICKET_COLOR, TICKET_LABEL, playerColor } from './theme';
 
 interface SidebarProps {
@@ -50,14 +51,13 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="round-info">
-        <div>
-          <strong>Runde {Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds)}</strong>
-          <span className="muted"> / {view.rules.maxRounds}</span>
+        <div className="round-now">
+          Runde <span className="num">{Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds)}</span>
+          <span className="muted"> von <span className="num">{view.rules.maxRounds}</span></span>
         </div>
         {nextReveal && running && (
-          <div className="muted small">
-            Auftauchen in Runde {nextReveal}
-            {nextReveal === view.round + 1 && isSchatten ? ' – jetzt!' : ''}
+          <div className={nextReveal === view.round + 1 && isSchatten ? 'round-next now' : 'round-next'}>
+            {nextReveal === view.round + 1 && isSchatten ? 'Auftauchen – jetzt!' : `Auftauchen in Runde ${nextReveal}`}
           </div>
         )}
       </div>
@@ -65,7 +65,7 @@ export function Sidebar({
       {running ? (
         <section className="turn-card" style={{ borderColor: playerColor(view.turn) }}>
           <div className="turn-title">
-            <span className="dot" style={{ background: playerColor(view.turn), borderColor: isSchatten ? '#ff2e4d' : undefined }} />
+            <span className="dot" style={{ background: playerColor(view.turn), borderColor: isSchatten ? 'var(--blut)' : undefined }} />
             <span>{current.name} ist am Zug</span>
           </div>
           {isSchatten && view.double !== 'none' && (
@@ -73,20 +73,20 @@ export function Sidebar({
           )}
 
           {waitingFor ? (
-            <p className="muted small">Warte auf {waitingFor} …</p>
+            <p className="turn-hint">Warte auf {waitingFor} …</p>
           ) : selected === null ? (
-            <p className="muted small">Tippe auf ein leuchtendes Feld.</p>
+            <p className="turn-hint">Tippe auf ein leuchtendes Feld.</p>
           ) : (
             <div className="ticket-choice">
               <div>
-                Nach <strong>Feld {selected}</strong> mit:
+                Nach <strong>Feld {selected}</strong> – Fahrschein lösen:
               </div>
               <div className="ticket-buttons">
                 {options.map((m) => (
                   <button
                     key={m.ticket}
                     className="ticket-btn"
-                    style={{ background: TICKET_COLOR[m.ticket] }}
+                    style={{ ['--tk' as string]: TICKET_COLOR[m.ticket] }}
                     onClick={() => onTicket(m.ticket)}
                   >
                     {TICKET_LABEL[m.ticket]}
@@ -113,7 +113,8 @@ export function Sidebar({
         </section>
       ) : (
         <section className="turn-card">
-          <div className="turn-title">{view.status === 'detectives_won' ? 'Detektive gewinnen' : 'Schatten entkommt'}</div>
+          <div className={view.status === 'detectives_won' ? 'stamp green' : 'stamp'}>Akte geschlossen</div>
+          <div className="turn-title">{view.status === 'detectives_won' ? 'Die Detektive gewinnen' : 'Der Schatten entkommt'}</div>
           <p className="small">{view.endReason}</p>
           <button className="primary" onClick={onNewGame}>
             {endLabel}
@@ -128,16 +129,16 @@ export function Sidebar({
             const shown: TicketType[] = i === 0 && !secret ? ['schatten', 'doppel'] : i === 0 ? [...MOVE_TICKETS, 'doppel'] : ['rad', 'tram', 'metro'];
             return (
               <li key={p.id} className={i === view.turn && running ? 'active' : ''}>
-                <span className="dot" style={{ background: playerColor(i), borderColor: i === 0 ? '#ff2e4d' : undefined }} />
+                <span className="dot" style={{ background: playerColor(i), borderColor: i === 0 ? 'var(--blut)' : undefined }} />
                 <span className="pname">
                   {p.name}
-                  {i > 0 && p.position !== UNKNOWN && <span className="muted"> · {p.position}</span>}
-                  {i === 0 && secret && <span className="muted"> · {p.position}</span>}
+                  {i > 0 && p.position !== UNKNOWN && <span className="type">Feld {p.position}</span>}
+                  {i === 0 && secret && <span className="type">Feld {p.position}</span>}
                   {offline.includes(i) && <span className="offline"> · offline</span>}
                 </span>
                 <span className="tickets">
                   {shown.map((t) => (
-                    <span key={t} className="tk" style={{ background: TICKET_COLOR[t] }} title={TICKET_LABEL[t]}>
+                    <span key={t} className="tk" style={{ ['--tk' as string]: TICKET_COLOR[t] }} title={TICKET_LABEL[t]}>
                       {p.tickets[t]}
                     </span>
                   ))}
@@ -149,7 +150,7 @@ export function Sidebar({
       </section>
 
       <section>
-        <h3>Fahrtentafel</h3>
+        <h3>Fahrtenbuch des Schattens</h3>
         <div className="logboard">
           {Array.from({ length: view.rules.maxRounds }, (_, i) => i + 1).map((round) => {
             const entry = view.log[round - 1];
@@ -159,11 +160,11 @@ export function Sidebar({
               <div
                 key={round}
                 className={`slot${reveal ? ' reveal' : ''}${entry ? ' used' : ''}`}
-                style={entry ? { background: TICKET_COLOR[entry.ticket] } : undefined}
+                style={entry ? { ['--tk' as string]: TICKET_COLOR[entry.ticket] } : undefined}
                 title={entry ? TICKET_LABEL[entry.ticket] : undefined}
               >
                 <span className="slot-round">{round}</span>
-                <span className="slot-pos">{posShown ? entry.position : reveal ? '👁' : ''}</span>
+                <span className="slot-pos">{posShown ? entry.position : reveal && !entry ? <EyeIcon /> : ''}</span>
               </div>
             );
           })}

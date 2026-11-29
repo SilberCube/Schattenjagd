@@ -13,6 +13,7 @@ import type { RoomConnection } from '../online/client';
 import type { RoomView, SeatView } from '../online/protocol';
 import { Board } from './Board';
 import type { SchattenDisplay } from './Board';
+import { Newspaper } from './Paper';
 import { QrCode } from './QrCode';
 import { Sidebar } from './Sidebar';
 import { playerColor } from './theme';
@@ -173,7 +174,7 @@ function SeatRow({ seat, host, send, blocked }: { seat: SeatView; host: boolean;
   };
   return (
     <li className={seat.mine ? 'seat mine' : 'seat'}>
-      <span className="dot" style={{ background: playerColor(seat.index), borderColor: seat.index === 0 ? '#ff2e4d' : undefined }} />
+      <span className="dot" style={{ background: playerColor(seat.index), borderColor: seat.index === 0 ? 'var(--blut)' : undefined }} />
       {canEdit ? (
         <input
           value={name}
@@ -300,26 +301,29 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
 
       {!running && !endClosed && (
         <div className="overlay">
-          <div className="overlay-card">
-            <div className="overlay-icon">{view.status === 'detectives_won' ? '🚔' : '🌫️'}</div>
-            <h2>{view.status === 'detectives_won' ? 'Die Detektive gewinnen!' : 'Der Schatten entkommt!'}</h2>
-            <p>{view.endReason}</p>
-            <div className="overlay-buttons">
-              <button className="ghost-btn" onClick={() => setEndClosed(true)}>
-                Route ansehen
-              </button>
-              {room.host ? (
-                <button className="primary" onClick={() => send({ t: 'lobby' })}>
-                  Revanche
+          <Newspaper
+            detectivesWon={view.status === 'detectives_won'}
+            round={view.round}
+            buttons={
+              <>
+                <button className="ghost-btn" onClick={() => setEndClosed(true)}>
+                  Route ansehen
                 </button>
-              ) : (
-                <button className="primary" onClick={onLeave}>
-                  Raum verlassen
-                </button>
-              )}
-            </div>
-            {!room.host && <p className="muted small">Für eine Revanche bleibt einfach im Raum – der Gastgeber startet sie.</p>}
-          </div>
+                {room.host ? (
+                  <button className="primary" onClick={() => send({ t: 'lobby' })}>
+                    Revanche
+                  </button>
+                ) : (
+                  <button className="primary" onClick={onLeave}>
+                    Raum verlassen
+                  </button>
+                )}
+              </>
+            }
+            footer={!room.host && <div className="hint">Für eine Revanche bleibt einfach im Raum – der Gastgeber startet sie.</div>}
+          >
+            {view.endReason}
+          </Newspaper>
         </div>
       )}
 

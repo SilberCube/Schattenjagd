@@ -106,5 +106,5 @@ Hinweise (!, z. B. kreuzende Straßen, zu dichte Felder) – antippen markiert d
 | 2 | Tablet-Oberfläche (Hot-Seat, Übergabe-Bildschirm, Fahrtentafel) | ✅ |
 | 3 | Feinschliff: Animationen, Rückgängig, Spielstand speichern, PWA/offline | ✅ |
 | 4 | Größere Karte (150 Felder), Haltestellenschilder, Tram auf Straßen, Karten-Editor | ✅ |
-| 5 | Online-Modus (jeder am eigenen Gerät) und Hybrid (Detektive am Tablet, Schatten am Handy) | ✅ lokal – Cloudflare-Veröffentlichung offen |
+| 5 | Online-Modus (jeder am eigenen Gerät) und Hybrid (Detektive am Tablet, Schatten am Handy) | ✅ |
 | 6 | KI-Gegner, Statistiken, Sound | offen |
