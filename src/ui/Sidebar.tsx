@@ -1,6 +1,7 @@
 import type { GameState, Move, MoveTicket, TicketType } from '../game';
 import { UNKNOWN } from '../game';
 import { EyeIcon } from './Paper';
+import { SoundToggles } from './SoundToggles';
 import { TICKET_COLOR, TICKET_LABEL, playerColor } from './theme';
 
 interface SidebarProps {
@@ -22,6 +23,8 @@ interface SidebarProps {
   /** Beschriftung des Knopfs am Spielende bzw. ganz unten. */
   endLabel?: string;
   quitLabel?: string;
+  /** Spielende: Tathergang abspielen */
+  onReplay?: () => void;
 }
 
 const MOVE_TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'schatten'];
@@ -42,6 +45,7 @@ export function Sidebar({
   offline = [],
   endLabel = 'Neues Spiel',
   quitLabel = 'Spiel beenden',
+  onReplay,
 }: SidebarProps) {
   const running = view.status === 'running';
   const current = view.players[view.turn];
@@ -116,9 +120,16 @@ export function Sidebar({
           <div className={view.status === 'detectives_won' ? 'stamp green' : 'stamp'}>Akte geschlossen</div>
           <div className="turn-title">{view.status === 'detectives_won' ? 'Die Detektive gewinnen' : 'Der Schatten entkommt'}</div>
           <p className="small">{view.endReason}</p>
-          <button className="primary" onClick={onNewGame}>
-            {endLabel}
-          </button>
+          <div className="editor-row">
+            {onReplay && (
+              <button className="ghost-btn" onClick={onReplay}>
+                Tathergang ansehen
+              </button>
+            )}
+            <button className="primary" onClick={onNewGame}>
+              {endLabel}
+            </button>
+          </div>
         </section>
       )}
 
@@ -193,6 +204,7 @@ export function Sidebar({
         </p>
       </section>
 
+      <SoundToggles />
       <button className="ghost-btn quit" onClick={onNewGame}>
         {quitLabel}
       </button>

@@ -24,5 +24,8 @@ export function detectiveView(s: GameState): GameState {
   v.players[0].position = lastKnownPosition(s) ?? UNKNOWN;
   v.schattenStart = UNKNOWN;
   for (const entry of v.log) if (!entry.revealed) entry.position = UNKNOWN;
+  // Für die Rekonstruktion: Züge des Schattens bleiben bis Spielende geheim.
+  if (v.starts) v.starts[0] = UNKNOWN;
+  if (v.trail) v.trail = v.trail.filter((t) => t.player !== 0);
   return v;
 }

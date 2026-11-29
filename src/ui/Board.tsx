@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import type React from 'react';
 import { UNKNOWN } from '../game';
 import type { GameMap, GameState } from '../game';
 import { CityLabels, CityLayer } from './CityLayer';
@@ -19,10 +20,14 @@ interface BoardProps {
   targets: number[];
   selected: number | null;
   route?: number[];
+  /** Wege der Detektive (Rekonstruktion), dünn in Spielerfarbe */
+  trails?: { color: string; points: number[] }[];
+  /** Zusätzliche Bedienelemente über der Karte (z. B. Rekonstruktions-Leiste) */
+  children?: React.ReactNode;
   onTap: (nodeId: number) => void;
 }
 
-export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, onTap }: BoardProps) {
+export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, children, onTap }: BoardProps) {
   const zp = useZoomPan(map.width, map.height);
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
   const targetSet = new Set(targets);
@@ -46,6 +51,24 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
         <CityLayer map={map} />
         <TransitLayer map={map} />
         <CityLabels />
+
+        {trails?.map(
+          (t, i) =>
+            t.points.length > 1 && (
+              <polyline
+                key={i}
+                points={t.points.map((id) => `${pos.get(id)!.x},${pos.get(id)!.y}`).join(' ')}
+                fill="none"
+                stroke={t.color}
+                strokeWidth={4}
+                strokeOpacity={0.85}
+                strokeDasharray="10 6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ paintOrder: 'stroke' }}
+              />
+            ),
+        )}
 
         {route && route.length > 1 && (
           <polyline
@@ -103,6 +126,7 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
         <button onClick={() => zp.zoomBy(1.4)} aria-label="Herauszoomen">－</button>
         {zp.zoomed && <button onClick={zp.reset} aria-label="Ganze Karte">⤢</button>}
       </div>
+      {children}
     </div>
   );
 }

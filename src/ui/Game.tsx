@@ -16,7 +16,10 @@ import type { SchattenDisplay } from './Board';
 import { MAX_HISTORY, clearGame, storeGame } from './savegame';
 import type { SavedGame } from './savegame';
 import type { SetupResult } from './Setup';
+import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
+import { playSound } from './sound';
+import { useGameSounds } from './useGameSounds';
 import { useWakeLock } from './useWakeLock';
 
 interface GameProps {
@@ -37,8 +40,11 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
   const [selected, setSelected] = useState<number | null>(null);
   const [endOverlayClosed, setEndOverlayClosed] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
+  /** Spielende: Tathergang wird abgespielt */
+  const [replay, setReplay] = useState(false);
 
   const running = state.status === 'running';
+  useGameSounds(state);
   const mapData = useMemo<MapData>(
     () => ({ nodes: map.nodes, edges: map.edges, lines: map.lines ?? [], anchors: {}, schattenStarts: map.schattenStarts, detectiveStarts: map.detectiveStarts }),
     [map],
@@ -100,7 +106,10 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
     const schattenDone = state.turn === 0 && (next.turn !== 0 || next.status !== 'running');
     if (schattenDone) {
       setUnlocked(false);
-      if (next.status === 'running') setHandBack(true);
+      if (next.status === 'running') {
+        setHandBack(true);
+        playSound('stempel', 0.8, 0.7);
+      }
     }
     push(next);
   };
@@ -123,17 +132,21 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
 
   return (
     <div className="game">
-      <Board
-        map={map}
-        view={view}
-        schatten={schattenDisplay}
-        ghostRound={lastKnownRound}
-        activeIndex={running ? state.turn : null}
-        targets={targets}
-        selected={selected}
-        route={secret ? schattenRoute(state) : undefined}
-        onTap={onTap}
-      />
+      {replay && !running ? (
+        <Reconstruction map={map} state={state} onClose={() => setReplay(false)} />
+      ) : (
+        <Board
+          map={map}
+          view={view}
+          schatten={schattenDisplay}
+          ghostRound={lastKnownRound}
+          activeIndex={running ? state.turn : null}
+          targets={targets}
+          selected={selected}
+          route={secret ? schattenRoute(state) : undefined}
+          onTap={onTap}
+        />
+      )}
       <Sidebar
         view={view}
         secret={secret}
@@ -146,6 +159,7 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
         onDouble={onDouble}
         onUndo={undo}
         onNewGame={quit}
+        onReplay={running ? undefined : () => setReplay(true)}
       />
 
       {overlay === 'toSchatten' && (
@@ -157,7 +171,13 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
             {state.rules.revealRounds.includes(state.round + 1) && (
               <p className="warn">Achtung: In dieser Runde musst du auftauchen!</p>
             )}
-            <button className="primary big" onClick={() => setUnlocked(true)}>
+            <button
+              className="primary big"
+              onClick={() => {
+                setUnlocked(true);
+                playSound('papier');
+              }}
+            >
               Ich bin {state.players[0].name} – Umschlag öffnen
             </button>
             {undoSide === 'detectives' && (
@@ -200,8 +220,14 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
             round={state.round}
             buttons={
               <>
-                <button className="ghost-btn" onClick={() => setEndOverlayClosed(true)}>
-                  Route ansehen
+                <button
+                  className="ghost-btn"
+                  onClick={() => {
+                    setEndOverlayClosed(true);
+                    setReplay(true);
+                  }}
+                >
+                  Tathergang ansehen
                 </button>
                 <button className="primary" onClick={onExit}>
                   Neues Spiel

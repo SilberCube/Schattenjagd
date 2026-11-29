@@ -39,6 +39,8 @@ export function createGame(map: GameMap, opts: NewGameOptions): GameState {
     players,
     schattenStart,
     log: [],
+    starts: players.map((p) => p.position),
+    trail: [],
     double: 'none',
     status: 'running',
     endReason: null,
@@ -104,8 +106,10 @@ export function applyMove(s: GameState, map: GameMap, move: Move): GameState {
   p.tickets[move.ticket]--;
   p.position = move.to;
 
+  if (p.role === 'schatten') next.round++;
+  next.trail?.push({ player: next.turn, ticket: move.ticket, to: move.to, round: next.round });
+
   if (p.role === 'schatten') {
-    next.round++;
     next.log.push({
       round: next.round,
       ticket: move.ticket,

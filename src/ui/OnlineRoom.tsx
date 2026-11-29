@@ -15,7 +15,9 @@ import { Board } from './Board';
 import type { SchattenDisplay } from './Board';
 import { Newspaper } from './Paper';
 import { QrCode } from './QrCode';
+import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
+import { useGameSounds } from './useGameSounds';
 import { playerColor } from './theme';
 import { useWakeLock } from './useWakeLock';
 
@@ -217,8 +219,10 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   const [selected, setSelected] = useState<number | null>(null);
   const [endClosed, setEndClosed] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [replay, setReplay] = useState(false);
   const running = view.status === 'running';
   useWakeLock(running);
+  useGameSounds(view);
 
   const mySeats = room.seats.filter((s) => s.mine).map((s) => s.index);
   const myTurn = running && mySeats.includes(view.turn);
@@ -233,7 +237,10 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   }, [myTurn, view.turn]);
   // Neues Spiel (Revanche) → Endbildschirm wieder zeigen
   useEffect(() => {
-    if (running) setEndClosed(false);
+    if (running) {
+      setEndClosed(false);
+      setReplay(false);
+    }
   }, [running]);
 
   const moves = myTurn ? legalMoves(view, map) : [];
@@ -252,17 +259,21 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
 
   return (
     <div className="game">
-      <Board
-        map={map}
-        view={view}
-        schatten={schattenDisplay}
-        ghostRound={lastKnownRound}
-        activeIndex={running ? view.turn : null}
-        targets={targets}
-        selected={selected}
-        route={secret ? schattenRoute(view) : undefined}
-        onTap={(id) => setSelected(targets.includes(id) && id !== selected ? id : null)}
-      />
+      {replay && !running ? (
+        <Reconstruction map={map} state={view} onClose={() => setReplay(false)} />
+      ) : (
+        <Board
+          map={map}
+          view={view}
+          schatten={schattenDisplay}
+          ghostRound={lastKnownRound}
+          activeIndex={running ? view.turn : null}
+          targets={targets}
+          selected={selected}
+          route={secret ? schattenRoute(view) : undefined}
+          onTap={(id) => setSelected(targets.includes(id) && id !== selected ? id : null)}
+        />
+      )}
       <Sidebar
         view={view}
         secret={secret}
@@ -279,6 +290,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
         offline={offline}
         endLabel={room.host ? 'Revanche' : 'Raum verlassen'}
         quitLabel="Raum verlassen"
+        onReplay={running ? undefined : () => setReplay(true)}
       />
 
       {running && free.length > 0 && (
@@ -306,8 +318,14 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
             round={view.round}
             buttons={
               <>
-                <button className="ghost-btn" onClick={() => setEndClosed(true)}>
-                  Route ansehen
+                <button
+                  className="ghost-btn"
+                  onClick={() => {
+                    setEndClosed(true);
+                    setReplay(true);
+                  }}
+                >
+                  Tathergang ansehen
                 </button>
                 {room.host ? (
                   <button className="primary" onClick={() => send({ t: 'lobby' })}>

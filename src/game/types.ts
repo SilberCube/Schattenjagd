@@ -76,6 +76,16 @@ export interface LogEntry {
   partOfDouble: boolean;
 }
 
+/** Ein Zug irgendeines Spielers – für die Rekonstruktion des Tathergangs am Spielende. */
+export interface TrailEntry {
+  /** Index in players (0 = Schatten) */
+  player: number;
+  ticket: MoveTicket;
+  to: number;
+  /** Runde, in der der Zug stattfand */
+  round: number;
+}
+
 export type GameStatus = 'running' | 'detectives_won' | 'schatten_won';
 
 export interface GameState {
@@ -88,6 +98,10 @@ export interface GameState {
   /** Startfeld des Schattens (geheim, für die Routen-Anzeige am Spielende). */
   schattenStart: number;
   log: LogEntry[];
+  /** Startfelder aller Spieler (fehlt bei Spielständen von vor der Rekonstruktion). */
+  starts?: number[];
+  /** Alle Züge der Reihe nach (fehlt bei älteren Spielständen). */
+  trail?: TrailEntry[];
   double: 'none' | 'first' | 'second';
   status: GameStatus;
   endReason: string | null;
