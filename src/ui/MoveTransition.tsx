@@ -1,0 +1,137 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import type { GameState, MoveTicket } from '../game';
+import { moveSnapshot, newMove } from './moveEvents';
+import type { MoveSnapshot } from './moveEvents';
+
+/** Strichzeichnungen der Verkehrsmittel, alle im selben 120×80-Rahmen. */
+export function TransportGlyph({ ticket }: { ticket: MoveTicket }) {
+  // pathLength=1 an jedem Strich → die Zeichen-Animation braucht keine Längen zu kennen
+  const p = { pathLength: 1 } as const;
+  switch (ticket) {
+    case 'rad':
+      return (
+        <g>
+          <circle {...p} cx="30" cy="54" r="17" />
+          <circle {...p} cx="90" cy="54" r="17" />
+          <polyline {...p} points="30,54 56,54 47,30 30,54" />
+          <polyline {...p} points="47,30 82,30 56,54" />
+          <polyline {...p} points="90,54 79,22 88,20" />
+          <line {...p} x1="40" y1="26" x2="54" y2="26" />
+        </g>
+      );
+    case 'tram':
+      return (
+        <g>
+          {/* Stromabnehmer */}
+          <polyline {...p} points="52,26 62,18 54,10" />
+          <line {...p} x1="46" y1="10" x2="64" y2="10" />
+          {/* Wagenkasten mit abgeschrägten Enden */}
+          <path {...p} d="M22,26 H98 Q108,26 110,38 L112,60 H8 L10,38 Q12,26 22,26 Z" />
+          {/* Fenster und Tür */}
+          <rect {...p} x="18" y="33" width="16" height="12" rx="2" />
+          <rect {...p} x="40" y="33" width="16" height="12" rx="2" />
+          <rect {...p} x="62" y="33" width="16" height="12" rx="2" />
+          <path {...p} d="M86,60 V35 Q86,33 88,33 H98 Q100,33 100,35 V60" />
+          {/* Drehgestelle und Schiene */}
+          <circle {...p} cx="26" cy="65" r="4" />
+          <circle {...p} cx="38" cy="65" r="4" />
+          <circle {...p} cx="82" cy="65" r="4" />
+          <circle {...p} cx="94" cy="65" r="4" />
+          <line {...p} x1="2" y1="71" x2="118" y2="71" />
+        </g>
+      );
+    case 'metro':
+      return (
+        <g>
+          <rect {...p} x="36" y="6" width="48" height="56" rx="16" />
+          <line {...p} x1="52" y1="13" x2="68" y2="13" />
+          <path {...p} d="M42,22 Q60,18 78,22 V34 Q60,40 42,34 Z" />
+          <circle {...p} cx="48" cy="49" r="3.5" />
+          <circle {...p} cx="72" cy="49" r="3.5" />
+          <line {...p} x1="48" y1="62" x2="38" y2="76" />
+          <line {...p} x1="72" y1="62" x2="82" y2="76" />
+          <line {...p} x1="42" y1="70" x2="78" y2="70" />
+        </g>
+      );
+    case 'schatten':
+      // Hut mit Krempe – der Schatten ist mit einem Schatten-Ticket unterwegs
+      return (
+        <g>
+          <path {...p} d="M38,50 C36,30 44,20 50,26 Q60,32 70,26 C76,20 84,30 82,50" />
+          <path {...p} d="M18,52 Q60,66 102,52" />
+          <path {...p} d="M39,45 Q60,52 81,45" />
+        </g>
+      );
+  }
+}
+
+interface Shown {
+  ticket: MoveTicket;
+  key: number;
+}
+
+/** Dauer eines Übergangs in ms – muss zur CSS-Animation passen. */
+const DURATION = 3400;
+
+/**
+ * Durchsichtige Einblendung mitten über der Karte, wenn jemand gezogen hat: das Symbol des
+ * Verkehrsmittels wird wie mit Tusche gezeichnet, fährt ein Stück und verblasst.
+ * Gehört als Kind in das Board (das gibt den Rahmen zum Zentrieren vor).
+ * Fängt keine Berührungen ab; mehrere schnelle Züge kommen nacheinander.
+ */
+export function MoveTransition({ view }: { view: GameState }) {
+  const prev = useRef<MoveSnapshot | null>(null);
+  const queue = useRef<Shown[]>([]);
+  const counter = useRef(0);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const id = useId().replace(/:/g, '');
+
+  useEffect(() => {
+    const now = moveSnapshot(view);
+    const p = prev.current;
+    prev.current = now;
+    if (!p) return; // erster Blick auf das Spiel: nichts nachspielen
+    const move = newMove(p, now, view);
+    if (!move) return;
+    const item = { ticket: move.ticket, key: ++counter.current };
+    if (shown) queue.current.push(item);
+    else setShown(item);
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!shown) return;
+    const t = setTimeout(() => setShown(queue.current.shift() ?? null), DURATION);
+    return () => clearTimeout(t);
+  }, [shown]);
+
+  if (!shown) return null;
+  return (
+    <div className="move-transition" aria-hidden="true" key={shown.key}>
+      <svg viewBox="-20 -20 160 120" className={`glyph glyph-${shown.ticket}`}>
+        <defs>
+          {/* leicht zittrige Tuschelinie, wie von Hand gezogen */}
+          <filter id={`${id}-ink`} x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed={shown.key} />
+            <feDisplacementMap in="SourceGraphic" scale="2.4" />
+          </filter>
+          <filter id={`${id}-soft`} x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="3" />
+          </filter>
+          <radialGradient id={`${id}-wash`}>
+            <stop offset="0" stopColor="currentColor" stopOpacity="0.55" />
+            <stop offset="0.7" stopColor="currentColor" stopOpacity="0.18" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        {/* Farbhauch des Tickets, darüber ein Papierrand und die Tusche */}
+        <ellipse className="wash" cx="60" cy="42" rx="74" ry="52" fill={`url(#${id}-wash)`} />
+        <g className="halo" filter={`url(#${id}-soft)`}>
+          <TransportGlyph ticket={shown.ticket} />
+        </g>
+        <g className="ink" filter={`url(#${id}-ink)`}>
+          <TransportGlyph ticket={shown.ticket} />
+        </g>
+      </svg>
+    </div>
+  );
+}

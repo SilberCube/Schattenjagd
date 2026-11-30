@@ -17,6 +17,7 @@ import { Newspaper } from './Paper';
 import { QrCode } from './QrCode';
 import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
+import { MoveTransition } from './MoveTransition';
 import { useGameSounds } from './useGameSounds';
 import { playerColor } from './theme';
 import { useWakeLock } from './useWakeLock';
@@ -272,7 +273,9 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
           selected={selected}
           route={secret ? schattenRoute(view) : undefined}
           onTap={(id) => setSelected(targets.includes(id) && id !== selected ? id : null)}
-        />
+        >
+          {running && <MoveTransition view={view} />}
+        </Board>
       )}
       <Sidebar
         view={view}

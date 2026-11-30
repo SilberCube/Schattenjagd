@@ -387,3 +387,43 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .probe-link { padding: 6px 4px; font-size: 13px; }
 .probe { display: flex; flex-wrap: wrap; gap: 5px; width: 100%; }
+
+/* ---------- Übergang nach einem Zug (online): nur das Symbol über der Kartenmitte, sonst durchsichtig ---------- */
+.move-transition {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.move-transition .glyph {
+  width: min(52%, 320px); overflow: visible;
+  fill: none; stroke-linecap: round; stroke-linejoin: round;
+  animation: glyph-ride 3.4s ease-in-out both;
+}
+.move-transition .ink { stroke: var(--ink); stroke-width: 3.4; }
+.move-transition .halo { stroke: var(--paper); stroke-width: 11; opacity: 0.9; }
+.move-transition .ink *, .move-transition .halo * {
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  animation: glyph-draw 1.5s cubic-bezier(0.45, 0.05, 0.4, 1) 0.15s forwards;
+}
+.move-transition .halo * { animation-delay: 0.05s; }
+.move-transition .wash { transform-origin: 60px 42px; animation: glyph-wash 3.4s ease-out both; }
+.glyph-rad { color: var(--rad); }
+.glyph-tram { color: var(--tram); }
+.glyph-metro { color: var(--metro); }
+.glyph-schatten { color: var(--ink-soft); }
+@keyframes glyph-draw { to { stroke-dashoffset: 0; } }
+@keyframes glyph-wash {
+  0% { opacity: 0; transform: scale(0.6); }
+  25% { opacity: 1; transform: scale(1); }
+  100% { opacity: 1; transform: scale(1.05); }
+}
+@keyframes glyph-ride {
+  0% { opacity: 0; transform: translateX(-14px) rotate(-2deg); }
+  8% { opacity: 1; }
+  72% { opacity: 1; transform: translateX(0) rotate(-2deg); }
+  100% { opacity: 0; transform: translateX(34px) rotate(-2deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .move-transition .glyph { animation-name: glyph-fade; }
+  .move-transition .ink *, .move-transition .halo * { animation: none; stroke-dashoffset: 0; }
+  @keyframes glyph-fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
+}

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { GameState } from '../game';
+import { moveSnapshot, newMove } from './moveEvents';
+import type { MoveSnapshot } from './moveEvents';
 import { playSound, playTicket } from './sound';
 
 /**
@@ -8,30 +10,22 @@ import { playSound, playTicket } from './sound';
  * es zählt nur, was in beiden Sichten gleich ist (Fahrtentafel, Detektiv-Züge).
  */
 export function useGameSounds(view: GameState | null) {
-  const prev = useRef<{ log: number; det: number; double: GameState['double']; status: GameState['status'] } | null>(null);
+  const prev = useRef<(MoveSnapshot & { double: GameState['double']; status: GameState['status'] }) | null>(null);
 
   useEffect(() => {
     if (!view) {
       prev.current = null;
       return;
     }
-    const now = {
-      log: view.log.length,
-      det: view.trail?.filter((t) => t.player !== 0).length ?? 0,
-      double: view.double,
-      status: view.status,
-    };
+    const now = { ...moveSnapshot(view), double: view.double, status: view.status };
     const p = prev.current;
     prev.current = now;
     if (!p) return; // erster Blick auf das Spiel: nichts nachspielen
 
-    if (now.log > p.log) {
-      const entry = view.log[now.log - 1];
-      playTicket(entry.ticket);
-      if (entry.revealed) playSound('pfiff', 0.9, 0.9);
-    } else if (now.det > p.det) {
-      const moves = view.trail!.filter((t) => t.player !== 0);
-      playTicket(moves[moves.length - 1].ticket);
+    const move = newMove(p, now, view);
+    if (move) {
+      playTicket(move.ticket);
+      if (move.revealed) playSound('pfiff', 0.9, 0.9);
     }
     if (p.double === 'none' && now.double === 'first') playSound('stempel');
     if (p.status === 'running' && now.status !== 'running') {
