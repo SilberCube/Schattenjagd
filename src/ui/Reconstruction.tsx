@@ -79,8 +79,12 @@ export function Reconstruction({ map, state, onClose }: Props) {
       activeIndex={frame.entry?.player ?? null}
       targets={[]}
       selected={null}
-      route={frame.paths[0]}
-      trails={frame.paths.slice(1).map((points, i) => ({ color: playerColor(i + 1), points }))}
+      dim
+      trails={[
+        // Detektive unten, der Schatten obenauf
+        ...frame.paths.slice(1).map((points, i) => ({ color: playerColor(i + 1), points, fresh: frame.entry?.player === i + 1 })),
+        { color: '#e3263f', points: frame.paths[0], schatten: true, fresh: frame.entry?.player === 0 },
+      ]}
       onTap={() => {}}
     >
       <div className="replay-bar" role="region" aria-label="Rekonstruktion des Tathergangs">

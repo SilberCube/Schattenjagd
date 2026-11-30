@@ -20,14 +20,25 @@ interface BoardProps {
   targets: number[];
   selected: number | null;
   route?: number[];
-  /** Wege der Detektive (Rekonstruktion), dünn in Spielerfarbe */
-  trails?: { color: string; points: number[] }[];
+  /** Wege für die Rekonstruktion – kräftig, mit Rand und Haltepunkten */
+  trails?: TrailLine[];
+  /** Stadtplan abdunkeln, damit die Wege hervortreten */
+  dim?: boolean;
   /** Zusätzliche Bedienelemente über der Karte (z. B. Rekonstruktions-Leiste) */
   children?: React.ReactNode;
   onTap: (nodeId: number) => void;
 }
 
-export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, children, onTap }: BoardProps) {
+export interface TrailLine {
+  color: string;
+  points: number[];
+  /** Weg des Schattens: heller Rand statt dunklem */
+  schatten?: boolean;
+  /** Letztes Stück wird gerade gefahren und zeichnet sich neu */
+  fresh?: boolean;
+}
+
+export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, dim, children, onTap }: BoardProps) {
   const zp = useZoomPan(map.width, map.height);
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
   const targetSet = new Set(targets);
@@ -52,23 +63,8 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
         <TransitLayer map={map} />
         <CityLabels />
 
-        {trails?.map(
-          (t, i) =>
-            t.points.length > 1 && (
-              <polyline
-                key={i}
-                points={t.points.map((id) => `${pos.get(id)!.x},${pos.get(id)!.y}`).join(' ')}
-                fill="none"
-                stroke={t.color}
-                strokeWidth={4}
-                strokeOpacity={0.85}
-                strokeDasharray="10 6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ paintOrder: 'stroke' }}
-              />
-            ),
-        )}
+        {dim && <rect className="board-dim" x={-map.width} y={-map.height} width={map.width * 3} height={map.height * 3} />}
+        {trails?.map((t, i) => <Trail key={i} line={t} pos={pos} />)}
 
         {route && route.length > 1 && (
           <polyline
@@ -128,6 +124,41 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
       </div>
       {children}
     </div>
+  );
+}
+
+type Pos = Map<number, { x: number; y: number }>;
+const pts = (ids: number[], pos: Pos) => ids.map((id) => `${pos.get(id)!.x},${pos.get(id)!.y}`).join(' ');
+
+/** Ein Weg in der Rekonstruktion: dunkler (bzw. heller) Rand, kräftige Farbe, Punkte an jedem Halt. */
+function Trail({ line, pos }: { line: TrailLine; pos: Pos }) {
+  const { color, points, schatten, fresh } = line;
+  const casing = schatten ? '#fff6e2' : '#140d08';
+  const done = fresh ? points.slice(0, -1) : points;
+  const last = fresh && points.length > 1 ? points.slice(-2) : null;
+  const start = pos.get(points[0])!;
+  return (
+    <g className="trail" pointerEvents="none" strokeLinecap="round" strokeLinejoin="round" fill="none">
+      {done.length > 1 && (
+        <>
+          <polyline points={pts(done, pos)} stroke={casing} strokeWidth={12} strokeOpacity={0.85} />
+          <polyline points={pts(done, pos)} stroke={color} strokeWidth={6} />
+        </>
+      )}
+      {last && (
+        <g key={points.length} className="trail-fresh">
+          <polyline pathLength={1} points={pts(last, pos)} stroke={casing} strokeWidth={12} strokeOpacity={0.85} />
+          <polyline pathLength={1} points={pts(last, pos)} stroke={color} strokeWidth={6} />
+        </g>
+      )}
+      {/* Start als Ring, jeder Halt als Punkt */}
+      <circle cx={start.x} cy={start.y} r={9} stroke={casing} strokeWidth={8} />
+      <circle cx={start.x} cy={start.y} r={9} stroke={color} strokeWidth={4} />
+      {done.slice(1).map((id, k) => {
+        const n = pos.get(id)!;
+        return <circle key={k} cx={n.x} cy={n.y} r={5.5} fill={color} stroke={casing} strokeWidth={3} />;
+      })}
+    </g>
   );
 }
 
