@@ -440,3 +440,66 @@ button:disabled { opacity: 0.45; cursor: default; }
 .night-tint { mix-blend-mode: multiply; transition: fill 2.5s ease, opacity 2.5s ease; }
 .night-lamps { mix-blend-mode: screen; transition: opacity 2.5s ease; }
 .round-clock { font-family: var(--f-type); font-size: 14px; color: var(--ink-soft); margin-left: 10px; letter-spacing: 0.04em; }
+
+/* ---------- Extrablatt beim Auftauchen: Zeitungsausschnitt oben über der Karte ---------- */
+.extrablatt-wrap {
+  position: absolute; left: 0; right: 0; top: 14px; z-index: 6; pointer-events: none;
+  display: flex; justify-content: center; padding: 0 16px;
+}
+.extrablatt {
+  pointer-events: auto; display: flex; flex-direction: column; gap: 4px; max-width: 460px; width: 100%;
+  background: var(--paper-bg); color: var(--ink); border: none; border-radius: 2px; text-align: center;
+  padding: 10px 18px 12px; font: inherit; cursor: pointer;
+  box-shadow: 0 10px 26px #000a, 0 1px 0 #fff8 inset;
+  clip-path: polygon(0 3%, 6% 0, 18% 2%, 33% 0, 51% 2%, 67% 0, 82% 2%, 100% 0, 99% 30%, 100% 62%, 98% 100%, 80% 98%, 62% 100%, 44% 98%, 27% 100%, 10% 98%, 0 100%, 1% 66%, 0 33%);
+  animation: extrablatt 5.2s cubic-bezier(0.3, 0.7, 0.3, 1) 0.5s both;
+}
+.extrablatt-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  font-family: var(--f-head); font-size: 15px; border-bottom: 3px double var(--ink); padding-bottom: 4px;
+}
+.extrablatt-tag {
+  font-family: var(--f-type); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--blut); border: 1.5px solid var(--blut); padding: 1px 6px; transform: rotate(-4deg);
+}
+.extrablatt-title { font-family: var(--f-head); font-size: 26px; line-height: 1.1; margin-top: 2px; }
+.extrablatt-line { font-family: var(--f-type); font-size: 12px; color: var(--ink-soft); }
+@keyframes extrablatt {
+  0% { opacity: 0; transform: translateY(-60px) rotate(-14deg) scale(0.8); }
+  10% { opacity: 1; transform: translateY(4px) rotate(2deg) scale(1.03); }
+  16% { transform: translateY(0) rotate(-1.5deg) scale(1); }
+  88% { opacity: 1; transform: translateY(0) rotate(-1.5deg); }
+  100% { opacity: 0; transform: translateY(-30px) rotate(-6deg); }
+}
+@media (max-width: 600px) { .extrablatt-title { font-size: 20px; } }
+@media (prefers-reduced-motion: reduce) { .extrablatt { animation-name: glyph-fade; } }
+
+/* ---------- Akte: Zahlen zum Fall ---------- */
+.casefile { text-align: left; width: min(560px, 100%); padding-top: 40px; }
+.casefile h2 { text-align: center; }
+.casefile-tab {
+  position: absolute; top: 0; left: 22px; transform: translateY(-60%);
+  background: var(--manila); color: var(--ink); font-family: var(--f-type); font-size: 12px; letter-spacing: 0.06em;
+  padding: 6px 14px 4px; border-radius: 6px 6px 0 0; box-shadow: 0 -2px 6px #0003;
+}
+.casefile-table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 14px; }
+.casefile-table th {
+  font-family: var(--f-type); font-weight: 400; font-size: 11px; color: var(--ink-soft); text-align: left;
+  border-bottom: 1.5px solid var(--ink); padding: 4px 6px;
+}
+.casefile-table td { padding: 6px; border-bottom: 1px dotted var(--rule); font-family: var(--f-type); white-space: nowrap; }
+.casefile-table td.casefile-name { font-family: var(--f-body); display: flex; align-items: center; gap: 8px; white-space: normal; }
+.casefile-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 16px; font-size: 14px; }
+.casefile-facts dt { font-family: var(--f-type); font-size: 12px; color: var(--ink-soft); padding-top: 2px; }
+.casefile-facts dd { margin: 0; color: var(--ink); }
+.casefile-records { border: 1.5px solid var(--ink); padding: 10px 12px; text-align: center; background: #fffaf066; }
+.casefile-records-head { font-family: var(--f-type); font-size: 12px; color: var(--ink-soft); letter-spacing: 0.04em; }
+.casefile-score { font-family: var(--f-head); font-size: 24px; display: flex; justify-content: center; align-items: baseline; gap: 10px; margin: 4px 0; }
+.casefile-score b { font-size: 34px; font-weight: 400; }
+.casefile-colon { font-size: 28px; }
+.casefile .type { font-family: var(--f-type); font-size: 12px; color: var(--ink-soft); }
+@media (max-width: 520px) {
+  .casefile-table th:nth-child(3), .casefile-table td:nth-child(3) { display: none; }
+  .casefile-facts { grid-template-columns: 1fr; gap: 2px; }
+  .casefile-facts dd { margin-bottom: 6px; }
+}

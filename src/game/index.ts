@@ -29,3 +29,5 @@ export {
 } from './geography';
 export type { Pt, Zone, ZoneKind, Shape, District, DistrictStyle } from './geography';
 export * from './replay';
+export * from './places';
+export * from './stats';

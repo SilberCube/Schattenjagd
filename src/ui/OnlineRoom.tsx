@@ -17,6 +17,9 @@ import { Newspaper } from './Paper';
 import { QrCode } from './QrCode';
 import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
+import { CaseFile } from './CaseFile';
+import { Extrablatt } from './Extrablatt';
+import { recordGame } from './records';
 import { MoveTransition } from './MoveTransition';
 import { useGameHour } from './daytime';
 import { useGameSounds } from './useGameSounds';
@@ -222,8 +225,13 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   const [endClosed, setEndClosed] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [replay, setReplay] = useState(false);
+  const [caseFile, setCaseFile] = useState(false);
   const running = view.status === 'running';
   useWakeLock(running);
+  // Beendete Partie in die Ewige Tabelle dieses Geräts (jede nur einmal)
+  useEffect(() => {
+    if (!running) recordGame(view);
+  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
   useGameSounds(view);
   const hour = useGameHour(view);
 
@@ -243,6 +251,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
     if (running) {
       setEndClosed(false);
       setReplay(false);
+      setCaseFile(false);
     }
   }, [running]);
 
@@ -278,6 +287,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
           onTap={(id) => setSelected(targets.includes(id) && id !== selected ? id : null)}
         >
           {running && <MoveTransition view={view} />}
+          {running && <Extrablatt map={map} view={view} />}
         </Board>
       )}
       <Sidebar
@@ -334,6 +344,9 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
                 >
                   Tathergang ansehen
                 </button>
+                <button className="ghost-btn" onClick={() => setCaseFile(true)}>
+                  Zahlen zum Fall
+                </button>
                 {room.host ? (
                   <button className="primary" onClick={() => send({ t: 'lobby' })}>
                     Revanche
@@ -351,6 +364,8 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
           </Newspaper>
         </div>
       )}
+
+      {caseFile && !running && <CaseFile map={map} state={view} onClose={() => setCaseFile(false)} />}
 
       {confirmLeave && (
         <div className="overlay">

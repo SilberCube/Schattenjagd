@@ -7,10 +7,14 @@ import {
   detectiveView,
   lastKnownPosition,
   legalMoves,
+  placeOf,
   schattenRoute,
 } from '../game';
 import type { GameMap, GameState, MapData, MoveTicket } from '../game';
 import { Board } from './Board';
+import { CaseFile } from './CaseFile';
+import { Extrablatt } from './Extrablatt';
+import { recordGame } from './records';
 import { Newspaper } from './Paper';
 import type { SchattenDisplay } from './Board';
 import { MAX_HISTORY, clearGame, storeGame } from './savegame';
@@ -43,6 +47,8 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
   const [confirmQuit, setConfirmQuit] = useState(false);
   /** Spielende: Tathergang wird abgespielt */
   const [replay, setReplay] = useState(false);
+  /** Spielende: Akte mit den Zahlen zum Fall */
+  const [caseFile, setCaseFile] = useState(false);
 
   const running = state.status === 'running';
   useGameSounds(state);
@@ -52,6 +58,10 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
     [map],
   );
   useWakeLock(running);
+  // Beendete Partie in die Ewige Tabelle (jede nur einmal)
+  useEffect(() => {
+    if (!running) recordGame(state);
+  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Automatisch speichern; ein beendetes Spiel wird nicht mehr zum Fortsetzen angeboten.
   useEffect(() => {
@@ -148,7 +158,9 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
           selected={selected}
           route={secret ? schattenRoute(state) : undefined}
           onTap={onTap}
-        />
+        >
+          {running && <Extrablatt map={map} view={view} paused={overlay !== null} />}
+        </Board>
       )}
       <Sidebar
         view={view}
@@ -202,7 +214,9 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
             {state.log.at(-1)?.revealed && (
               <div className="notice">
                 <div className="notice-head">Schatten gesichtet!</div>
-                <div className="type">Zeugen melden ihn auf Feld {state.log.at(-1)!.position}.</div>
+                <div className="type">
+                  Zeugen melden ihn {placeOf(map, state.log.at(-1)!.position)} (Feld {state.log.at(-1)!.position}).
+                </div>
               </div>
             )}
             <button className="primary big" onClick={() => setHandBack(false)}>
@@ -233,6 +247,9 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
                 >
                   Tathergang ansehen
                 </button>
+                <button className="ghost-btn" onClick={() => setCaseFile(true)}>
+                  Zahlen zum Fall
+                </button>
                 <button className="primary" onClick={onExit}>
                   Neues Spiel
                 </button>
@@ -243,6 +260,8 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
           </Newspaper>
         </div>
       )}
+
+      {caseFile && !running && <CaseFile map={map} state={state} onClose={() => setCaseFile(false)} />}
 
       {overlay === 'quit' && (
         <div className="overlay">
