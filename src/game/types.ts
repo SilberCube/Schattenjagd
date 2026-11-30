@@ -105,6 +105,8 @@ export interface GameState {
   double: 'none' | 'first' | 'second';
   status: GameStatus;
   endReason: string | null;
+  /** Zeitpunkt des Spielstarts in ms (fehlt bei älteren Spielständen) */
+  startedAt?: number;
 }
 
 export interface Move {

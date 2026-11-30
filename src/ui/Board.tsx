@@ -3,6 +3,7 @@ import type React from 'react';
 import { UNKNOWN } from '../game';
 import type { GameMap, GameState } from '../game';
 import { CityLabels, CityLayer } from './CityLayer';
+import { skyAt } from './daytime';
 import { TRANSPORT_COLOR, playerColor } from './theme';
 import { TransitLayer } from './TransitLayer';
 import { useZoomPan } from './useZoomPan';
@@ -24,6 +25,8 @@ interface BoardProps {
   trails?: TrailLine[];
   /** Stadtplan abdunkeln, damit die Wege hervortreten */
   dim?: boolean;
+  /** Uhrzeit auf der Karte (0–24): färbt den Stadtplan nach der Tageszeit */
+  hour?: number;
   /** Zusätzliche Bedienelemente über der Karte (z. B. Rekonstruktions-Leiste) */
   children?: React.ReactNode;
   onTap: (nodeId: number) => void;
@@ -38,7 +41,7 @@ export interface TrailLine {
   fresh?: boolean;
 }
 
-export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, dim, children, onTap }: BoardProps) {
+export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, dim, hour, children, onTap }: BoardProps) {
   const zp = useZoomPan(map.width, map.height);
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
   const targetSet = new Set(targets);
@@ -61,6 +64,7 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
         </defs>
         <CityLayer map={map} />
         <TransitLayer map={map} />
+        {hour !== undefined && <NightLayer map={map} hour={hour} />}
         <CityLabels />
 
         {dim && <rect className="board-dim" x={-map.width} y={-map.height} width={map.width * 3} height={map.height * 3} />}
@@ -126,6 +130,32 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
     </div>
   );
 }
+
+/**
+ * Tageszeit über dem Stadtplan: eine Farbschicht, mit der die Häuser multipliziert werden,
+ * und warme Laternen an jeder Haltestelle, die mit der Dunkelheit aufleuchten.
+ * Liegt über Straßen und Linien, aber unter Schildern und Figuren – die bleiben immer gut lesbar.
+ */
+const NightLayer = memo(function NightLayer({ map, hour }: { map: GameMap; hour: number }) {
+  const sky = skyAt(hour);
+  return (
+    <g className="night" pointerEvents="none">
+      <defs>
+        <radialGradient id="night-lamp">
+          <stop offset="0" stopColor="#ffd27a" stopOpacity="0.95" />
+          <stop offset="0.35" stopColor="#ffb347" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#ff9a2e" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect className="night-tint" width={map.width} height={map.height} rx={14} style={{ fill: sky.tint, opacity: sky.tintOpacity }} />
+      <g className="night-lamps" style={{ opacity: sky.lamps * 0.75 }}>
+        {map.nodes.map((n) => (
+          <circle key={n.id} cx={n.x} cy={n.y} r={42} fill="url(#night-lamp)" />
+        ))}
+      </g>
+    </g>
+  );
+});
 
 type Pos = Map<number, { x: number; y: number }>;
 const pts = (ids: number[], pos: Pos) => ids.map((id) => `${pos.get(id)!.x},${pos.get(id)!.y}`).join(' ');

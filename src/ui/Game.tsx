@@ -19,6 +19,7 @@ import type { SetupResult } from './Setup';
 import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
 import { playSound } from './sound';
+import { useGameHour } from './daytime';
 import { useGameSounds } from './useGameSounds';
 import { useWakeLock } from './useWakeLock';
 
@@ -30,7 +31,7 @@ interface GameProps {
 }
 
 export function Game({ map, setup, saved, onExit }: GameProps) {
-  const [state, setState] = useState<GameState>(() => saved?.state ?? createGame(map, { ...setup, seed: Date.now() }));
+  const [state, setState] = useState<GameState>(() => saved?.state ?? createGame(map, { ...setup, seed: Date.now(), startedAt: Date.now() }));
   /** Frühere Zustände für „Rückgängig". */
   const [history, setHistory] = useState<GameState[]>(() => saved?.history ?? []);
   /** Schatten hat bestätigt, dass nur er auf das Tablet schaut. Nach dem Neuladen immer gesperrt. */
@@ -45,6 +46,7 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
 
   const running = state.status === 'running';
   useGameSounds(state);
+  const hour = useGameHour(state);
   const mapData = useMemo<MapData>(
     () => ({ nodes: map.nodes, edges: map.edges, lines: map.lines ?? [], anchors: {}, schattenStarts: map.schattenStarts, detectiveStarts: map.detectiveStarts }),
     [map],
@@ -138,6 +140,7 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
         <Board
           map={map}
           view={view}
+          hour={hour}
           schatten={schattenDisplay}
           ghostRound={lastKnownRound}
           activeIndex={running ? state.turn : null}
@@ -149,6 +152,7 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
       )}
       <Sidebar
         view={view}
+        hour={hour}
         secret={secret}
         selected={selected}
         options={options}

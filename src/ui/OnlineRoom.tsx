@@ -18,6 +18,7 @@ import { QrCode } from './QrCode';
 import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
 import { MoveTransition } from './MoveTransition';
+import { useGameHour } from './daytime';
 import { useGameSounds } from './useGameSounds';
 import { playerColor } from './theme';
 import { useWakeLock } from './useWakeLock';
@@ -224,6 +225,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   const running = view.status === 'running';
   useWakeLock(running);
   useGameSounds(view);
+  const hour = useGameHour(view);
 
   const mySeats = room.seats.filter((s) => s.mine).map((s) => s.index);
   const myTurn = running && mySeats.includes(view.turn);
@@ -266,6 +268,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
         <Board
           map={map}
           view={view}
+          hour={hour}
           schatten={schattenDisplay}
           ghostRound={lastKnownRound}
           activeIndex={running ? view.turn : null}
@@ -279,6 +282,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
       )}
       <Sidebar
         view={view}
+        hour={hour}
         secret={secret}
         selected={selected}
         options={options}

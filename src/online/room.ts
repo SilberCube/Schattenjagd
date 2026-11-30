@@ -144,6 +144,7 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
         schattenName: r.names[0],
         detectiveNames: r.names.slice(1, r.detectiveCount + 1),
         seed: now,
+        startedAt: now,
       });
       r.history = [];
       r.phase = 'game';

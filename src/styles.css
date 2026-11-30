@@ -435,3 +435,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .trail-fresh polyline { animation: none; stroke-dashoffset: 0; }
 }
+
+/* ---------- Tag und Nacht: Farbschicht und Laternen über dem Stadtplan ---------- */
+.night-tint { mix-blend-mode: multiply; transition: fill 2.5s ease, opacity 2.5s ease; }
+.night-lamps { mix-blend-mode: screen; transition: opacity 2.5s ease; }
+.round-clock { font-family: var(--f-type); font-size: 14px; color: var(--ink-soft); margin-left: 10px; letter-spacing: 0.04em; }

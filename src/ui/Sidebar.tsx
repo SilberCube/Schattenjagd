@@ -3,9 +3,12 @@ import { UNKNOWN } from '../game';
 import { EyeIcon } from './Paper';
 import { SoundToggles } from './SoundToggles';
 import { TICKET_COLOR, TICKET_LABEL, playerColor } from './theme';
+import { clockLabel } from './daytime';
 
 interface SidebarProps {
   view: GameState;
+  /** Uhrzeit auf der Karte (Tag und Nacht) */
+  hour?: number;
   secret: boolean;
   selected: number | null;
   options: Move[];
@@ -31,6 +34,7 @@ const MOVE_TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'schatten'];
 
 export function Sidebar({
   view,
+  hour,
   secret,
   selected,
   options,
@@ -58,6 +62,7 @@ export function Sidebar({
         <div className="round-now">
           Runde <span className="num">{Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds)}</span>
           <span className="muted"> von <span className="num">{view.rules.maxRounds}</span></span>
+          {running && hour !== undefined && <span className="round-clock">{clockLabel(hour)} Uhr</span>}
         </div>
         {nextReveal && running && (
           <div className={nextReveal === view.round + 1 && isSchatten ? 'round-next now' : 'round-next'}>

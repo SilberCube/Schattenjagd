@@ -7,6 +7,8 @@ export interface NewGameOptions {
   detectiveNames: string[];
   seed?: number;
   rules?: Partial<Rules>;
+  /** Zeitpunkt des Spielstarts (ms seit 1970) – für die Tageszeit auf der Karte */
+  startedAt?: number;
 }
 
 export function createGame(map: GameMap, opts: NewGameOptions): GameState {
@@ -44,6 +46,7 @@ export function createGame(map: GameMap, opts: NewGameOptions): GameState {
     double: 'none',
     status: 'running',
     endReason: null,
+    ...(opts.startedAt !== undefined && { startedAt: opts.startedAt }),
   };
 }
 
