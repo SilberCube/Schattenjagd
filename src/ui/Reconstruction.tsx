@@ -21,7 +21,8 @@ function report(s: GameState, entry: TrailEntry | null, last: boolean): string {
     return `Spielbeginn: ${s.players[0].name} taucht auf Feld ${start} unter.`;
   }
   const who = s.players[entry.player].name;
-  let text = `Runde ${entry.round} · ${who} ${VERB[entry.ticket]} Feld ${entry.to}`;
+  const verb = entry.player !== 0 && entry.ticket === 'schatten' ? 'nimmt die Fähre nach' : VERB[entry.ticket];
+  let text = `Runde ${entry.round} · ${who} ${verb} Feld ${entry.to}`;
   if (entry.player === 0 && s.rules.revealRounds.includes(entry.round)) text += ' – gesichtet!';
   if (last && s.status === 'detectives_won' && entry.player !== 0) text += ' – und stellt den Schatten!';
   else if (last && s.status === 'schatten_won') text += ' – der Schatten entkommt.';

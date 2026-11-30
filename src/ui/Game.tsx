@@ -6,14 +6,18 @@ import {
   declareDouble,
   detectiveView,
   lastKnownPosition,
+  applyAbility,
   legalMoves,
   placeOf,
+  revealedIntel,
+  sperreTargets,
   schattenRoute,
 } from '../game';
-import type { GameMap, GameState, MapData, MoveTicket } from '../game';
+import type { AbilityAction, GameMap, GameState, MapData, MoveTicket } from '../game';
 import { Board } from './Board';
 import { CaseFile } from './CaseFile';
 import { Extrablatt } from './Extrablatt';
+import { MoveTransition } from './MoveTransition';
 import { recordGame } from './records';
 import { Newspaper } from './Paper';
 import type { SchattenDisplay } from './Board';
@@ -49,6 +53,9 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
   const [replay, setReplay] = useState(false);
   /** Spielende: Akte mit den Zahlen zum Fall */
   const [caseFile, setCaseFile] = useState(false);
+  /** Einsatzleitung wählt das Feld für die Straßensperre */
+  const [blockPick, setBlockPick] = useState(false);
+  useEffect(() => setBlockPick(false), [state.turn, state.round]);
 
   const running = state.status === 'running';
   useGameSounds(state);
@@ -104,10 +111,19 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
   const lastKnownRound = lastKnown === null ? null : [...state.log].reverse().find((l) => l.revealed)!.round;
   const schattenDisplay: SchattenDisplay = secret ? 'visible' : lastKnown === null ? 'hidden' : 'ghost';
 
-  const onTap = (id: number) => setSelected(targets.includes(id) && id !== selected ? id : null);
+  const blockTargets = blockPick ? sperreTargets(state, map) : [];
+  const onTap = (id: number) => {
+    if (blockPick) {
+      if (blockTargets.includes(id)) onAbility({ kind: 'sperre', node: id });
+      return;
+    }
+    setSelected(targets.includes(id) && id !== selected ? id : null);
+  };
 
   const push = (next: GameState) => {
-    setHistory((h) => [...h, state].slice(-MAX_HISTORY));
+    // Hat der Schritt etwas über den Schatten verraten, gibt es kein Zurück mehr
+    const intel = revealedIntel(state, next);
+    setHistory((h) => (intel ? [] : [...h, state].slice(-MAX_HISTORY)));
     setSelected(null);
     setState(next);
   };
@@ -127,6 +143,11 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
   };
 
   const onDouble = () => push(declareDouble(state));
+
+  function onAbility(action: AbilityAction) {
+    setBlockPick(false);
+    push(applyAbility(state, map, action));
+  }
 
   const undo = () => {
     if (!prev || !undoSide) return;
@@ -154,11 +175,12 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
           schatten={schattenDisplay}
           ghostRound={lastKnownRound}
           activeIndex={running ? state.turn : null}
-          targets={targets}
+          targets={blockPick ? blockTargets : targets}
           selected={selected}
           route={secret ? schattenRoute(state) : undefined}
           onTap={onTap}
         >
+          {running && <MoveTransition view={view} paused={overlay !== null} />}
           {running && <Extrablatt map={map} view={view} paused={overlay !== null} />}
         </Board>
       )}
@@ -170,6 +192,19 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
         options={options}
         canDouble={canDeclareDouble(state)}
         canUndo={overlay === null && undoSide !== null}
+        ability={
+          running && overlay === null
+            ? {
+                picking: blockPick,
+                onUse: onAbility,
+                onPick: () => {
+                  setSelected(null);
+                  setBlockPick(true);
+                },
+                onCancelPick: () => setBlockPick(false),
+              }
+            : undefined
+        }
         onTicket={onTicket}
         onCancel={() => setSelected(null)}
         onDouble={onDouble}

@@ -1,5 +1,8 @@
 import type { GameState, Move, MoveTicket, TicketType } from '../game';
-import { UNKNOWN } from '../game';
+import { UNKNOWN, canUseAbility } from '../game';
+import { AbilityNotes, AbilityPanel, RoleTag } from './Abilities';
+import type { AbilityControls } from './Abilities';
+import { Collapse } from './Collapse';
 import { EyeIcon } from './Paper';
 import { SoundToggles } from './SoundToggles';
 import { TICKET_COLOR, TICKET_LABEL, playerColor } from './theme';
@@ -28,6 +31,8 @@ interface SidebarProps {
   quitLabel?: string;
   /** Spielende: Tathergang abspielen */
   onReplay?: () => void;
+  /** Fähigkeit des Spielers am Zug – nur auf dem Gerät, das gerade zieht */
+  ability?: AbilityControls;
 }
 
 const MOVE_TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'schatten'];
@@ -50,6 +55,7 @@ export function Sidebar({
   endLabel = 'Neues Spiel',
   quitLabel = 'Spiel beenden',
   onReplay,
+  ability,
 }: SidebarProps) {
   const running = view.status === 'running';
   const current = view.players[view.turn];
@@ -77,15 +83,21 @@ export function Sidebar({
             <span className="dot" style={{ background: playerColor(view.turn), borderColor: isSchatten ? 'var(--blut)' : undefined }} />
             <span>{current.name} ist am Zug</span>
           </div>
-          {isSchatten && view.double !== 'none' && (
+          {/* Alles, was kommt und geht, klappt weich auf und zu – die Leiste springt nicht */}
+          <Collapse open={isSchatten && view.double !== 'none'}>
             <div className="badge">Doppelzug – {view.double === 'first' ? '1.' : '2.'} Zug</div>
-          )}
+          </Collapse>
+          <Collapse open={!!view.abilities?.sprint}>
+            <div className="badge">Sprint – nach diesem Zug gleich noch einer</div>
+          </Collapse>
+          <Collapse open={!!view.abilities?.ferry}>
+            <div className="badge">Fähre bereit – kostenlos übersetzen</div>
+          </Collapse>
 
-          {waitingFor ? (
-            <p className="turn-hint">Warte auf {waitingFor} …</p>
-          ) : selected === null ? (
-            <p className="turn-hint">Tippe auf ein leuchtendes Feld.</p>
-          ) : (
+          <Collapse open={!!waitingFor || selected === null}>
+            <p className="turn-hint">{waitingFor ? `Warte auf ${waitingFor} …` : 'Tippe auf ein leuchtendes Feld.'}</p>
+          </Collapse>
+          <Collapse open={!waitingFor && selected !== null}>
             <div className="ticket-choice">
               <div>
                 Nach <strong>Feld {selected}</strong> – Fahrschein lösen:
@@ -98,7 +110,7 @@ export function Sidebar({
                     style={{ ['--tk' as string]: TICKET_COLOR[m.ticket] }}
                     onClick={() => onTicket(m.ticket)}
                   >
-                    {TICKET_LABEL[m.ticket]}
+                    {m.ticket === 'schatten' && view.turn !== 0 ? 'Fähre' : TICKET_LABEL[m.ticket]}
                   </button>
                 ))}
                 <button className="ghost-btn" onClick={onCancel}>
@@ -106,19 +118,23 @@ export function Sidebar({
                 </button>
               </div>
             </div>
-          )}
+          </Collapse>
 
-          {isSchatten && secret && canDouble && selected === null && (
+          <Collapse open={!!ability && !waitingFor && selected === null && (isSchatten ? secret : true) && canUseAbility(view)}>
+            {ability && <AbilityPanel view={view} controls={ability} />}
+          </Collapse>
+
+          <Collapse open={isSchatten && secret && canDouble && selected === null}>
             <button className="double-btn" onClick={onDouble}>
               Doppelzug einsetzen ({current.tickets.doppel})
             </button>
-          )}
+          </Collapse>
 
-          {canUndo && selected === null && (
+          <Collapse open={canUndo && selected === null}>
             <button className="link-btn" onClick={onUndo}>
               ↶ Letzten Zug zurücknehmen
             </button>
-          )}
+          </Collapse>
         </section>
       ) : (
         <section className="turn-card">
@@ -151,6 +167,7 @@ export function Sidebar({
                   {i > 0 && p.position !== UNKNOWN && <span className="type">Feld {p.position}</span>}
                   {i === 0 && secret && <span className="type">Feld {p.position}</span>}
                   {offline.includes(i) && <span className="offline"> · offline</span>}
+                  <RoleTag view={view} index={i} />
                 </span>
                 <span className="tickets">
                   {shown.map((t) => (
@@ -164,6 +181,10 @@ export function Sidebar({
           })}
         </ul>
       </section>
+
+      <Collapse open={!!view.abilities?.notes.length}>
+        <AbilityNotes view={view} />
+      </Collapse>
 
       <section>
         <h3>Fahrtenbuch des Schattens</h3>

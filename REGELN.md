@@ -47,3 +47,23 @@ In den Runden **3, 8, 13, 18 und 22** muss sich der Schatten nach seinem Zug zei
 Startfelder werden zufällig aus festen Startfeld-Listen gezogen (getrennt für Schatten und Detektive).
 
 Alle Zahlen stehen in `src/game/rules.ts` und können angepasst werden.
+
+## Spezialfähigkeiten (optional)
+
+Vor dem Spiel einschaltbar („Fähigkeiten: Zufällig" oder „Wählen"). Jeder Detektiv bekommt eine
+Rolle, jede Rolle gibt es nur einmal. Jede Fähigkeit wirkt **einmal im Spiel** und wird im eigenen
+Zug **vor** dem Ziehen eingesetzt.
+
+| Rolle | Fähigkeit | Wirkung |
+|---|---|---|
+| Einsatzleitung | Straßensperre | Ein Nachbarfeld ist 2 Runden lang für den Schatten gesperrt. |
+| Streife | Sprint | Nach dem Zug sofort ein zweiter Zug (mit normalen Tickets). |
+| Funkzentrale | Ortung | Verrät, in welchem Viertel der Schatten gerade ist. |
+| Hundestaffel | Witterung | Verrät, ob der Schatten höchstens 2 Felder entfernt ist. |
+| Fahrkartenkontrolle | Kontrolle | Beim nächsten Schattenticket wird aufgedeckt, womit er wirklich fuhr. |
+| Hafenpolizei | Fähre | In diesem Zug einmal kostenlos mit der Fähre fahren. |
+
+Als Ausgleich hat der **Schatten** die Fähigkeit **Falsche Zeugen**: Einmal im Spiel verschiebt er
+sein nächstes Auftauchen um 1 oder 2 Runden nach vorn oder hinten. Die Detektive erfahren davon.
+
+Nach Ortung, Witterung oder einer Kontrolle kann man nicht mehr zurücknehmen.

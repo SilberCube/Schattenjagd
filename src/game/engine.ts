@@ -1,6 +1,7 @@
+import { activeBlocks, controlText, createAbilities, transportsBetween } from './abilities';
 import { createRng, shuffle } from './rng';
 import { DEFAULT_RULES, MAX_DETECTIVES, MIN_DETECTIVES } from './rules';
-import type { GameMap, GameState, Move, Player, Rules } from './types';
+import type { DetectiveAbility, GameMap, GameState, Move, Player, Rules } from './types';
 
 export interface NewGameOptions {
   schattenName: string;
@@ -9,6 +10,8 @@ export interface NewGameOptions {
   rules?: Partial<Rules>;
   /** Zeitpunkt des Spielstarts (ms seit 1970) – für die Tageszeit auf der Karte */
   startedAt?: number;
+  /** Spezialfähigkeiten einschalten: Fähigkeit je Detektiv oder zufällig verteilen */
+  abilities?: DetectiveAbility[] | 'random';
 }
 
 export function createGame(map: GameMap, opts: NewGameOptions): GameState {
@@ -47,6 +50,7 @@ export function createGame(map: GameMap, opts: NewGameOptions): GameState {
     status: 'running',
     endReason: null,
     ...(opts.startedAt !== undefined && { startedAt: opts.startedAt }),
+    ...(opts.abilities && { abilities: createAbilities(count, opts.abilities, rng) }),
   };
 }
 
@@ -58,6 +62,10 @@ export function currentPlayer(s: GameState): Player {
 export function legalMovesFor(s: GameState, map: GameMap, idx: number): Move[] {
   const p = s.players[idx];
   const blocked = new Set(s.players.filter((o, i) => i !== idx && o.role === 'detektiv').map((o) => o.position));
+  // Straßensperren gelten nur für den Schatten
+  if (p.role === 'schatten') for (const n of activeBlocks(s)) blocked.add(n);
+  // Hafenpolizei: in diesem Zug darf der Detektiv am Zug die Fähre nehmen (kostenlos)
+  const ferry = p.role === 'detektiv' && idx === s.turn && !!s.abilities?.ferry;
   const moves: Move[] = [];
   const seen = new Set<string>();
   const push = (m: Move) => {
@@ -71,6 +79,7 @@ export function legalMovesFor(s: GameState, map: GameMap, idx: number): Move[] {
     if (blocked.has(c.to)) continue;
     if (c.transport !== 'faehre' && p.tickets[c.transport] > 0) push({ to: c.to, ticket: c.transport });
     if (p.role === 'schatten' && p.tickets.schatten > 0) push({ to: c.to, ticket: 'schatten' });
+    if (ferry && c.transport === 'faehre') push({ to: c.to, ticket: 'schatten' });
   }
   return moves;
 }
@@ -106,8 +115,12 @@ export function applyMove(s: GameState, map: GameMap, move: Move): GameState {
 
   const next = structuredClone(s);
   const p = next.players[next.turn];
-  p.tickets[move.ticket]--;
+  const from = p.position;
+  // Fährfahrt der Hafenpolizei kostet nichts
+  const ferryRide = p.role === 'detektiv' && move.ticket === 'schatten';
+  if (!ferryRide) p.tickets[move.ticket]--;
   p.position = move.to;
+  const a = next.abilities;
 
   if (p.role === 'schatten') next.round++;
   next.trail?.push({ player: next.turn, ticket: move.ticket, to: move.to, round: next.round });
@@ -120,6 +133,12 @@ export function applyMove(s: GameState, map: GameMap, move: Move): GameState {
       revealed: next.rules.revealRounds.includes(next.round),
       partOfDouble: next.double !== 'none',
     });
+    if (a?.control && move.ticket === 'schatten') {
+      const transports = transportsBetween(map, from, move.to);
+      next.log[next.log.length - 1].controlled = transports;
+      a.control = false;
+      a.notes.push({ round: next.round, player: 0, ability: 'kontrolle', text: controlText(next.round, transports), intel: true });
+    }
     if (next.double === 'first') {
       next.double = 'second';
       // Zweiter Zug nur, wenn überhaupt möglich – sonst verfällt er.
@@ -129,9 +148,17 @@ export function applyMove(s: GameState, map: GameMap, move: Move): GameState {
     return startDetectivePhase(next, map);
   }
 
-  if (next.rules.detectiveTicketsToSchatten) next.players[0].tickets[move.ticket]++;
+  if (next.rules.detectiveTicketsToSchatten && !ferryRide) next.players[0].tickets[move.ticket]++;
   if (move.to === next.players[0].position) {
     return end(next, 'detectives_won', `${p.name} hat den Schatten auf Feld ${move.to} gestellt!`);
+  }
+  if (a) {
+    a.ferry = false;
+    if (a.sprint) {
+      // Sprint der Streife: gleich noch ein Zug, wenn möglich
+      a.sprint = false;
+      if (legalMovesFor(next, map, next.turn).length > 0) return next;
+    }
   }
   return advanceFrom(next, map, next.turn + 1);
 }

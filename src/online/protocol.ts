@@ -3,7 +3,15 @@
  * Der Server kennt den vollständigen Spielstand; jedes Gerät bekommt nur die Sicht,
  * die ihm zusteht (der Schatten-Standort bleibt beim Schatten-Gerät).
  */
-import type { GameState, MapData, Move } from '../game';
+import type { AbilityAction, DetectiveAbility, GameState, MapData, Move } from '../game';
+
+/** Spezialfähigkeiten im Warteraum: an/aus, zufällig verteilen oder selbst wählen. */
+export interface AbilitySettings {
+  on: boolean;
+  random: boolean;
+  /** Gewählte Fähigkeit je Platz (Index 0 = Schatten, ungenutzt) */
+  roles: (DetectiveAbility | null)[];
+}
 
 /** Platz am Tisch: 0 = Schatten, 1… = Detektive. */
 export interface SeatView {
@@ -29,6 +37,7 @@ export interface RoomView {
   game: GameState | null;
   /** Darf dieses Gerät den letzten Zug zurücknehmen? */
   canUndo: boolean;
+  abilities: AbilitySettings;
 }
 
 export type ClientMessage =
@@ -39,6 +48,9 @@ export type ClientMessage =
   | { t: 'start' }
   | { t: 'move'; move: Move }
   | { t: 'double' }
+  | { t: 'abilities'; on: boolean; random: boolean }
+  | { t: 'role'; seat: number; role: DetectiveAbility | null }
+  | { t: 'ability'; action: AbilityAction }
   | { t: 'undo' }
   | { t: 'lobby' };
 

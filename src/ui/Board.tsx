@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import type React from 'react';
-import { UNKNOWN } from '../game';
+import { UNKNOWN, activeBlocks } from '../game';
 import type { GameMap, GameState } from '../game';
 import { CityLabels, CityLayer } from './CityLayer';
 import { skyAt } from './daytime';
@@ -81,6 +81,19 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
             strokeLinejoin="round"
           />
         )}
+
+        {/* Straßensperren der Einsatzleitung: rot-weißes Absperrband um das Feld */}
+        {activeBlocks(view).map((id) => {
+          const n = pos.get(id);
+          return (
+            n && (
+              <g key={`sperre-${id}`} className="roadblock" transform={`translate(${n.x} ${n.y})`} pointerEvents="none">
+                <circle r={27} fill="#c0262f22" stroke="#fff" strokeWidth={8} />
+                <circle r={27} fill="none" stroke="#c0262f" strokeWidth={8} strokeDasharray="8 8" />
+              </g>
+            )
+          );
+        })}
 
         {map.nodes.map((n) => (
           <StationSign

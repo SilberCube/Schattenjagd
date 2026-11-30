@@ -4,7 +4,7 @@ import { moveSnapshot, newMove } from './moveEvents';
 import type { MoveSnapshot } from './moveEvents';
 
 /** Strichzeichnungen der Verkehrsmittel, alle im selben 120×80-Rahmen. */
-export function TransportGlyph({ ticket }: { ticket: MoveTicket }) {
+export function TransportGlyph({ ticket }: { ticket: MoveTicket | 'faehre' }) {
   // pathLength=1 an jedem Strich → die Zeichen-Animation braucht keine Längen zu kennen
   const p = { pathLength: 1 } as const;
   switch (ticket) {
@@ -53,6 +53,19 @@ export function TransportGlyph({ ticket }: { ticket: MoveTicket }) {
           <line {...p} x1="42" y1="70" x2="78" y2="70" />
         </g>
       );
+    case 'faehre':
+      return (
+        <g>
+          {/* Rumpf, Aufbau mit Fenstern, Schornstein, Wellen */}
+          <path {...p} d="M14,46 H106 L96,60 H24 Z" />
+          <path {...p} d="M36,46 V32 H82 V46" />
+          <line {...p} x1="46" y1="38" x2="52" y2="38" />
+          <line {...p} x1="58" y1="38" x2="64" y2="38" />
+          <line {...p} x1="70" y1="38" x2="76" y2="38" />
+          <path {...p} d="M70,32 V20 H78 V32" />
+          <path {...p} d="M8,70 Q18,64 28,70 T48,70 T68,70 T88,70 T108,70" />
+        </g>
+      );
     case 'schatten':
       // Hut mit Krempe – der Schatten ist mit einem Schatten-Ticket unterwegs
       return (
@@ -66,7 +79,7 @@ export function TransportGlyph({ ticket }: { ticket: MoveTicket }) {
 }
 
 interface Shown {
-  ticket: MoveTicket;
+  ticket: MoveTicket | 'faehre';
   key: number;
 }
 
@@ -78,11 +91,13 @@ const DURATION = 3400;
  * Verkehrsmittels wird wie mit Tusche gezeichnet, fährt ein Stück und verblasst.
  * Gehört als Kind in das Board (das gibt den Rahmen zum Zentrieren vor).
  * Fängt keine Berührungen ab; mehrere schnelle Züge kommen nacheinander.
+ * Mit „paused" (an einem Gerät: solange ein Umschlag/Hinweis die Karte verdeckt) warten die
+ * Übergänge, bis wieder jemand auf die Karte schaut.
  */
-export function MoveTransition({ view }: { view: GameState }) {
+export function MoveTransition({ view, paused = false }: { view: GameState; paused?: boolean }) {
   const prev = useRef<MoveSnapshot | null>(null);
-  const queue = useRef<Shown[]>([]);
   const counter = useRef(0);
+  const [queue, setQueue] = useState<Shown[]>([]);
   const [shown, setShown] = useState<Shown | null>(null);
   const id = useId().replace(/:/g, '');
 
@@ -93,14 +108,21 @@ export function MoveTransition({ view }: { view: GameState }) {
     if (!p) return; // erster Blick auf das Spiel: nichts nachspielen
     const move = newMove(p, now, view);
     if (!move) return;
-    const item = { ticket: move.ticket, key: ++counter.current };
-    if (shown) queue.current.push(item);
-    else setShown(item);
-  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Ein Detektiv mit „Schattenticket" ist die Hafenpolizei auf der Fähre
+    const ticket: Shown['ticket'] = move.player !== 0 && move.ticket === 'schatten' ? 'faehre' : move.ticket;
+    const item = { ticket, key: ++counter.current };
+    setQueue((q) => [...q, item]);
+  }, [view]);
+
+  useEffect(() => {
+    if (paused || shown || !queue.length) return;
+    setShown(queue[0]);
+    setQueue((q) => q.slice(1));
+  }, [paused, queue, shown]);
 
   useEffect(() => {
     if (!shown) return;
-    const t = setTimeout(() => setShown(queue.current.shift() ?? null), DURATION);
+    const t = setTimeout(() => setShown(null), DURATION);
     return () => clearTimeout(t);
   }, [shown]);
 

@@ -35,14 +35,21 @@ const DISTRICT_AT: Record<string, string> = {
   Hafenviertel: 'im Hafenviertel',
 };
 
+/** Das Viertel eines Feldes mit Präposition („in der Altstadt"). */
+export function districtOf(map: GameMap, nodeId: number): string {
+  const n = map.nodes.find((x) => x.id === nodeId);
+  if (!n) return 'irgendwo in der Stadt';
+  const d = districtAt([n.x, n.y]);
+  return DISTRICT_AT[d.name] ?? `im ${d.name}`;
+}
+
 /** Wo ein Feld liegt, als Ortsangabe für Meldungen: Wahrzeichen in der Nähe, sonst das Viertel. */
 export function placeOf(map: GameMap, nodeId: number): string {
   const n = map.nodes.find((x) => x.id === nodeId);
   if (!n) return `bei Feld ${nodeId}`;
   const zone = ZONES.find((z) => inShape([n.x, n.y], z.shape, 25));
   if (zone && ZONE_AT[zone.id]) return ZONE_AT[zone.id];
-  const d = districtAt([n.x, n.y]);
-  return DISTRICT_AT[d.name] ?? `im ${d.name}`;
+  return districtOf(map, nodeId);
 }
 
 const HEADLINES: ((place: string) => string)[] = [

@@ -5,17 +5,22 @@
  * spielt am eigenen Handy.
  */
 import {
+  DETECTIVE_ABILITIES,
   MAX_DETECTIVES,
   MIN_DETECTIVES,
+  applyAbility,
   applyMove,
   buildGameMap,
+  createRng,
+  shuffle,
   canDeclareDouble,
   createGame,
   declareDouble,
   detectiveView,
+  revealedIntel,
 } from '../game';
-import type { GameMap, GameState, MapData } from '../game';
-import type { ClientMessage, RoomView } from './protocol';
+import type { DetectiveAbility, GameMap, GameState, MapData } from '../game';
+import type { AbilitySettings, ClientMessage, RoomView } from './protocol';
 
 export interface Room {
   code: string;
@@ -33,7 +38,12 @@ export interface Room {
   game: GameState | null;
   /** Frühere Zustände für „Rückgängig" (nur wenige). */
   history: GameState[];
+  /** Spezialfähigkeiten (fehlt bei älteren Räumen = aus) */
+  abilities?: AbilitySettings;
 }
+
+const noAbilities = (): AbilitySettings => ({ on: false, random: true, roles: Array.from({ length: MAX_DETECTIVES + 1 }, () => null) });
+const abilitiesOf = (r: Room) => r.abilities ?? noAbilities();
 
 const MAX_HISTORY = 20;
 const MAX_NAME = 16;
@@ -57,6 +67,7 @@ export function createRoom(code: string, hostToken: string, mapName: string, map
     phase: 'lobby',
     game: null,
     history: [],
+    abilities: noAbilities(),
   };
 }
 
@@ -136,6 +147,25 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
       for (const s of Object.keys(r.holders).map(Number)) if (s > n) delete r.holders[s];
       return r;
     }
+    case 'abilities': {
+      if (!host) fail('Nur wer den Raum eröffnet hat, kann die Fähigkeiten einstellen.');
+      if (r.phase !== 'lobby') fail('Das Spiel läuft schon.');
+      r.abilities = { ...abilitiesOf(r), on: !!msg.on, random: !!msg.random };
+      return r;
+    }
+    case 'role': {
+      if (r.phase !== 'lobby') fail('Das Spiel läuft schon.');
+      if (!validSeat(msg.seat) || msg.seat === 0) fail('Diesen Platz gibt es nicht.');
+      if (r.holders[msg.seat] !== token && !host) fail('Nur die eigene Rolle kann gewählt werden.');
+      if (msg.role !== null && !DETECTIVE_ABILITIES.includes(msg.role)) fail('Diese Fähigkeit gibt es nicht.');
+      const a = abilitiesOf(r);
+      if (msg.role !== null && a.roles.some((x, i) => i !== msg.seat && i <= r.detectiveCount && x === msg.role)) {
+        fail('Diese Fähigkeit hat schon jemand anderes.');
+      }
+      a.roles[msg.seat] = msg.role;
+      r.abilities = a;
+      return r;
+    }
     case 'start': {
       if (!host) fail('Nur wer den Raum eröffnet hat, kann starten.');
       if (r.phase !== 'lobby') fail('Das Spiel läuft schon.');
@@ -145,13 +175,15 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
         detectiveNames: r.names.slice(1, r.detectiveCount + 1),
         seed: now,
         startedAt: now,
+        abilities: startAbilities(r),
       });
       r.history = [];
       r.phase = 'game';
       return r;
     }
     case 'move':
-    case 'double': {
+    case 'double':
+    case 'ability': {
       const g = r.game;
       if (r.phase !== 'game' || !g) fail('Das Spiel hat noch nicht begonnen.');
       if (g!.status !== 'running') fail('Das Spiel ist vorbei.');
@@ -161,6 +193,9 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
         if (msg.t === 'double') {
           if (!canDeclareDouble(g!)) fail('Doppelzug ist gerade nicht möglich.');
           next = declareDouble(g!);
+        } else if (msg.t === 'ability') {
+          if (!msg.action || typeof msg.action.kind !== 'string') fail('Ungültige Fähigkeit.');
+          next = applyAbility(g!, roomMap(r), msg.action);
         } else {
           const m = msg.move;
           if (!m || !Number.isInteger(m.to) || typeof m.ticket !== 'string') fail('Ungültiger Zug.');
@@ -170,8 +205,9 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
         if (e instanceof RoomError) throw e;
         throw new RoomError((e as Error).message);
       }
-      r.history = [...r.history, g!].slice(-MAX_HISTORY);
-      r.game = next;
+      // Hat der Schritt etwas über den Schatten verraten, gibt es kein Zurück mehr
+      r.history = revealedIntel(g!, next!) ? [] : [...r.history, g!].slice(-MAX_HISTORY);
+      r.game = next!;
       return r;
     }
     case 'undo': {
@@ -192,6 +228,16 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
       fail('Unbekannte Nachricht.');
   }
   return r;
+}
+
+/** Fähigkeiten zum Spielstart: zufällig, oder gewählt (fehlende werden zufällig ergänzt). */
+function startAbilities(r: Room): DetectiveAbility[] | 'random' | undefined {
+  const a = abilitiesOf(r);
+  if (!a.on) return undefined;
+  if (a.random) return 'random';
+  const chosen = a.roles.slice(1, r.detectiveCount + 1);
+  const free = shuffle(createRng(r.updatedAt), DETECTIVE_ABILITIES.filter((x) => !chosen.includes(x)));
+  return chosen.map((x) => x ?? free.pop()!);
 }
 
 /** Was ein Gerät vom Raum sehen darf. */
@@ -215,5 +261,6 @@ export function viewFor(room: Room, token: string, online: Set<string>): RoomVie
     })),
     game,
     canUndo: undoAllowed(room, token),
+    abilities: abilitiesOf(room),
   };
 }

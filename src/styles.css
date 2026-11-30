@@ -328,7 +328,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .room-code { font-family: var(--f-type); font-size: 46px; letter-spacing: 0.14em; line-height: 1.1; }
 .qr { flex-shrink: 0; background: #fff; padding: 4px; box-shadow: 0 3px 8px #0004; transform: rotate(2deg); }
 .link-btn.inline { padding: 0; font-size: inherit; }
-.seats { list-style: none; margin: 14px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.seats { list-style: none; margin: 14px 0 6px; padding: 0; display: flex; flex-direction: column; }
+.seats > .seat { margin-bottom: 6px; min-height: 48px; }
 .seat {
   display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px;
   background: var(--paper-3); border: 1px solid var(--rule); border-left: 5px solid transparent; padding: 8px 10px;
@@ -410,6 +411,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .glyph-tram { color: var(--tram); }
 .glyph-metro { color: var(--metro); }
 .glyph-schatten { color: var(--ink-soft); }
+.glyph-faehre { color: var(--faehre); }
 @keyframes glyph-draw { to { stroke-dashoffset: 0; } }
 @keyframes glyph-wash {
   0% { opacity: 0; transform: scale(0.6); }
@@ -465,12 +467,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 .extrablatt-title { font-family: var(--f-head); font-size: 26px; line-height: 1.1; margin-top: 2px; }
 .extrablatt-line { font-family: var(--f-type); font-size: 12px; color: var(--ink-soft); }
 @keyframes extrablatt {
-  0% { opacity: 0; transform: translateY(-60px) rotate(-14deg) scale(0.8); }
-  10% { opacity: 1; transform: translateY(4px) rotate(2deg) scale(1.03); }
-  16% { transform: translateY(0) rotate(-1.5deg) scale(1); }
-  88% { opacity: 1; transform: translateY(0) rotate(-1.5deg); }
+  0% { opacity: 0; transform: translateY(-60px) rotate(-10deg); }
+  10% { opacity: 1; transform: translateY(4px) rotate(1deg); }
+  /* im Stand ganz gerade und unskaliert – sonst wird der Text unscharf */
+  16%, 88% { opacity: 1; transform: none; }
   100% { opacity: 0; transform: translateY(-30px) rotate(-6deg); }
 }
+
 @media (max-width: 600px) { .extrablatt-title { font-size: 20px; } }
 @media (prefers-reduced-motion: reduce) { .extrablatt { animation-name: glyph-fade; } }
 
@@ -503,3 +506,73 @@ button:disabled { opacity: 0.45; cursor: default; }
   .casefile-facts { grid-template-columns: 1fr; gap: 2px; }
   .casefile-facts dd { margin-bottom: 6px; }
 }
+
+/* ---------- Spezialfähigkeiten: Setup und Lobby ---------- */
+.role-row { margin: -4px 0 8px 52px; }
+.seat-role { list-style: none; margin: 0 0 0 30px; }
+.seat-role .collapse > div > * { margin-bottom: 8px; }
+.seat.off { opacity: 0.35; transition: opacity 0.25s ease; }
+.seat.off.can-add { cursor: pointer; }
+.seat.off.can-add:hover { opacity: 0.55; }
+.role-select {
+  width: 100%; max-width: 320px; background: var(--paper-3); color: var(--ink); border: 1px solid var(--rule);
+  font-family: var(--f-type); font-size: 13px; padding: 6px 8px; border-radius: 2px;
+}
+.ability-row .chip.wide { padding: 0 10px; font-size: 14px; }
+.dice-btn { display: block; margin: 0 0 8px auto; }
+.ability-help { margin: 4px 0 14px; font-size: 13px; text-align: left; color: var(--ink-soft); }
+.ability-help-toggle { background: none; border: none; padding: 4px 0; font-family: var(--f-type); font-size: 13px; color: var(--ink); cursor: pointer; }
+.ability-help-toggle::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform 0.25s ease; }
+.ability-help-toggle.open::before { transform: rotate(90deg); }
+.ability-help ul { margin: 8px 0 4px; padding-left: 18px; line-height: 1.4; }
+.ability-help li { margin-bottom: 3px; }
+.ability-help strong { color: var(--ink); font-weight: 600; }
+
+/* ---------- Spezialfähigkeiten im Spiel ---------- */
+.ability-card {
+  margin-top: 10px; padding: 8px 10px 10px; border: 1.5px dashed var(--ink-soft); background: #fffaf088;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.ability-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ability-role { font-family: var(--f-head); font-size: 17px; }
+.ability-once { font-family: var(--f-type); font-size: 11px; color: var(--ink-soft); }
+.ability-text { margin: 0; font-size: 13px; color: var(--ink-soft); line-height: 1.35; }
+.ability-btn {
+  background: var(--ink); color: var(--paper-3); border: none; padding: 8px 12px; font-family: var(--f-type); font-size: 14px;
+  letter-spacing: 0.03em; align-self: flex-start;
+}
+.ability-btn.small { padding: 6px 10px; font-size: 13px; }
+.ability-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.role-tag { display: block; font-family: var(--f-type); font-size: 11px; color: var(--blut); letter-spacing: 0.02em; }
+.role-tag.used { color: var(--ink-soft); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ability-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; max-height: 170px; overflow-y: auto; }
+.ability-notes li { font-size: 13px; line-height: 1.35; padding: 5px 8px; background: var(--paper-3); border-left: 3px solid var(--rule); }
+.ability-notes li.intel { border-left-color: var(--blut); }
+.note-round { font-family: var(--f-type); font-size: 11px; color: var(--ink-soft); margin-right: 4px; }
+.extrablatt.funk .extrablatt-tag { color: var(--ink); border-color: var(--ink); }
+.extrablatt.funk .extrablatt-title { font-family: var(--f-type); font-size: 17px; line-height: 1.35; }
+
+/* ---------- Startmenü ohne Springen ---------- */
+/* Beide Reiter im selben Rasterfeld: die Karte ist so hoch wie der größere, Wechsel blendet über */
+.mode-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
+.mode-panel { grid-area: 1 / 1; min-width: 0; transition: opacity 0.25s ease, visibility 0.25s; }
+.mode-panel.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+/* Weiches Auf- und Zuklappen (Höhe von 0 auf Inhalt) */
+.collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.3s ease, opacity 0.25s ease; }
+.collapse.open { grid-template-rows: 1fr; opacity: 1; }
+.collapse > div { overflow: hidden; min-height: 0; }
+/* Alle fünf Detektive stehen immer da; nicht gewählte sind blass und lassen sich antippen */
+.det-row { transition: opacity 0.25s ease; }
+.det-row.off { opacity: 0.32; cursor: pointer; }
+.det-row.off input { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mode-panel, .collapse, .det-row { transition: none; }
+}
+
+/* ---------- Seitenleiste ohne Springen ---------- */
+/* Etwas Luft, damit schräg gestempelte Abzeichen beim Aufklappen nicht abgeschnitten werden */
+.turn-card .collapse > div { padding-inline: 4px; margin-inline: -4px; }
+.turn-card .collapse .badge { margin-bottom: 3px; }
+/* Zugeklappte Abschnitte sollen auch keinen Abstand der Leiste (gap) übrig lassen */
+.sidebar > .collapse { margin-top: -16px; }
+.sidebar > .collapse > div > section { padding-top: 16px; }

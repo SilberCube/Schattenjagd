@@ -74,6 +74,8 @@ export interface LogEntry {
   position: number;
   revealed: boolean;
   partOfDouble: boolean;
+  /** Fahrkartenkontrolle: womit der Schatten mit diesem Schattenticket wirklich gefahren ist */
+  controlled?: Transport[];
 }
 
 /** Ein Zug irgendeines Spielers – für die Rekonstruktion des Tathergangs am Spielende. */
@@ -107,6 +109,43 @@ export interface GameState {
   endReason: string | null;
   /** Zeitpunkt des Spielstarts in ms (fehlt bei älteren Spielständen) */
   startedAt?: number;
+  /** Spezialfähigkeiten (nur wenn vor dem Spiel eingeschaltet) */
+  abilities?: AbilityState;
+}
+
+/** Fähigkeiten der Detektive (je eine pro Detektiv, jede nur einmal im Spiel). */
+export type DetectiveAbility = 'sperre' | 'sprint' | 'ortung' | 'witterung' | 'kontrolle' | 'hafen';
+/** Fähigkeit des Schattens: Falsche Zeugen – ein Auftauchen um 1–2 Runden verschieben. */
+export type Ability = DetectiveAbility | 'zeugen';
+
+export type AbilityAction =
+  | { kind: 'sperre'; node: number }
+  | { kind: 'sprint' | 'ortung' | 'witterung' | 'kontrolle' | 'hafen' }
+  | { kind: 'zeugen'; to: number };
+
+/** Eine Meldung, die durch eine Fähigkeit entstanden ist (für alle sichtbar). */
+export interface AbilityNote {
+  round: number;
+  player: number;
+  ability: Ability;
+  text: string;
+  /** Verrät etwas über den Schatten – danach kein Rückgängig mehr */
+  intel: boolean;
+}
+
+export interface AbilityState {
+  /** Fähigkeit je Spieler (Index 0 = Schatten: immer „zeugen") */
+  roles: Ability[];
+  used: boolean[];
+  /** Straßensperren: der Schatten darf `node` bis einschließlich Runde `until` nicht betreten */
+  blocks: { node: number; until: number }[];
+  /** Der Detektiv am Zug darf nach diesem Zug noch einmal ziehen */
+  sprint: boolean;
+  /** Der Detektiv am Zug darf diesen Zug mit der Fähre fahren */
+  ferry: boolean;
+  /** Das nächste Schattenticket wird kontrolliert */
+  control: boolean;
+  notes: AbilityNote[];
 }
 
 export interface Move {

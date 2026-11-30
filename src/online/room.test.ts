@@ -95,3 +95,47 @@ describe('Spielraum', () => {
     expect(r.holders[3]).toBeUndefined();
   });
 });
+
+describe('Spielraum mit Spezialfähigkeiten', () => {
+  function abilityGame(): Room {
+    let r = createRoom('ABCD', HOST, 'Nebelhafen', MAP);
+    r = send(r, HOST, { t: 'count', detectives: 2 }, { t: 'claim', seat: 1 }, { t: 'claim', seat: 2 });
+    r = send(r, PHONE, { t: 'claim', seat: 0 });
+    r = send(r, HOST, { t: 'abilities', on: true, random: false }, { t: 'role', seat: 1, role: 'ortung' });
+    return r;
+  }
+
+  it('Rollen wählen: jede nur einmal, fehlende werden beim Start ergänzt', () => {
+    let r = abilityGame();
+    expect(() => send(r, HOST, { t: 'role', seat: 2, role: 'ortung' })).toThrow(/schon jemand/);
+    expect(() => send(r, PHONE, { t: 'role', seat: 1, role: 'sprint' })).toThrow(/eigene Rolle/);
+    expect(() => send(r, PHONE, { t: 'abilities', on: false, random: true })).toThrow(RoomError);
+    r = send(r, HOST, { t: 'start' });
+    const roles = r.game!.abilities!.roles;
+    expect(roles[0]).toBe('zeugen');
+    expect(roles[1]).toBe('ortung');
+    expect(roles[2]).not.toBe('ortung');
+  });
+
+  it('nach einer Ortung gibt es kein Rückgängig', () => {
+    let r = send(abilityGame(), HOST, { t: 'start' });
+    const map = roomMap(r);
+    r = send(r, PHONE, { t: 'move', move: legalMoves(r.game!, map)[0] });
+    expect(r.game!.turn).toBe(1);
+    r = send(r, HOST, { t: 'ability', action: { kind: 'ortung' } });
+    expect(r.game!.abilities!.notes.at(-1)!.text).toMatch(/Funkzentrale/);
+    expect(viewFor(r, HOST, new Set()).canUndo).toBe(false);
+    expect(() => send(r, HOST, { t: 'ability', action: { kind: 'ortung' } })).toThrow();
+    // Detektiv-Sicht verrät nur die Meldung, nicht das Feld
+    expect(viewFor(r, HOST, new Set()).game!.players[0].position).toBe(UNKNOWN);
+  });
+
+  it('ältere Räume ohne Fähigkeiten-Einstellung starten ohne Fähigkeiten', () => {
+    let r = createRoom('ABCD', HOST, 'Nebelhafen', MAP);
+    delete r.abilities;
+    r = send(r, HOST, { t: 'count', detectives: 1 }, { t: 'claim', seat: 1 });
+    r = send(r, PHONE, { t: 'claim', seat: 0 });
+    r = send(r, HOST, { t: 'start' });
+    expect(r.game!.abilities).toBeUndefined();
+  });
+});

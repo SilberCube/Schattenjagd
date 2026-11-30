@@ -31,3 +31,6 @@ export type { Pt, Zone, ZoneKind, Shape, District, DistrictStyle } from './geogr
 export * from './replay';
 export * from './places';
 export * from './stats';
+export * from './abilities';
+export * from './graph';
+export { createRng, shuffle } from './rng';

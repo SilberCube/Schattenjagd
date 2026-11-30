@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import { MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN, mapDataOf } from '../game';
-import type { GameMap } from '../game';
+import type { DetectiveAbility, GameMap } from '../game';
 import { ONLINE_AVAILABLE, createRoom, lastRoom } from '../online/client';
 import { CODE_ALPHABET, CODE_LENGTH, isRoomCode } from '../online/protocol';
+import { AbilityHelp, AbilityModeRow, RoleSelect, completeRoles, randomRoles } from './Abilities';
+import type { AbilityMode } from './Abilities';
+import { Collapse } from './Collapse';
 import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
 
 export interface SetupResult {
   schattenName: string;
   detectiveNames: string[];
+  /** Spezialfähigkeiten: je Detektiv gewählt oder zufällig (fehlt = aus) */
+  abilities?: DetectiveAbility[] | 'random';
 }
 
 interface SetupProps {
@@ -29,20 +34,23 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   const [useCustom, setUseCustom] = useState(false);
   const map = useCustom && customMap ? customMap : NEBELHAFEN;
   const [schattenName, setSchattenName] = useState('Schatten');
-  const [names, setNames] = useState(['Detektiv 1', 'Detektiv 2', 'Detektiv 3']);
+  // Alle fünf Namen bleiben erhalten, auch wenn gerade weniger Detektive mitspielen
+  const [names, setNames] = useState(() => Array.from({ length: MAX_DETECTIVES }, (_, i) => `Detektiv ${i + 1}`));
+  const [count, setCount] = useState(3);
+  const [abilityMode, setAbilityMode] = useState<AbilityMode>('aus');
+  const [roles, setRoles] = useState<(DetectiveAbility | null)[]>(() => Array.from({ length: MAX_DETECTIVES }, () => null));
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const previousRoom = lastRoom();
 
-  const setCount = (count: number) =>
-    setNames((prev) => Array.from({ length: count }, (_, i) => prev[i] ?? `Detektiv ${i + 1}`));
-
   const start = () =>
     onStart(
       {
         schattenName: schattenName.trim() || 'Schatten',
-        detectiveNames: names.map((n, i) => n.trim() || `Detektiv ${i + 1}`),
+        detectiveNames: names.slice(0, count).map((n, i) => n.trim() || `Detektiv ${i + 1}`),
+        ...(abilityMode === 'zufall' && { abilities: 'random' as const }),
+        ...(abilityMode === 'wahl' && { abilities: completeRoles(roles.slice(0, count)) }),
       },
       map,
     );
@@ -96,8 +104,9 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
           </div>
         )}
 
-        {mode === 'lokal' ? (
-          <>
+        {/* Beide Reiter liegen übereinander: die Karte behält ihre Größe, der Wechsel blendet weich über */}
+        <div className="mode-panels">
+          <div className={mode === 'lokal' ? 'mode-panel' : 'mode-panel hidden'} aria-hidden={mode !== 'lokal'}>
             {saved && (
               <div className="resume-card">
                 <div>
@@ -123,35 +132,63 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
             <div className="count-row">
               <span>Detektive</span>
               {Array.from({ length: MAX_DETECTIVES - MIN_DETECTIVES + 1 }, (_, i) => i + MIN_DETECTIVES).map((n) => (
-                <button key={n} className={n === names.length ? 'chip active' : 'chip'} onClick={() => setCount(n)}>
+                <button key={n} className={n === count ? 'chip active' : 'chip'} onClick={() => setCount(n)}>
                   {n}
                 </button>
               ))}
             </div>
 
             {names.map((name, i) => (
-              <label className="field" key={i}>
-                <span className="dot" style={{ background: playerColor(i + 1) }} />
-                <span className="field-label">{i + 1}</span>
-                <input
-                  value={name}
-                  maxLength={16}
-                  onChange={(e) => setNames((prev) => prev.map((p, j) => (j === i ? e.target.value : p)))}
-                />
-              </label>
+              <div key={i} className={i < count ? 'det-row' : 'det-row off'} onClick={i < count ? undefined : () => setCount(i + 1)}>
+                <label className="field">
+                  <span className="dot" style={{ background: playerColor(i + 1) }} />
+                  <span className="field-label">{i + 1}</span>
+                  <input
+                    value={name}
+                    maxLength={16}
+                    disabled={i >= count}
+                    aria-label={`Name Detektiv ${i + 1}`}
+                    onChange={(e) => setNames((prev) => prev.map((p, j) => (j === i ? e.target.value : p)))}
+                  />
+                </label>
+                <Collapse open={abilityMode === 'wahl' && i < count}>
+                  <div className="role-row">
+                    <RoleSelect
+                      value={roles[i]}
+                      taken={roles.slice(0, count)}
+                      onChange={(r) => setRoles((prev) => prev.map((x, j) => (j === i ? r : x)))}
+                    />
+                  </div>
+                </Collapse>
+              </div>
             ))}
+
+            <AbilityModeRow mode={abilityMode} onChange={setAbilityMode} />
+            <Collapse open={abilityMode === 'wahl'}>
+              <button
+                className="ghost-btn small-btn dice-btn"
+                onClick={() => setRoles([...randomRoles(count), ...Array.from({ length: MAX_DETECTIVES - count }, () => null)])}
+              >
+                Rollen auswürfeln
+              </button>
+            </Collapse>
+            <Collapse open={abilityMode !== 'aus'}>
+              <AbilityHelp />
+            </Collapse>
 
             <button className={saved ? 'ghost-btn big' : 'primary big'} onClick={start}>
               {saved ? 'Neues Spiel starten' : 'Spiel starten'}
             </button>
             {saved && <p className="hint">Ein neues Spiel überschreibt den gespeicherten Spielstand.</p>}
             <p className="hint">Alle spielen am selben Tablet. Ein Spieler kann auch mehrere Detektive steuern.</p>
-          </>
-        ) : !ONLINE_AVAILABLE ? (
-          <p className="hint left">
-            Für den Online-Modus ist hier noch kein Server eingerichtet (siehe README, Abschnitt „Online-Modus").
-          </p>
-        ) : (
+          </div>
+
+          <div className={mode === 'online' ? 'mode-panel' : 'mode-panel hidden'} aria-hidden={mode !== 'online'}>
+            {!ONLINE_AVAILABLE ? (
+              <p className="hint left">
+                Für den Online-Modus ist hier noch kein Server eingerichtet (siehe README, Abschnitt „Online-Modus").
+              </p>
+            ) : (
           <>
             {previousRoom && (
               <div className="resume-card">
@@ -181,7 +218,9 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
                 Beitreten
               </button>
             </div>
-            {onlineError && <p className="hint warn">{onlineError}</p>}
+            <Collapse open={!!onlineError}>
+              <p className="hint warn">{onlineError}</p>
+            </Collapse>
             <p className="hint left">
               <strong>Online:</strong> Jeder spielt am eigenen Handy, Tablet oder PC.
               <br />
@@ -189,7 +228,9 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
               Weiterreichen mehr.
             </p>
           </>
-        )}
+            )}
+          </div>
+        </div>
 
         <button className="link-btn editor-link" onClick={onEditor}>
           Karten-Editor

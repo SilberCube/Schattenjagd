@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   MAX_DETECTIVES,
   MIN_DETECTIVES,
@@ -6,8 +6,9 @@ import {
   lastKnownPosition,
   legalMoves,
   schattenRoute,
+  sperreTargets,
 } from '../game';
-import type { GameMap, MoveTicket } from '../game';
+import type { AbilityAction, GameMap, MoveTicket } from '../game';
 import { joinLink, useRoom } from '../online/client';
 import type { RoomConnection } from '../online/client';
 import type { RoomView, SeatView } from '../online/protocol';
@@ -17,7 +18,10 @@ import { Newspaper } from './Paper';
 import { QrCode } from './QrCode';
 import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
+import { AbilityHelp, AbilityModeRow, RoleSelect } from './Abilities';
+import type { AbilityMode } from './Abilities';
 import { CaseFile } from './CaseFile';
+import { Collapse } from './Collapse';
 import { Extrablatt } from './Extrablatt';
 import { recordGame } from './records';
 import { MoveTransition } from './MoveTransition';
@@ -86,6 +90,9 @@ function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; 
   const [copied, setCopied] = useState(false);
   const mineCount = room.seats.filter((s) => s.mine).length;
   const allTaken = room.seats.every((s) => s.taken);
+  const ab = room.abilities;
+  const abMode: AbilityMode = !ab.on ? 'aus' : ab.random ? 'zufall' : 'wahl';
+  const takenRoles = ab.roles.slice(1, room.detectiveCount + 1);
 
   const share = async () => {
     try {
@@ -138,17 +145,61 @@ function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; 
           </div>
         )}
 
+        {room.host ? (
+          <AbilityModeRow mode={abMode} onChange={(m) => send({ t: 'abilities', on: m !== 'aus', random: m !== 'wahl' })} />
+        ) : (
+          <Collapse open={ab.on}>
+            <p className="hint left">
+              <strong>Fähigkeiten:</strong> {ab.random ? 'werden beim Start zufällig verteilt.' : 'jeder Detektiv wählt seine Rolle.'}
+            </p>
+          </Collapse>
+        )}
+
         <ul className="seats">
           {room.seats.map((s) => (
-            <SeatRow key={s.index} seat={s} host={room.host} send={send} blocked={s.index === 0 ? mineCount > 0 : room.seats[0].mine} />
+            <Fragment key={s.index}>
+              <SeatRow seat={s} host={room.host} send={send} blocked={s.index === 0 ? mineCount > 0 : room.seats[0].mine} />
+              {s.index > 0 && (
+                <li className="seat-role">
+                  <Collapse open={abMode === 'wahl'}>
+                    <RoleSelect
+                      value={ab.roles[s.index]}
+                      taken={takenRoles}
+                      disabled={!s.mine && !room.host}
+                      onChange={(role) => send({ t: 'role', seat: s.index, role })}
+                    />
+                  </Collapse>
+                </li>
+              )}
+            </Fragment>
+          ))}
+          {/* Plätze, die gerade nicht mitspielen: blass, damit die Liste nicht springt */}
+          {Array.from({ length: MAX_DETECTIVES - room.detectiveCount }, (_, k) => room.detectiveCount + 1 + k).map((i) => (
+            <Fragment key={i}>
+              <li
+                className={room.host ? 'seat off can-add' : 'seat off'}
+                onClick={room.host ? () => send({ t: 'count', detectives: i }) : undefined}
+              >
+                <span className="dot" style={{ background: playerColor(i) }} />
+                <span className="seat-name">Detektiv {i}</span>
+                <span className="seat-status">nicht dabei</span>
+                <span className="small-btn" />
+              </li>
+              <li className="seat-role">
+                <Collapse open={false}>{null}</Collapse>
+              </li>
+            </Fragment>
           ))}
         </ul>
+        <Collapse open={ab.on}>
+          <AbilityHelp />
+        </Collapse>
 
-        {!room.seats[0].mine && room.seats.some((s) => s.index > 0 && !s.taken) && (
+        <Collapse open={!room.seats[0].mine && room.seats.some((s) => s.index > 0 && !s.taken)}>
           <button className="ghost-btn big" onClick={takeAllDetectives}>
             Alle freien Detektive auf diesem Gerät
           </button>
-        )}
+        </Collapse>
 
         {room.host ? (
           <button className="primary big" disabled={!allTaken} onClick={() => send({ t: 'start' })}>
@@ -226,6 +277,8 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [replay, setReplay] = useState(false);
   const [caseFile, setCaseFile] = useState(false);
+  /** Einsatzleitung wählt das Feld für die Straßensperre */
+  const [blockPick, setBlockPick] = useState(false);
   const running = view.status === 'running';
   useWakeLock(running);
   // Beendete Partie in die Ewige Tabelle dieses Geräts (jede nur einmal)
@@ -241,7 +294,10 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   const secret = isSchattenDevice || !running;
 
   // Zug kam vom Server zurück (oder jemand anderes ist dran) → Auswahl aufheben
-  useEffect(() => setSelected(null), [view.turn, view.round, view.double]);
+  useEffect(() => {
+    setSelected(null);
+    setBlockPick(false);
+  }, [view.turn, view.round, view.double]);
   // Kurzes Vibrieren, wenn dieses Gerät an die Reihe kommt
   useEffect(() => {
     if (myTurn) navigator.vibrate?.(120);
@@ -264,6 +320,12 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   const offline = room.seats.filter((s) => s.taken && !s.online && !s.mine).map((s) => s.index);
   const free = room.seats.filter((s) => !s.taken).map((s) => s.index);
 
+  const blockTargets = blockPick && myTurn ? sperreTargets(view, map) : [];
+  const onAbility = (action: AbilityAction) => {
+    setBlockPick(false);
+    send({ t: 'ability', action });
+  };
+
   const onTicket = (ticket: MoveTicket) => {
     if (selected === null) return;
     send({ t: 'move', move: { to: selected, ticket } });
@@ -281,10 +343,14 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
           schatten={schattenDisplay}
           ghostRound={lastKnownRound}
           activeIndex={running ? view.turn : null}
-          targets={targets}
+          targets={blockPick ? blockTargets : targets}
           selected={selected}
           route={secret ? schattenRoute(view) : undefined}
-          onTap={(id) => setSelected(targets.includes(id) && id !== selected ? id : null)}
+          onTap={(id) =>
+            blockPick
+              ? blockTargets.includes(id) && onAbility({ kind: 'sperre', node: id })
+              : setSelected(targets.includes(id) && id !== selected ? id : null)
+          }
         >
           {running && <MoveTransition view={view} />}
           {running && <Extrablatt map={map} view={view} />}
@@ -298,6 +364,19 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
         options={options}
         canDouble={myTurn && canDeclareDouble(view)}
         canUndo={room.canUndo}
+        ability={
+          myTurn
+            ? {
+                picking: blockPick,
+                onUse: onAbility,
+                onPick: () => {
+                  setSelected(null);
+                  setBlockPick(true);
+                },
+                onCancelPick: () => setBlockPick(false),
+              }
+            : undefined
+        }
         onTicket={onTicket}
         onCancel={() => setSelected(null)}
         onDouble={() => send({ t: 'double' })}

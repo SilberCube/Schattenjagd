@@ -4,11 +4,10 @@ import type { GameMap, GameState } from '../game';
 import { moveSnapshot, newMove } from './moveEvents';
 import type { MoveSnapshot } from './moveEvents';
 
-interface Sighting {
-  round: number;
-  position: number;
-  key: number;
-}
+/** Meldung über der Karte: Auftauchen des Schattens (Zeitung) oder Funkspruch einer Fähigkeit. */
+type Sighting =
+  | { kind: 'zeitung'; round: number; position: number; key: number }
+  | { kind: 'funk'; round: number; text: string; key: number };
 
 /** Wie lange das Extrablatt stehen bleibt (ms) – passt zur CSS-Animation. */
 const SHOW_MS = 5200;
@@ -21,26 +20,36 @@ const SHOW_MS = 5200;
 export function Extrablatt({ map, view, paused = false }: { map: GameMap; view: GameState; paused?: boolean }) {
   const prev = useRef<MoveSnapshot | null>(null);
   const counter = useRef(0);
-  const [pending, setPending] = useState<Sighting | null>(null);
+  const [pending, setPending] = useState<Sighting[]>([]);
+  const notesSeen = useRef<number | null>(null);
   const [shown, setShown] = useState<Sighting | null>(null);
 
   useEffect(() => {
     const now = moveSnapshot(view);
     const p = prev.current;
     prev.current = now;
+    const notes = view.abilities?.notes ?? [];
+    const seen = notesSeen.current;
+    notesSeen.current = notes.length;
     if (!p) return; // erster Blick auf das Spiel: nichts nachspielen
-    if (now.log < p.log) setPending(null); // Zug zurückgenommen
+    if (now.log < p.log) setPending([]); // Zug zurückgenommen
+    const add: Sighting[] = [];
     const move = newMove(p, now, view);
-    if (!move?.revealed) return;
-    const entry = view.log[view.log.length - 1];
-    setPending({ round: entry.round, position: entry.position, key: ++counter.current });
+    if (move?.revealed) {
+      const entry = view.log[view.log.length - 1];
+      add.push({ kind: 'zeitung', round: entry.round, position: entry.position, key: ++counter.current });
+    }
+    if (seen !== null) {
+      for (const n of notes.slice(seen)) add.push({ kind: 'funk', round: n.round, text: n.text, key: ++counter.current });
+    }
+    if (add.length) setPending((q) => [...q, ...add]);
   }, [view]);
 
   useEffect(() => {
-    if (paused || !pending) return;
-    setShown(pending);
-    setPending(null);
-  }, [paused, pending]);
+    if (paused || shown || !pending.length) return;
+    setShown(pending[0]);
+    setPending((q) => q.slice(1));
+  }, [paused, pending, shown]);
 
   useEffect(() => {
     if (!shown) return;
@@ -51,16 +60,26 @@ export function Extrablatt({ map, view, paused = false }: { map: GameMap; view: 
   if (!shown) return null;
   return (
     <div className="extrablatt-wrap" key={shown.key}>
-      <button className="extrablatt" onClick={() => setShown(null)} aria-live="polite">
-        <span className="extrablatt-head">
-          <span>Nebelhafener Abendblatt</span>
-          <span className="extrablatt-tag">Extrablatt</span>
-        </span>
-        <span className="extrablatt-title">{sightingHeadline(map, shown.position, shown.round)}</span>
-        <span className="extrablatt-line">
-          Runde {shown.round} · Feld {shown.position}
-        </span>
-      </button>
+      {shown.kind === 'zeitung' ? (
+        <button className="extrablatt" onClick={() => setShown(null)} aria-live="polite">
+          <span className="extrablatt-head">
+            <span>Nebelhafener Abendblatt</span>
+            <span className="extrablatt-tag">Extrablatt</span>
+          </span>
+          <span className="extrablatt-title">{sightingHeadline(map, shown.position, shown.round)}</span>
+          <span className="extrablatt-line">
+            Runde {shown.round} · Feld {shown.position}
+          </span>
+        </button>
+      ) : (
+        <button className="extrablatt funk" onClick={() => setShown(null)} aria-live="polite">
+          <span className="extrablatt-head">
+            <span>Polizeifunk</span>
+            <span className="extrablatt-tag">Runde {shown.round}</span>
+          </span>
+          <span className="extrablatt-title">{shown.text}</span>
+        </button>
+      )}
     </div>
   );
 }
