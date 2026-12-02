@@ -42,7 +42,8 @@ export interface TrailLine {
 }
 
 export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, dim, hour, children, onTap }: BoardProps) {
-  const zp = useZoomPan(map.width, map.height);
+  // Oben 50 Einheiten Luft: Figuren auf Feldern am oberen Kartenrand ragen sonst aus dem Bild
+  const zp = useZoomPan(map.width, map.height, 50);
   const names = view.players.map((p) => p.name);
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
   const targetSet = new Set(targets);

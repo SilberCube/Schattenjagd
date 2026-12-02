@@ -22,10 +22,14 @@ const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
  * Der Ausschnitt übernimmt das Seitenverhältnis des Bildschirmbereichs – so füllt die Karte
  * beim Hineinzoomen auch hochkant am Handy die ganze Fläche statt nur einen schmalen Streifen.
  */
-export function useZoomPan(width: number, height: number) {
+export function useZoomPan(width: number, mapHeight: number, padTop = 0) {
+  // Sichtbarer Bereich reicht `padTop` über die Karte hinaus: dort ist Platz für Figuren am oberen Rand
+  const top = -padTop;
+  const height = mapHeight + padTop;
+  const midY = top + height / 2;
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: width, h: height });
-  const [view, setView] = useState<View>({ cx: width / 2, cy: height / 2, s: 1 });
+  const [view, setView] = useState<View>({ cx: width / 2, cy: midY, s: 1 });
   const pointers = useRef(new Map<number, Pt>());
   const startPt = useRef<Pt | null>(null);
   const dragged = useRef(false);
@@ -57,11 +61,11 @@ export function useZoomPan(width: number, height: number) {
     (v: View): View => {
       const s = Math.min(MAX_ZOOM, Math.max(1, v.s));
       const { w, h } = dims(s);
-      const fit = (c: number, view: number, total: number) =>
-        view >= total ? total / 2 : Math.min(total - view / 2, Math.max(view / 2, c));
-      return { s, cx: fit(v.cx, w, width), cy: fit(v.cy, h, height) };
+      const fit = (c: number, view: number, start: number, total: number) =>
+        view >= total ? start + total / 2 : Math.min(start + total - view / 2, Math.max(start + view / 2, c));
+      return { s, cx: fit(v.cx, w, 0, width), cy: fit(v.cy, h, top, height) };
     },
-    [dims, width, height],
+    [dims, width, height, top],
   );
 
   const toSvg = (p: Pt): Pt => {
@@ -129,7 +133,7 @@ export function useZoomPan(width: number, height: number) {
 
   const shown = clamp(view);
   const { w, h } = dims(shown.s);
-  const reset = () => setView({ cx: width / 2, cy: height / 2, s: 1 });
+  const reset = () => setView({ cx: width / 2, cy: midY, s: 1 });
   const zoomBy = (factor: number) => zoomAt(factor, { x: shown.cx, y: shown.cy });
 
   return {
