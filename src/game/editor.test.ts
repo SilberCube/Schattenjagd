@@ -67,7 +67,7 @@ describe('Karten-Editor', () => {
     const streets = new Set(d.streets.flatMap(([a, b]) => [`${a}-${b}`, `${b}-${a}`]));
     const path = [1, ...e.via!, 8];
     for (let i = 0; i < path.length - 1; i++) expect(streets.has(`${path[i]}-${path[i + 1]}`)).toBe(true);
-    expect(d.lines[index].name).toBe('T7');
+    expect(d.lines[index].name).toBe('T9');
   });
 
   it('Halt erneut antippen nimmt ihn aus der Linie', () => {

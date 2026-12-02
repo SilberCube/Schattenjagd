@@ -21,7 +21,7 @@ describe('createGame', () => {
     const positions = s.players.map((p) => p.position);
     expect(new Set(positions).size).toBe(4);
     expect(map.schattenStarts).toContain(s.players[0].position);
-    expect(s.players[1].tickets).toEqual({ rad: 10, tram: 8, metro: 4, schatten: 0, doppel: 0 });
+    expect(s.players[1].tickets).toEqual({ rad: 12, tram: 9, metro: 4, schatten: 0, doppel: 0 });
     expect(s.players[0].tickets.doppel).toBe(2);
     expect(s.turn).toBe(0);
   });

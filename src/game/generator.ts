@@ -72,6 +72,8 @@ const TRAM_ROUTES: { name: string; via: string[] }[] = [
   { name: 'T4', via: ['gartenstadt', 'rennbahn', 'bahnhof', 'neustadt', 'kirmes'] },
   { name: 'T5', via: ['burg', 'nordstadt', 'park', 'rennbahn'] },
   { name: 'T6', via: ['muehle', 'kanal', 'westend'] },
+  { name: 'T7', via: ['muehle', 'vorstadt', 'friedhof', 'kirmes', 'stadion'] },
+  { name: 'T8', via: ['gartenstadt', 'ostend', 'werft'] },
 ];
 
 const METRO_ROUTES: { name: string; via: string[] }[] = [
@@ -391,8 +393,40 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
   });
 
   const metroStops = new Set(METRO_ROUTES.flatMap((r) => r.via.map(anchorIdx)));
-  const passCount = new Map<number, number>();
-  for (const t of tramPaths) for (const p of new Set(t.path)) passCount.set(p, (passCount.get(p) ?? 0) + 1);
+
+  // Haltestellen für alle Linien gemeinsam festlegen: Ein Feld ist entweder für jede Linie ein Halt
+  // oder für keine – sonst führe eine Tram an einem Tramhalt vorbei (verwirrend).
+  const linesAt = new Map<number, string>();
+  for (const t of tramPaths) for (const p of new Set(t.path)) linesAt.set(p, [linesAt.get(p), t.name].filter(Boolean).join(','));
+  const stopSet = new Set<number>();
+  for (const t of tramPaths) {
+    t.path.forEach((p, i) => {
+      const prev = t.path[i - 1];
+      const next = t.path[i + 1];
+      // Endpunkte, Knoten der Linie, Umstieg zur Metro und Stellen, an denen sich Linien treffen oder trennen
+      const junction = [prev, next].some((q) => q === undefined || linesAt.get(q) !== linesAt.get(p));
+      if (t.waypoints.has(p) || metroStops.has(p) || (junction && linesAt.get(p)!.includes(','))) stopSet.add(p);
+      if (i === 0 || i === t.path.length - 1) stopSet.add(p);
+    });
+  }
+  // Dazwischen nur alle 3–4 Felder ein Halt: so fährt die Tram spürbar weiter als das Rad
+  for (const t of tramPaths) {
+    let since = 0;
+    let gap = rng() < 0.6 ? 3 : 4;
+    for (let i = 1; i < t.path.length; i++) {
+      since++;
+      const p = t.path[i];
+      const rest = t.path.slice(i + 1).findIndex((q) => stopSet.has(q)) + 1; // Felder bis zum nächsten festen Halt
+      if (stopSet.has(p)) {
+        since = 0;
+        gap = rng() < 0.6 ? 3 : 4;
+      } else if (since >= gap && rest >= 2) {
+        stopSet.add(p);
+        since = 0;
+        gap = rng() < 0.6 ? 3 : 4;
+      }
+    }
+  }
 
   const lines: TransitLine[] = [];
   for (const t of tramPaths) {
@@ -400,16 +434,12 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
     const via: number[][] = [[]];
     for (let i = 1; i < t.path.length; i++) {
       const p = t.path[i];
-      const last = i === t.path.length - 1;
-      const forced = last || t.waypoints.has(p) || (passCount.get(p) ?? 0) > 1 || metroStops.has(p);
-      const canSkip = !forced && via[via.length - 1].length === 0;
-      if (canSkip && rng() < 0.55) {
-        via[via.length - 1].push(p);
-      } else {
+      if (stopSet.has(p)) {
         stops.push(p);
         via.push([]);
-      }
+      } else via[via.length - 1].push(p);
     }
+    via.pop();
     for (let i = 0; i < stops.length - 1; i++) add(idOf[stops[i]], idOf[stops[i + 1]], 'tram', via[i].map((v) => idOf[v]));
     lines.push({ name: t.name, transport: 'tram', stops: stops.map((s) => idOf[s]) });
   }

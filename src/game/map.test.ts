@@ -107,11 +107,14 @@ describe('Karte Nebelhafen', () => {
   });
 
   // Feinheiten des Generators – eine im Editor bearbeitete Karte meldet sie dort nur als Hinweis
-  it.skipIf(EDITED)('an vielen Stellen kann man zwischen Rad und Tram wählen', () => {
-    const both = tram.filter((e) => !e.via?.length);
-    expect(both.length).toBeGreaterThanOrEqual(15);
-    // …und die Tram kommt auch weiter als das Rad
-    expect(tram.filter((e) => e.via?.length).length).toBeGreaterThanOrEqual(10);
+  it.skipIf(EDITED)('die Tram fährt meist mehrere Felder weit, nicht nur eine Station', () => {
+    const lengths = tram.map((e) => (e.via?.length ?? 0) + 1);
+    // Höchstens jeder sechste Abschnitt ist nur ein Feld lang (Umstiege, Knoten) …
+    expect(lengths.filter((l) => l === 1).length).toBeLessThanOrEqual(Math.ceil(tram.length / 6));
+    // … im Schnitt kommt man mit der Tram deutlich weiter als mit dem Rad
+    expect(lengths.reduce((a, b) => a + b, 0) / lengths.length).toBeGreaterThanOrEqual(2.3);
+    // und es gibt genug Haltestellen, um die Tram auch zu erreichen
+    expect(new Set(tram.flatMap((e) => [e.a, e.b])).size).toBeGreaterThanOrEqual(25);
   });
 
   it('Metro und Fähre verbinden die Stadt schnell', () => {
