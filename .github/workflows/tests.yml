@@ -1,0 +1,31 @@
+# Prüft jeden Push und Pull Request: Tests, Typen von App und Server, Build.
+# Veröffentlicht nichts – deployt wird weiter von Hand mit `npm run deploy:server`.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Neuere Pushes ersetzen einen noch laufenden Testlauf desselben Branches
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # Prüft zugleich die Typen von App und Server (tsc), ohne etwas hochzuladen
+      - run: npm run build

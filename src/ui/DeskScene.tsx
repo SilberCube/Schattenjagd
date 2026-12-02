@@ -1,29 +1,37 @@
+import { useState } from 'react';
+import { loadRecords } from './records';
+import type { LastSighting } from './records';
+
 /**
  * Hintergrund für Startseite und Lobby: oben ein Stück Pinnwand der Soko, darunter der
  * Ermittlerschreibtisch im Lampenlicht. Rein dekorativ – liegt fest hinter dem Aktendeckel,
  * fängt keine Tipps ab und steht still, wenn das Gerät „Bewegung reduzieren“ wünscht.
  */
-export function DeskScene() {
+export function DeskScene({ subtle = false }: { subtle?: boolean }) {
+  // Einmal beim Öffnen lesen: der Zettel zeigt die letzte Partie dieses Geräts
+  const [sighting] = useState(() => loadRecords().lastSighting);
   return (
-    <div className="desk-scene" aria-hidden="true">
+    <div className={subtle ? 'desk-scene subtle' : 'desk-scene'} aria-hidden="true">
       <div className="scene-board">
         <BoardLeft />
         {/* Langer Faden quer über die Wand, von der Karte links zum Zettel rechts */}
         <svg className="scene-string" viewBox="0 0 100 40" preserveAspectRatio="none">
           <path d="M0 6 Q50 40 100 4" fill="none" stroke="#c0262b" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
         </svg>
-        <BoardRight />
+        <BoardRight sighting={sighting} />
       </div>
 
       <Cup />
       <Matches />
       <Clip />
       <Tickets />
-      <div className="scene-passer">
+      {!subtle && (
+        <div className="scene-passer">
         <svg viewBox="0 0 120 300">
           <path d="M0 300V190l22-14 8-34H8l4-8h22l3-26q18-8 36 0l3 26h22l4 8H80l8 34 22 14v110z" />
         </svg>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -73,20 +81,37 @@ function BoardLeft() {
   );
 }
 
-function BoardRight() {
+/** Ohne gespeicherte Partie hängt ein Beispielzettel an der Wand. */
+const SAMPLE: LastSighting = { place: 'am Hafen', round: 8, caught: false };
+
+function BoardRight({ sighting }: { sighting: LastSighting | null }) {
+  const s = sighting ?? SAMPLE;
+  const NOTE_W = 114; // nutzbare Breite auf dem Zettel
+  const squeeze = s.place.length * 7.2 > NOTE_W; // lange Ortsnamen schmaler setzen statt überstehen lassen
   return (
     <svg className="board-right" viewBox="0 0 300 140">
       <path d="M8 10 Q40 30 76 28" fill="none" stroke="#c0262b" strokeWidth={1.6} />
       <path d="M76 28 Q160 54 240 18" fill="none" stroke="#c0262b" strokeWidth={1.6} />
       {/* Notizzettel */}
       <g transform="rotate(-3 80 60)">
-        <rect x="14" y="28" width="132" height="64" fill="#fff8c4" />
-        <text x="24" y="50" className="sc-type" fontSize="10" fill="var(--ink)">
-          ZULETZT GESEHEN:
+        <rect x="14" y="28" width="132" height="74" fill="#fff8c4" />
+        <text x="24" y="47" className="sc-type" fontSize="10" fill="var(--ink)">
+          {s.caught ? 'GEFASST:' : 'ZULETZT GESEHEN:'}
         </text>
-        <text x="24" y="74" className="sc-head" fontSize="16" fill="var(--blut)">
-          Hafen · Runde 8
+        <text
+          x="24"
+          y="68"
+          className="sc-head"
+          fontSize="15"
+          fill="var(--blut)"
+          {...(squeeze && { textLength: NOTE_W, lengthAdjust: 'spacingAndGlyphs' })}
+        >
+          {s.place}
         </text>
+        <text x="24" y="88" className="sc-type" fontSize="10" fill="var(--ink-soft)">
+          {s.caught ? `in Runde ${s.round}` : `Runde ${s.round}`}
+        </text>
+        {s.caught && <path d="M112 78 l6 6 l12 -14" fill="none" stroke="var(--blut)" strokeWidth={2.4} strokeLinecap="round" />}
       </g>
       {/* Leuchtturm-Foto, schaukelt an der Nadel */}
       <g className="scene-swing">

@@ -30,6 +30,7 @@ import { playSound } from './sound';
 import { useGameHour } from './daytime';
 import { useGameSounds } from './useGameSounds';
 import { useWakeLock } from './useWakeLock';
+import { DeskScene } from './DeskScene';
 
 interface GameProps {
   map: GameMap;
@@ -67,7 +68,7 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
   useWakeLock(running);
   // Beendete Partie in die Ewige Tabelle (jede nur einmal)
   useEffect(() => {
-    if (!running) recordGame(state);
+    if (!running) recordGame(state, map);
   }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Automatisch speichern; ein beendetes Spiel wird nicht mehr zum Fortsetzen angeboten.
@@ -165,6 +166,7 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
 
   return (
     <div className="game">
+      <DeskScene subtle />
       {replay && !running ? (
         <Reconstruction map={map} state={state} onClose={() => setReplay(false)} />
       ) : (

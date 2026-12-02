@@ -660,3 +660,12 @@ button:disabled { opacity: 0.45; cursor: default; }
   .scene-passer { display: none; }
 }
 .small-group-note { margin: 4px 0 10px; font-size: 13px; }
+
+/* Im Spiel: dieselbe Szene, gedämpft und nur im Kartenbereich (die Seitenleiste deckt sonst die Hälfte ab) */
+.game { position: relative; }
+.desk-scene.subtle { position: absolute; right: 340px; opacity: 0.5; filter: saturate(0.75) brightness(0.85); }
+.desk-scene.subtle .scene-swing { animation-duration: 9s; }
+@media (orientation: portrait), (max-width: 760px) {
+  .desk-scene.subtle { right: 0; bottom: 44%; }
+  .desk-scene.subtle .prop-cup, .desk-scene.subtle .prop-tickets { bottom: 1%; }
+}

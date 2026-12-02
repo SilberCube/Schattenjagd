@@ -291,7 +291,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   useWakeLock(running);
   // Beendete Partie in die Ewige Tabelle dieses Geräts (jede nur einmal)
   useEffect(() => {
-    if (!running) recordGame(view);
+    if (!running) recordGame(view, map);
   }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
   useGameSounds(view);
   const hour = useGameHour(view);
@@ -341,6 +341,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
 
   return (
     <div className="game">
+      <DeskScene subtle />
       {replay && !running ? (
         <Reconstruction map={map} state={view} onClose={() => setReplay(false)} />
       ) : (
