@@ -669,3 +669,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   .desk-scene.subtle { right: 0; bottom: 44%; }
   .desk-scene.subtle .prop-cup, .desk-scene.subtle .prop-tickets { bottom: 1%; }
 }
+.recent-trail { opacity: 0.9; }
+.rules-link { align-self: flex-start; padding: 4px 0; }
+.rules-sheet h3 { font-family: var(--f-type); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; margin: 18px 0 6px; color: var(--ink); }
+.rules-sheet p { margin: 0 0 8px; }
+.rules-sheet .casefile-facts { margin-bottom: 8px; }

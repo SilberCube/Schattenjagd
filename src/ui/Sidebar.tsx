@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { GameState, Move, MoveTicket, TicketType } from '../game';
 import { UNKNOWN, canUseAbility } from '../game';
 import { AbilityNotes, AbilityPanel, RoleTag } from './Abilities';
@@ -5,6 +6,7 @@ import type { AbilityControls } from './Abilities';
 import { Collapse } from './Collapse';
 import { EyeIcon } from './Paper';
 import { SoundToggles } from './SoundToggles';
+import { RulesSheet } from './RulesSheet';
 import { TICKET_COLOR, TICKET_LABEL, playerColor } from './theme';
 import { clockLabel } from './daytime';
 
@@ -31,6 +33,8 @@ interface SidebarProps {
   quitLabel?: string;
   /** Spielende: Tathergang abspielen */
   onReplay?: () => void;
+  /** Spielende am Tablet: gleich noch eine Partie mit denselben Leuten */
+  onRematch?: (swap: boolean) => void;
   /** Fähigkeit des Spielers am Zug – nur auf dem Gerät, das gerade zieht */
   ability?: AbilityControls;
 }
@@ -55,8 +59,10 @@ export function Sidebar({
   endLabel = 'Neues Spiel',
   quitLabel = 'Spiel beenden',
   onReplay,
+  onRematch,
   ability,
 }: SidebarProps) {
+  const [rulesOpen, setRulesOpen] = useState(false);
   const running = view.status === 'running';
   const current = view.players[view.turn];
   const isSchatten = view.turn === 0;
@@ -148,9 +154,15 @@ export function Sidebar({
                 Tathergang ansehen
               </button>
             )}
-            <button className="primary" onClick={onNewGame}>
-              {endLabel}
-            </button>
+            {onRematch ? (
+              <button className="primary" onClick={() => onRematch(false)}>
+                Revanche
+              </button>
+            ) : (
+              <button className="primary" onClick={onNewGame}>
+                {endLabel}
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -231,10 +243,14 @@ export function Sidebar({
         </p>
       </section>
 
+      <button className="link-btn rules-link" onClick={() => setRulesOpen(true)}>
+        ? Spielregeln
+      </button>
       <SoundToggles />
       <button className="ghost-btn quit" onClick={onNewGame}>
         {quitLabel}
       </button>
+      {rulesOpen && <RulesSheet view={view} onClose={() => setRulesOpen(false)} />}
     </aside>
   );
 }

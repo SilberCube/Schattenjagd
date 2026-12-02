@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import type React from 'react';
-import { UNKNOWN, activeBlocks } from '../game';
-import type { GameMap, GameState } from '../game';
+import { UNKNOWN, activeBlocks, recentDetectiveMoves } from '../game';
+import type { GameMap, GameState, RecentMove } from '../game';
 import { CityLabels, CityLayer } from './CityLayer';
 import { skyAt } from './daytime';
 import { TRANSPORT_COLOR, playerColor } from './theme';
@@ -23,6 +23,8 @@ interface BoardProps {
   route?: number[];
   /** Wege für die Rekonstruktion – kräftig, mit Rand und Haltepunkten */
   trails?: TrailLine[];
+  /** Letzte Züge der Detektive als blasse Spur zeigen (laufendes Spiel) */
+  recent?: boolean;
   /** Stadtplan abdunkeln, damit die Wege hervortreten */
   dim?: boolean;
   /** Uhrzeit auf der Karte (0–24): färbt den Stadtplan nach der Tageszeit */
@@ -41,7 +43,7 @@ export interface TrailLine {
   fresh?: boolean;
 }
 
-export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, dim, hour, children, onTap }: BoardProps) {
+export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, recent, dim, hour, children, onTap }: BoardProps) {
   // Oben 50 Einheiten Luft: Figuren auf Feldern am oberen Kartenrand ragen sonst aus dem Bild
   const zp = useZoomPan(map.width, map.height, 50);
   const names = view.players.map((p) => p.name);
@@ -71,6 +73,9 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
 
         {dim && <rect className="board-dim" x={-map.width} y={-map.height} width={map.width * 3} height={map.height * 3} />}
         {trails?.map((t, i) => <Trail key={i} line={t} pos={pos} />)}
+        {recent && recentDetectiveMoves(view).map((m) => (
+          <RecentTrail key={m.player} move={m} path={movePath(map, m)} color={playerColor(m.player, names)} pos={pos} />
+        ))}
 
         {route && route.length > 1 && (
           <polyline
@@ -414,3 +419,25 @@ export const StationSign = memo(function StationSign({ id, x, y, types, target, 
     </g>
   );
 });
+
+/** Weg eines Zuges über die Karte: Tram und Fähre folgen ihrer Strecke, sonst gerade Linie. */
+function movePath(map: GameMap, m: RecentMove): number[] {
+  const transport = m.ticket === 'schatten' ? 'faehre' : m.ticket;
+  const e = map.edges.find((x) => x.transport === transport && ((x.a === m.from && x.b === m.to) || (x.a === m.to && x.b === m.from)));
+  if (!e) return [m.from, m.to];
+  const inner = e.via ?? [];
+  return e.a === m.from ? [m.from, ...inner, m.to] : [m.from, ...[...inner].reverse(), m.to];
+}
+
+/** Blasse, gestrichelte Spur des letzten Zuges eines Detektivs: Ring am Start, Weg zum Ziel. */
+function RecentTrail({ move, path, color, pos }: { move: RecentMove; path: number[]; color: string; pos: Pos }) {
+  const start = pos.get(move.from);
+  if (!start || path.some((id) => !pos.has(id))) return null;
+  return (
+    <g className="recent-trail" pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points={pts(path, pos)} stroke="#fff8e6" strokeOpacity={0.7} strokeWidth={11} />
+      <polyline points={pts(path, pos)} stroke={color} strokeWidth={6} strokeDasharray="0.1 11" />
+      <circle cx={start.x} cy={start.y} r={13} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={3} strokeDasharray="4 4" />
+    </g>
+  );
+}

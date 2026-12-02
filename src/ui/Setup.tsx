@@ -11,6 +11,7 @@ import { DeskScene } from './DeskScene';
 import { LogoMark } from './Paper';
 import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
+import { loadPrefs, savePrefs } from './setupPrefs';
 
 export interface SetupResult {
   schattenName: string;
@@ -36,12 +37,14 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   const [mode, setMode] = useState<Mode>('lokal');
   const [useCustom, setUseCustom] = useState(false);
   const map = useCustom && customMap ? customMap : NEBELHAFEN;
-  const [schattenName, setSchattenName] = useState('Schatten');
+  // Die Runde vom letzten Mal steht schon da: Namen, Anzahl, Fähigkeiten
+  const [prefs] = useState(loadPrefs);
+  const [schattenName, setSchattenName] = useState(prefs.schattenName);
   // Alle fünf Namen bleiben erhalten, auch wenn gerade weniger Detektive mitspielen
-  const [names, setNames] = useState(() => Array.from({ length: MAX_DETECTIVES }, (_, i) => `Detektiv ${i + 1}`));
-  const [count, setCount] = useState(3);
-  const [abilityMode, setAbilityMode] = useState<AbilityMode>('aus');
-  const [roles, setRoles] = useState<(DetectiveAbility | null)[]>(() => Array.from({ length: MAX_DETECTIVES }, () => null));
+  const [names, setNames] = useState(prefs.names);
+  const [count, setCount] = useState(prefs.count);
+  const [abilityMode, setAbilityMode] = useState<AbilityMode>(prefs.abilityMode);
+  const [roles, setRoles] = useState<(DetectiveAbility | null)[]>(prefs.roles);
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [onlineError, setOnlineError] = useState<string | null>(null);
@@ -49,7 +52,8 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   // Farben richten sich nach den Namen (Vincent spielt immer Indigo)
   const colorNames = [schattenName, ...names.slice(0, count)];
 
-  const start = () =>
+  const start = () => {
+    savePrefs({ schattenName, names, count, abilityMode, roles });
     onStart(
       {
         schattenName: schattenName.trim() || 'Schatten',
@@ -59,6 +63,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
       },
       map,
     );
+  };
 
   const create = async () => {
     setBusy(true);

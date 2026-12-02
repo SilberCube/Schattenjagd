@@ -9,6 +9,7 @@ import { loadCustomMap } from './ui/editorStore';
 import { Game } from './ui/Game';
 import { Setup } from './ui/Setup';
 import type { SetupResult } from './ui/Setup';
+import { rememberLineup, rotateRoles } from './ui/setupPrefs';
 import { clearGame, loadGame } from './ui/savegame';
 import type { SavedGame } from './ui/savegame';
 
@@ -95,6 +96,12 @@ export function App() {
       onExit={() => {
         clearGame();
         setSession(null);
+      }}
+      onRematch={(swap) => {
+        clearGame();
+        const setup = swap ? { ...session.setup, ...rotateRoles(session.setup.schattenName, session.setup.detectiveNames) } : session.setup;
+        if (swap) rememberLineup(setup.schattenName, setup.detectiveNames);
+        begin({ setup, map: session.map });
       }}
     />
   );

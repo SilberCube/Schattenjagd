@@ -355,6 +355,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
           targets={blockPick ? blockTargets : targets}
           selected={selected}
           route={secret ? schattenRoute(view) : undefined}
+          recent={running}
           onTap={(id) =>
             blockPick
               ? blockTargets.includes(id) && onAbility({ kind: 'sperre', node: id })

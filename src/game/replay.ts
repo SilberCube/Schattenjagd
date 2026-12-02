@@ -38,3 +38,30 @@ export function replayFrame(s: GameState, step: number): ReplayFrame {
   }
   return { positions, paths, entry: n > 0 ? trail[n - 1] : null };
 }
+
+/** Ein Zug mit Start und Ziel – für die Spur auf der Karte. */
+export interface RecentMove {
+  player: number;
+  ticket: TrailEntry['ticket'];
+  from: number;
+  to: number;
+}
+
+/**
+ * Der jeweils letzte Zug jedes Detektivs aus der laufenden oder vorigen Runde –
+ * wer das Tablet übernimmt, sieht so, wer seit seinem eigenen Zug wohin gezogen ist.
+ * Funktioniert auch mit der Detektiv-Sicht (dort fehlen nur die Schatten-Züge).
+ */
+export function recentDetectiveMoves(s: GameState): RecentMove[] {
+  if (!s.trail || !s.starts) return [];
+  const positions = [...s.starts];
+  const last = new Map<number, RecentMove & { round: number }>();
+  for (const t of s.trail) {
+    if (t.player !== 0) last.set(t.player, { player: t.player, ticket: t.ticket, from: positions[t.player], to: t.to, round: t.round });
+    positions[t.player] = t.to;
+  }
+  return [...last.values()]
+    .filter((m) => m.round >= s.round - 1 && m.from !== m.to)
+    .sort((a, b) => a.player - b.player)
+    .map(({ round: _round, ...m }) => m);
+}

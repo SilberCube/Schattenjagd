@@ -37,9 +37,11 @@ interface GameProps {
   setup: SetupResult;
   saved?: SavedGame;
   onExit: () => void;
+  /** Gleich noch eine Partie mit denselben Leuten; `swap`: der nächste wird Schatten */
+  onRematch?: (swap: boolean) => void;
 }
 
-export function Game({ map, setup, saved, onExit }: GameProps) {
+export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
   const [state, setState] = useState<GameState>(() => saved?.state ?? createGame(map, { ...setup, seed: Date.now(), startedAt: Date.now() }));
   /** Frühere Zustände für „Rückgängig". */
   const [history, setHistory] = useState<GameState[]>(() => saved?.history ?? []);
@@ -180,6 +182,7 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
           targets={blockPick ? blockTargets : targets}
           selected={selected}
           route={secret ? schattenRoute(state) : undefined}
+          recent={running}
           onTap={onTap}
         >
           {running && <MoveTransition view={view} paused={overlay !== null} />}
@@ -213,6 +216,7 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
         onUndo={undo}
         onNewGame={quit}
         onReplay={running ? undefined : () => setReplay(true)}
+        onRematch={running ? undefined : onRematch}
       />
 
       {overlay === 'toSchatten' && (
@@ -287,10 +291,28 @@ export function Game({ map, setup, saved, onExit }: GameProps) {
                 <button className="ghost-btn" onClick={() => setCaseFile(true)}>
                   Zahlen zum Fall
                 </button>
-                <button className="primary" onClick={onExit}>
-                  Neues Spiel
-                </button>
+                {onRematch ? (
+                  <>
+                    <button className="primary" onClick={() => onRematch(false)}>
+                      Revanche
+                    </button>
+                    <button className="ghost-btn" onClick={() => onRematch(true)}>
+                      Revanche – {state.players[1].name} wird Schatten
+                    </button>
+                  </>
+                ) : (
+                  <button className="primary" onClick={onExit}>
+                    Neues Spiel
+                  </button>
+                )}
               </>
+            }
+            footer={
+              onRematch && (
+                <button className="link-btn" onClick={onExit}>
+                  Zur Startseite
+                </button>
+              )
             }
           >
             {state.endReason}
