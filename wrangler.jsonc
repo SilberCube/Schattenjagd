@@ -15,9 +15,5 @@
     "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }]
   },
   // Free-Plan: nur SQLite-basierte Durable Objects
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
-  "vars": {
-    // Damit die App auch von GitHub Pages aus Räume eröffnen darf (eigene Adresse eintragen)
-    "ALLOWED_ORIGINS": "https://silbercube.github.io"
-  }
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }]
 }

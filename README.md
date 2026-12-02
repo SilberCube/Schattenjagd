@@ -52,9 +52,9 @@ npm run map      # Karte Nebelhafen neu erzeugen (schreibt src/game/nebelhafen.d
 „Network"-Adresse (z. B. `http://192.168.x.x:5173`) im Chrome öffnen. Spielstände werden gespeichert,
 offline/Installieren geht so aber nicht (Browser erlauben das nur über HTTPS).
 
-**Als App installieren (offline):** Die App liegt auf GitHub Pages (HTTPS). Jeder Push auf `main`
-startet `.github/workflows/deploy.yml`: Tests → Build → Veröffentlichen (Dauer ca. 1 Minute).
-Auf dem Tablet die Pages-Adresse einmal in Chrome öffnen → Menü (⋮) → „App installieren".
+**Als App installieren (offline):** Die App liegt zusammen mit dem Server auf Cloudflare (HTTPS),
+veröffentlicht mit `npm run deploy:server` (siehe unten). Auf dem Tablet die workers.dev-Adresse einmal in Chrome
+öffnen → Menü (⋮) → „App installieren".
 Danach startet Schattenjagd im Vollbild vom Startbildschirm, auch ohne Internet. Neue Versionen
 lädt die App im Hintergrund, sobald sie mit Internet gestartet wird; aktiv werden sie beim nächsten Start.
 
@@ -81,11 +81,8 @@ scannen ihn oder geben den Code unter „Beitreten“ ein. Jeder übernimmt im W
 2. `npx wrangler login` – öffnet den Browser zum Anmelden.
 3. `npm run deploy:server` – baut die App und veröffentlicht App + Server unter
    `https://schattenjagd.<dein-name>.workers.dev`. Diese Adresse auf dem Tablet öffnen und als App installieren.
-4. Optional, damit auch die GitHub-Pages-Version online spielen kann: auf GitHub unter Settings → Secrets and variables →
-   Actions → Variables die Variable `SERVER_URL` mit der workers.dev-Adresse anlegen (die GitHub-Pages-Adresse steht schon
-   in `wrangler.jsonc` unter `ALLOWED_ORIGINS`).
 
-Nach Änderungen am Server erneut `npm run deploy:server`. Der kostenlose Cloudflare-Plan reicht für private Spiele.
+Nach Änderungen an App oder Server erneut `npm run deploy:server`. Der kostenlose Cloudflare-Plan reicht für private Spiele.
 
 ## Karten-Editor
 Auf der Startseite unten „Karten-Editor". Werkzeuge: **Verschieben** (Feld ziehen; antippen → Startfeld setzen/löschen),
