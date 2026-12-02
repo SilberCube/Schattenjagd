@@ -22,6 +22,7 @@ import { AbilityHelp, AbilityModeRow, RoleSelect } from './Abilities';
 import type { AbilityMode } from './Abilities';
 import { CaseFile } from './CaseFile';
 import { Collapse } from './Collapse';
+import { SmallGroupNote } from './SmallGroupNote';
 import { Extrablatt } from './Extrablatt';
 import { recordGame } from './records';
 import { MoveTransition } from './MoveTransition';
@@ -149,6 +150,7 @@ function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; 
             ))}
           </div>
         )}
+        <SmallGroupNote detectives={room.detectiveCount} />
 
         {room.host ? (
           <AbilityModeRow mode={abMode} onChange={(m) => send({ t: 'abilities', on: m !== 'aus', random: m !== 'wahl' })} />

@@ -659,3 +659,4 @@ button:disabled { opacity: 0.45; cursor: default; }
   .scene-swing, .steam, .scene-passer { animation: none; }
   .scene-passer { display: none; }
 }
+.small-group-note { margin: 4px 0 10px; font-size: 13px; }

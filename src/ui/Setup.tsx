@@ -6,6 +6,7 @@ import { CODE_ALPHABET, CODE_LENGTH, isRoomCode } from '../online/protocol';
 import { AbilityHelp, AbilityModeRow, RoleSelect, completeRoles, randomRoles } from './Abilities';
 import type { AbilityMode } from './Abilities';
 import { Collapse } from './Collapse';
+import { SmallGroupNote } from './SmallGroupNote';
 import { DeskScene } from './DeskScene';
 import { LogoMark } from './Paper';
 import type { SavedGame } from './savegame';
@@ -145,6 +146,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
                 </button>
               ))}
             </div>
+            <SmallGroupNote detectives={count} />
 
             {names.map((name, i) => (
               <div key={i} className={i < count ? 'det-row' : 'det-row off'} onClick={i < count ? undefined : () => setCount(i + 1)}>
