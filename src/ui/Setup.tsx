@@ -6,6 +6,7 @@ import { CODE_ALPHABET, CODE_LENGTH, isRoomCode } from '../online/protocol';
 import { AbilityHelp, AbilityModeRow, RoleSelect, completeRoles, randomRoles } from './Abilities';
 import type { AbilityMode } from './Abilities';
 import { Collapse } from './Collapse';
+import { LogoMark } from './Paper';
 import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
 
@@ -80,7 +81,10 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
       <div className="setup-card">
         <div className="stamp cover">Streng geheim</div>
         <div className="file-no">Akte Nr. 0417 · Polizei Nebelhafen</div>
-        <h1>Schattenjagd</h1>
+        <div className="title-row">
+          <LogoMark />
+          <h1>Schattenjagd</h1>
+        </div>
         <p className="subtitle">Ein Schatten. Eine Stadt. Keine Spur.</p>
 
         <div className="mode-tabs">

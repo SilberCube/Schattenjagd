@@ -106,6 +106,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   background: var(--manila); border-radius: 8px 8px 0 0; box-shadow: 0 1px 0 #f3dca8 inset;
 }
 .setup-card h1 { margin: 0; font-family: var(--f-head); font-weight: 400; font-size: 46px; line-height: 1; letter-spacing: 0.01em; }
+.title-row { display: flex; align-items: center; gap: 14px; }
+.logo-mark { width: 56px; height: 56px; flex: none; }
 .setup-card h2 { margin: 0 0 8px; font-family: var(--f-head); font-weight: 400; font-size: 28px; }
 .file-no { font-family: var(--f-type); font-size: 13px; color: var(--ink-soft); letter-spacing: 0.08em; margin-bottom: 6px; }
 .setup-card .stamp.cover { position: absolute; right: 20px; top: 22px; font-size: 14px; }
@@ -347,6 +349,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   .seat-status { display: none; }
   .setup-card { padding: 26px 18px 18px; }
   .setup-card h1 { font-size: 38px; }
+  .logo-mark { width: 46px; height: 46px; }
   .setup-card .stamp.cover { right: 12px; top: 12px; font-size: 12px; }
   .setup-card .file-no { margin-top: 30px; }
 }
