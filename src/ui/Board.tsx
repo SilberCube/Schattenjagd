@@ -69,7 +69,7 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
         <CityLayer map={map} />
         <TransitLayer map={map} />
         {hour !== undefined && <NightLayer map={map} hour={hour} />}
-        <CityLabels />
+        <CityLabels map={map} />
 
         {dim && <rect className="board-dim" x={-map.width} y={-map.height} width={map.width * 3} height={map.height * 3} />}
         {trails?.map((t, i) => <Trail key={i} line={t} pos={pos} />)}
@@ -352,12 +352,14 @@ function bandPath(x0: number, x1: number, yTop: number, yBot: number, r: number,
 }
 
 /**
- * Haltestellenschild: emailliertes Nummernschild. Unten farbige Bänder für Tram/Metro,
- * oben Plaketten für Metro (M) und Fähre (Anker).
+ * Haltestellenschild: emailliertes Nummernschild. Unten farbige Bänder für Tram/Metro/Seilbahn,
+ * oben Plaketten für Metro (M), Seilbahn (Gondel) und Fähre (Anker).
  */
 export const StationSign = memo(function StationSign({ id, x, y, types, target, selected, activeColor, darkText, onTap }: SignProps) {
   const tram = types.has('tram');
-  const metro = types.has('metro');
+  // Schnelle Linie der Stadt: Metro, in Felsenburg die Seilbahn
+  const fast = types.has('metro') ? ('metro' as const) : types.has('seilbahn') ? ('seilbahn' as const) : null;
+  const metro = fast !== null;
   const ferry = types.has('faehre');
   const digits = String(id).length;
   const w = digits === 1 ? 22 : digits === 2 ? 27 : 33;
@@ -386,7 +388,7 @@ export const StationSign = memo(function StationSign({ id, x, y, types, target, 
         <path d={bandPath(x0, metro ? 0 : x1, y1 - band, y1, r, true, !metro)} fill={TRANSPORT_COLOR.tram} />
       )}
       {band > 0 && metro && (
-        <path d={bandPath(tram ? 0 : x0, x1, y1 - band, y1, r, !tram, true)} fill={TRANSPORT_COLOR.metro} />
+        <path d={bandPath(tram ? 0 : x0, x1, y1 - band, y1, r, !tram, true)} fill={TRANSPORT_COLOR[fast!]} />
       )}
       <rect x={x0} y={y0} width={w} height={h} rx={r} fill="none" stroke="#2d2a26" strokeWidth={1.6} />
       <rect x={x0 + 2} y={y0 + 2} width={w - 4} height={h - 4 - band} rx={2.5} fill="none" stroke="#2d2a26" strokeWidth={0.6} opacity={0.35} />
@@ -401,12 +403,19 @@ export const StationSign = memo(function StationSign({ id, x, y, types, target, 
       >
         {id}
       </text>
-      {metro && (
+      {fast === 'metro' && (
         <g transform={`translate(${x1 - 1} ${y0 + 1})`}>
           <circle r={7.2} fill={TRANSPORT_COLOR.metro} stroke="#fff" strokeWidth={1.6} />
           <text y={3} textAnchor="middle" fontSize={8.5} fontWeight={800} fill="#fff" fontFamily="'Trebuchet MS', sans-serif">
             M
           </text>
+        </g>
+      )}
+      {fast === 'seilbahn' && (
+        <g transform={`translate(${x1 - 1} ${y0 + 1})`}>
+          <circle r={7.2} fill={TRANSPORT_COLOR.seilbahn} stroke="#fff" strokeWidth={1.6} />
+          <path d="M-5 -3.6 L5 -1.4 M0 -2.5 V-0.6" stroke="#fff" strokeWidth={1} strokeLinecap="round" />
+          <rect x={-2.8} y={-0.6} width={5.6} height={4.4} rx={1.2} fill="#fff" />
         </g>
       )}
       {ferry && (

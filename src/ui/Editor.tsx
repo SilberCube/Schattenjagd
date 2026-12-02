@@ -39,7 +39,7 @@ const TOOLS: { id: Tool; label: string; help: string }[] = [
   { id: 'start', label: 'Startfelder', help: 'Feld antippen: kein Start → Schatten → Detektiv.' },
 ];
 
-const TRANSPORT_LABEL: Record<LineTransport, string> = { tram: 'Tram', metro: 'Metro', faehre: 'Fähre' };
+const TRANSPORT_LABEL: Record<LineTransport, string> = { tram: 'Tram', metro: 'Metro', seilbahn: 'Seilbahn', faehre: 'Fähre' };
 const MAX_UNDO = 100;
 const DRAG_THRESHOLD = 4;
 
@@ -282,7 +282,7 @@ export function Editor({ onExit }: EditorProps) {
             <CityLayer map={NEBELHAFEN} />
           </g>
           <TransitLayer map={map} />
-          <CityLabels />
+          <CityLabels map={map} />
 
           {line && tool === 'linie' && line.stops.length > 1 && (
             <polyline

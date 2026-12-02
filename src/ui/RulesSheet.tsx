@@ -1,16 +1,19 @@
-import type { GameState } from '../game';
-import { DEFAULT_RULES } from '../game';
+import type { CityId, GameState } from '../game';
+import { smallGroupText } from './SmallGroupNote';
+import { TICKET_LABEL, moveTicketsOf } from './theme';
 
 /**
  * Spielregeln zum Nachschlagen während der Partie – als Merkblatt aus der Akte.
  * Zahlen (Runden, Fahrscheine, Auftauchen) kommen aus dem laufenden Spiel, gelten also
  * auch für die Regeln kleiner Runden.
  */
-export function RulesSheet({ view, onClose }: { view: GameState; onClose: () => void }) {
+export function RulesSheet({ view, city, onClose }: { view: GameState; city?: CityId; onClose: () => void }) {
   const r = view.rules;
   const det = r.detectiveTickets;
   const sch = r.schattenTickets;
-  const smallGroup = r.revealRounds.length !== DEFAULT_RULES.revealRounds.length;
+  const moves = moveTicketsOf(r).filter((t) => t !== 'schatten');
+  const detList = moves.map((t) => `${det[t]} ${TICKET_LABEL[t]}`);
+  const smallGroup = smallGroupText(view.players.length - 1, city);
   return (
     <div className="overlay" onClick={onClose}>
       <div className="overlay-card casefile rules-sheet" role="dialog" aria-label="Spielregeln" onClick={(e) => e.stopPropagation()}>
@@ -37,13 +40,23 @@ export function RulesSheet({ view, onClose }: { view: GameState; onClose: () => 
           <dd>jede Straße zum Nachbarfeld</dd>
           <dt>Tram</dt>
           <dd>fährt die Straße entlang bis zum nächsten Halt (Schild mit orangem Band)</dd>
-          <dt>Metro</dt>
-          <dd>weite Sprünge zwischen wenigen Stationen</dd>
+          {moves.includes('metro') && (
+            <>
+              <dt>Metro</dt>
+              <dd>weite Sprünge zwischen wenigen Stationen</dd>
+            </>
+          )}
+          {moves.includes('seilbahn') && (
+            <>
+              <dt>Seilbahn</dt>
+              <dd>schwebt über Bach und Felswände – von der Talstation hinauf zu wenigen Bergstationen</dd>
+            </>
+          )}
           <dt>Fähre</dt>
           <dd>nur mit Schatten-Fahrschein – also nur für den Schatten (und die Hafenpolizei)</dd>
         </dl>
         <p className="small">
-          Detektive haben je {det.rad} Rad, {det.tram} Tram und {det.metro} Metro.
+          Detektive haben je {detList.slice(0, -1).join(', ')} und {detList.at(-1)}.
           {r.detectiveTicketsToSchatten && ' Jeder verbrauchte Detektiv-Fahrschein wandert zum Schatten.'} Wer keinen passenden
           Fahrschein mehr hat, muss stehen bleiben.
         </p>
@@ -62,8 +75,7 @@ export function RulesSheet({ view, onClose }: { view: GameState; onClose: () => 
 
         {smallGroup && (
           <p className="small">
-            <b>Kleine Runde:</b> Mit zwei Detektiven taucht der Schatten öfter auf, die Detektive haben mehr Fahrscheine und
-            der Schatten weniger Tricks.
+            <b>{smallGroup.title}</b> {smallGroup.text}
           </p>
         )}
 

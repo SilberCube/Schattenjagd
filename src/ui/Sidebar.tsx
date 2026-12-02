@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { GameState, Move, MoveTicket, TicketType } from '../game';
+import type { CityId, GameState, Move, MoveTicket, TicketType } from '../game';
 import { UNKNOWN, canUseAbility } from '../game';
 import { AbilityNotes, AbilityPanel, RoleTag } from './Abilities';
 import type { AbilityControls } from './Abilities';
@@ -7,11 +7,13 @@ import { Collapse } from './Collapse';
 import { EyeIcon } from './Paper';
 import { SoundToggles } from './SoundToggles';
 import { RulesSheet } from './RulesSheet';
-import { TICKET_COLOR, TICKET_LABEL, playerColor } from './theme';
+import { TICKET_COLOR, TICKET_LABEL, moveTicketsOf, playerColor } from './theme';
 import { clockLabel } from './daytime';
 
 interface SidebarProps {
   view: GameState;
+  /** Stadt der Karte (für die Regeln kleiner Runden) */
+  city?: CityId;
   /** Uhrzeit auf der Karte (Tag und Nacht) */
   hour?: number;
   secret: boolean;
@@ -39,10 +41,9 @@ interface SidebarProps {
   ability?: AbilityControls;
 }
 
-const MOVE_TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'schatten'];
-
 export function Sidebar({
   view,
+  city,
   hour,
   secret,
   selected,
@@ -63,6 +64,7 @@ export function Sidebar({
   ability,
 }: SidebarProps) {
   const [rulesOpen, setRulesOpen] = useState(false);
+  const moveTickets = moveTicketsOf(view.rules);
   const running = view.status === 'running';
   const current = view.players[view.turn];
   const isSchatten = view.turn === 0;
@@ -171,7 +173,8 @@ export function Sidebar({
         <h3>Spieler</h3>
         <ul className="players">
           {view.players.map((p, i) => {
-            const shown: TicketType[] = i === 0 && !secret ? ['schatten', 'doppel'] : i === 0 ? [...MOVE_TICKETS, 'doppel'] : ['rad', 'tram', 'metro'];
+            const shown: TicketType[] =
+              i === 0 && !secret ? ['schatten', 'doppel'] : i === 0 ? [...moveTickets, 'doppel'] : moveTickets.filter((t) => t !== 'schatten');
             return (
               <li key={p.id} className={i === view.turn && running ? 'active' : ''}>
                 <span className="dot" style={{ background: playerColor(i, names), borderColor: i === 0 ? 'var(--blut)' : undefined }} />
@@ -226,12 +229,22 @@ export function Sidebar({
           <span>
             <i className="sign band" style={{ ['--band' as string]: 'var(--tram)' }} /> Tramhalt
           </span>
-          <span>
-            <i className="sign band" style={{ ['--band' as string]: 'var(--metro)' }}>
-              <b className="badge-m">M</b>
-            </i>{' '}
-            Metro
-          </span>
+          {moveTickets.includes('metro') && (
+            <span>
+              <i className="sign band" style={{ ['--band' as string]: 'var(--metro)' }}>
+                <b className="badge-m">M</b>
+              </i>{' '}
+              Metro
+            </span>
+          )}
+          {moveTickets.includes('seilbahn') && (
+            <span>
+              <i className="sign band" style={{ ['--band' as string]: 'var(--seilbahn)' }}>
+                <b className="badge-m badge-s" />
+              </i>{' '}
+              Seilbahn
+            </span>
+          )}
           <span>
             <i className="swatch" style={{ background: 'repeating-linear-gradient(90deg, var(--faehre) 0 6px, transparent 6px 10px)' }} /> Fähre
             (nur {TICKET_LABEL.schatten})
@@ -250,7 +263,7 @@ export function Sidebar({
       <button className="ghost-btn quit" onClick={onNewGame}>
         {quitLabel}
       </button>
-      {rulesOpen && <RulesSheet view={view} onClose={() => setRulesOpen(false)} />}
+      {rulesOpen && <RulesSheet view={view} city={city} onClose={() => setRulesOpen(false)} />}
     </aside>
   );
 }

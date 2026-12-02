@@ -1,9 +1,10 @@
-import type { TicketType, Transport } from '../game';
+import type { MoveTicket, Rules, TicketType, Transport } from '../game';
 
 export const TICKET_LABEL: Record<TicketType, string> = {
   rad: 'Rad',
   tram: 'Tram',
   metro: 'Metro',
+  seilbahn: 'Seilbahn',
   schatten: 'Schatten',
   doppel: 'Doppelzug',
 };
@@ -12,6 +13,7 @@ export const TICKET_COLOR: Record<TicketType, string> = {
   rad: 'var(--rad)',
   tram: 'var(--tram)',
   metro: 'var(--metro)',
+  seilbahn: 'var(--seilbahn)',
   schatten: 'var(--schatten-ticket)',
   doppel: 'var(--doppel)',
 };
@@ -20,8 +22,15 @@ export const TRANSPORT_COLOR: Record<Transport, string> = {
   rad: 'var(--rad)',
   tram: 'var(--tram)',
   metro: 'var(--metro)',
+  seilbahn: 'var(--seilbahn)',
   faehre: 'var(--faehre)',
 };
+
+/** Fahrscheine, mit denen man in dieser Partie ziehen kann (ohne Metro in Felsenburg, ohne Seilbahn anderswo). */
+export function moveTicketsOf(rules: Rules): MoveTicket[] {
+  const has = (t: MoveTicket) => rules.detectiveTickets[t] > 0 || rules.schattenTickets[t] > 0;
+  return (['rad', 'tram', 'metro', 'seilbahn', 'schatten'] as MoveTicket[]).filter((t) => t === 'rad' || t === 'tram' || t === 'schatten' || has(t));
+}
 
 export const SCHATTEN_COLOR = '#0b0c10';
 export const INDIGO = '#7b00ff';

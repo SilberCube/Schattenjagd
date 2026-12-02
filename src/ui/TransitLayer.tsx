@@ -1,7 +1,7 @@
 import { memo } from 'react';
-import { riverCenterY, riverHalfWidth } from '../game';
-import type { Edge, GameMap } from '../game';
-import { streetNames } from './nebelhafenDecor';
+import { geoOf } from '../game';
+import type { CityGeo, Edge, GameMap } from '../game';
+import { streetNames } from './cityDecor';
 import { TRANSPORT_COLOR } from './theme';
 import { at, curveOf, curvePath, pairKey, roadCurves, tramPolyline } from './transitGeometry';
 import type { Curve, P } from './transitGeometry';
@@ -10,11 +10,11 @@ const d = curvePath;
 const poly = (pts: P[]) => 'M' + pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L');
 
 /** Teil der Kurve über dem Fluss (für Brücken) als Pfad, sonst null. */
-function bridgePath(cv: Curve): string | null {
+function bridgePath(cv: Curve, geo: CityGeo): string | null {
   const pts: P[] = [];
   for (let i = 0; i <= 80; i++) {
     const p = at(cv, i / 80);
-    if (Math.abs(p.y - riverCenterY(p.x)) < riverHalfWidth(p.x) + 8) pts.push(p);
+    if (geo.inRiver([p.x, p.y], 8)) pts.push(p);
   }
   if (pts.length < 2) return null;
   return poly(pts);
@@ -26,7 +26,7 @@ const TRAM_LANE = 4.2;
 /**
  * Verkehrsnetz über dem Stadtplan:
  * Rad = Straßen, Tram = orange Spur auf der Straße (mehrere Linien nebeneinander),
- * Metro = violette Untergrundlinie, Fähre = gestrichelt über das Wasser.
+ * Metro = violette Untergrundlinie, Seilbahn = Seil mit Gondeln, Fähre = gestrichelt über das Wasser.
  */
 export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }) {
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
@@ -35,7 +35,9 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
   const of = (t: Edge['transport']) => map.edges.filter((e) => e.transport === t).map((e) => ({ e, cv: curveOf(e, pos, map) }));
   const metro = of('metro');
   const faehre = of('faehre');
-  const bridges = rad.map(({ cv }) => bridgePath(cv)).filter((p): p is string => p !== null);
+  const seilbahn = of('seilbahn');
+  const geo = geoOf(map);
+  const bridges = rad.map(({ cv }) => bridgePath(cv, geo)).filter((p): p is string => p !== null);
   const key = (e: Edge) => `${e.a}-${e.b}-${e.transport}`;
 
   // Tram: welche Linien nutzen welchen Straßenabschnitt? → Spur je Linie
@@ -121,6 +123,29 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
       {metro.map(({ e, cv }) => (
         <path key={`md-${key(e)}`} d={d(cv)} stroke="#d9c2ff" strokeWidth={2} strokeDasharray="6 7" />
       ))}
+
+      {/* Seilbahn: Tragseil mit Gondeln (über allem anderen Verkehr) */}
+      {seilbahn.map(({ e, cv }) => (
+        <path key={`sc-${key(e)}`} d={d(cv)} stroke="#fff" strokeWidth={7} opacity={0.9} />
+      ))}
+      {seilbahn.map(({ e, cv }) => (
+        <path key={`s-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.seilbahn} strokeWidth={3.2} />
+      ))}
+      {seilbahn.map(({ e, cv }) => (
+        <path key={`sd-${key(e)}`} d={d(cv)} stroke="#4a2a35" strokeWidth={1} strokeDasharray="3 4" opacity={0.6} />
+      ))}
+      {seilbahn.map(({ e, cv }) =>
+        [0.3, 0.7].map((t) => {
+          const p = at(cv, t);
+          return (
+            <g key={`sg-${key(e)}-${t}`} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}>
+              <line y1={0} y2={5} stroke="#4a2a35" strokeWidth={1} />
+              <rect x={-4.5} y={5} width={9} height={7} rx={2} fill={TRANSPORT_COLOR.seilbahn} stroke="#fff" strokeWidth={1.2} />
+              <rect x={-2.8} y={6.6} width={5.6} height={2.4} rx={0.6} fill="#fdf3e0" />
+            </g>
+          );
+        }),
+      )}
 
       {/* Fähre */}
       {faehre.map(({ e, cv }) => (

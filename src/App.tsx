@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NEBELHAFEN, buildGameMap } from './game';
+import { buildGameMap, builtinMap } from './game';
 import type { GameMap } from './game';
 import { isRoomCode } from './online/protocol';
 import { activeRoom, rememberRoom, setActiveRoom } from './online/client';
@@ -15,7 +15,7 @@ import type { SavedGame } from './ui/savegame';
 
 type Session = { setup: SetupResult; map: GameMap; saved?: SavedGame };
 
-/** Karte eines Spielstands: mitgespeicherte Daten, sonst (ältere Stände) Nebelhafen. */
+/** Karte eines Spielstands: mitgespeicherte Daten, sonst (ältere Stände) die Stadt gleichen Namens. */
 function savedMap(save: SavedGame): GameMap | null {
   if (save.map) {
     try {
@@ -24,7 +24,7 @@ function savedMap(save: SavedGame): GameMap | null {
       return null;
     }
   }
-  return save.mapName === NEBELHAFEN.name ? NEBELHAFEN : null;
+  return builtinMap(save.mapName);
 }
 
 export function App() {

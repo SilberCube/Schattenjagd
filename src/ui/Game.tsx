@@ -8,6 +8,7 @@ import {
   lastKnownPosition,
   applyAbility,
   legalMoves,
+  mapDataOf,
   placeOf,
   revealedIntel,
   sperreTargets,
@@ -63,10 +64,7 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
   const running = state.status === 'running';
   useGameSounds(state);
   const hour = useGameHour(state);
-  const mapData = useMemo<MapData>(
-    () => ({ nodes: map.nodes, edges: map.edges, lines: map.lines ?? [], anchors: {}, schattenStarts: map.schattenStarts, detectiveStarts: map.detectiveStarts }),
-    [map],
-  );
+  const mapData = useMemo<MapData>(() => mapDataOf(map), [map]);
   useWakeLock(running);
   // Beendete Partie in die Ewige Tabelle (jede nur einmal)
   useEffect(() => {
@@ -191,6 +189,7 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
       )}
       <Sidebar
         view={view}
+        city={map.city}
         hour={hour}
         secret={secret}
         selected={selected}

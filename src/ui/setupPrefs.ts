@@ -1,8 +1,11 @@
-import { DETECTIVE_ABILITIES, MAX_DETECTIVES, MIN_DETECTIVES } from '../game';
-import type { DetectiveAbility } from '../game';
+import { DETECTIVE_ABILITIES, MAX_DETECTIVES, MIN_DETECTIVES, isCityId } from '../game';
+import type { CityId, DetectiveAbility } from '../game';
 import type { AbilityMode } from './Abilities';
 
-/** Was die Startseite fürs nächste Mal vorbelegt: Namen, Anzahl, Fähigkeiten. */
+/** Gewählte Karte: eine der Städte oder die im Editor gebaute */
+export type MapChoice = CityId | 'eigene';
+
+/** Was die Startseite fürs nächste Mal vorbelegt: Namen, Anzahl, Fähigkeiten, Karte. */
 export interface SetupPrefs {
   schattenName: string;
   /** Immer alle fünf Namen, auch wenn gerade weniger mitspielen */
@@ -10,6 +13,7 @@ export interface SetupPrefs {
   count: number;
   abilityMode: AbilityMode;
   roles: (DetectiveAbility | null)[];
+  map: MapChoice;
 }
 
 const KEY = 'schattenjagd.runde';
@@ -21,6 +25,7 @@ export const DEFAULT_PREFS: SetupPrefs = {
   count: 3,
   abilityMode: 'aus',
   roles: Array.from({ length: MAX_DETECTIVES }, () => null),
+  map: 'nebelhafen',
 };
 
 const str = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? v.slice(0, 16) : fallback);
@@ -42,6 +47,7 @@ export function loadPrefs(): SetupPrefs {
       count,
       abilityMode: MODES.includes(raw.abilityMode) ? raw.abilityMode : 'aus',
       roles,
+      map: isCityId(raw.map) || raw.map === 'eigene' ? raw.map : DEFAULT_PREFS.map,
     };
   } catch {
     return DEFAULT_PREFS;

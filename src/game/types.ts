@@ -1,6 +1,8 @@
-export type Transport = 'rad' | 'tram' | 'metro' | 'faehre';
+export type Transport = 'rad' | 'tram' | 'metro' | 'seilbahn' | 'faehre';
 /** Tickets, mit denen man ziehen kann. */
-export type MoveTicket = 'rad' | 'tram' | 'metro' | 'schatten';
+export type MoveTicket = 'rad' | 'tram' | 'metro' | 'seilbahn' | 'schatten';
+/** Die Städte (Karten) des Spiels. */
+export type CityId = 'nebelhafen' | 'nebelinsel' | 'felsenburg';
 export type TicketType = MoveTicket | 'doppel';
 export type Tickets = Record<TicketType, number>;
 
@@ -36,6 +38,8 @@ export interface Connection {
 
 export interface GameMap {
   name: string;
+  /** Welche Stadt (Geografie, Regeln) – fehlt bei älteren Spielständen = Nebelhafen */
+  city?: CityId;
   width: number;
   height: number;
   nodes: MapNode[];

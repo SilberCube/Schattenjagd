@@ -45,7 +45,7 @@ export function gameStats(s: GameState, map: GameMap): GameStats {
     index: i,
     name: p.name,
     moves: 0,
-    tickets: { rad: 0, tram: 0, metro: 0, schatten: 0 },
+    tickets: { rad: 0, tram: 0, metro: 0, seilbahn: 0, schatten: 0 },
     km: 0,
   }));
 

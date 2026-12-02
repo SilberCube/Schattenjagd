@@ -21,7 +21,7 @@ export const ABILITY_INFO: Record<Ability, { role: string; name: string; text: s
   zeugen: { role: 'Schatten', name: 'Falsche Zeugen', text: 'Verschiebt das nächste Auftauchen um 1 oder 2 Runden.' },
 };
 
-const TRANSPORT_NAME: Record<Transport, string> = { rad: 'Rad', tram: 'Tram', metro: 'Metro', faehre: 'Fähre' };
+const TRANSPORT_NAME: Record<Transport, string> = { rad: 'Rad', tram: 'Tram', metro: 'Metro', seilbahn: 'Seilbahn', faehre: 'Fähre' };
 
 /** Startzustand. `roles` je Detektiv, oder „random" für eine zufällige Verteilung. */
 export function createAbilities(count: number, roles: DetectiveAbility[] | 'random', rng: () => number): AbilityState {

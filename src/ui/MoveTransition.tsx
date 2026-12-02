@@ -53,6 +53,19 @@ export function TransportGlyph({ ticket }: { ticket: MoveTicket | 'faehre' }) {
           <line {...p} x1="42" y1="70" x2="78" y2="70" />
         </g>
       );
+    case 'seilbahn':
+      return (
+        <g>
+          {/* Tragseil, Laufwerk, Gehänge und Kabine mit Fenstern */}
+          <path {...p} d="M2,14 Q60,26 118,12" />
+          <path {...p} d="M50,20 H70 M54,20 L56,16 M66,20 L64,16" />
+          <line {...p} x1="60" y1="20" x2="60" y2="34" />
+          <path {...p} d="M38,34 H82 Q88,34 88,40 V62 Q88,68 82,68 H38 Q32,68 32,62 V40 Q32,34 38,34 Z" />
+          <rect {...p} x="38" y="40" width="18" height="12" rx="2" />
+          <rect {...p} x="64" y="40" width="18" height="12" rx="2" />
+          <line {...p} x1="32" y1="58" x2="88" y2="58" />
+        </g>
+      );
     case 'faehre':
       return (
         <g>

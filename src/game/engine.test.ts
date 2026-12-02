@@ -21,7 +21,7 @@ describe('createGame', () => {
     const positions = s.players.map((p) => p.position);
     expect(new Set(positions).size).toBe(4);
     expect(map.schattenStarts).toContain(s.players[0].position);
-    expect(s.players[1].tickets).toEqual({ rad: 12, tram: 9, metro: 4, schatten: 0, doppel: 0 });
+    expect(s.players[1].tickets).toEqual({ rad: 12, tram: 9, metro: 4, seilbahn: 0, schatten: 0, doppel: 0 });
     expect(s.players[0].tickets.doppel).toBe(2);
     expect(s.turn).toBe(0);
   });
@@ -35,7 +35,7 @@ describe('createGame', () => {
   it('gleicht kleine Runden mit 2 Detektiven aus, 1 und 3+ bleiben beim Standard', () => {
     const zwei = createGame(map, { schattenName: 'S', detectiveNames: ['A', 'B'], seed: 3 });
     expect(zwei.rules.revealRounds).toEqual([3, 5, 8, 10, 13, 15, 18, 20, 22]);
-    expect(zwei.players[1].tickets).toEqual({ rad: 14, tram: 11, metro: 5, schatten: 0, doppel: 0 });
+    expect(zwei.players[1].tickets).toEqual({ rad: 14, tram: 11, metro: 5, seilbahn: 0, schatten: 0, doppel: 0 });
     expect(zwei.players[0].tickets).toMatchObject({ schatten: 3, doppel: 1 });
 
     for (const detectiveNames of [['A'], ['A', 'B', 'C']]) {
@@ -138,14 +138,14 @@ describe('applyMove', () => {
 
   it('Detektiv ohne Züge setzt aus', () => {
     let s = setup(1, [60, 59]);
-    s.players[1].tickets = { rad: 0, tram: 0, metro: 0, schatten: 0, doppel: 0 };
+    s.players[1].tickets = { rad: 0, tram: 0, metro: 0, seilbahn: 0, schatten: 0, doppel: 0 };
     s = applyMove(s, map, { to: 2, ticket: 'rad' });
     expect(s.turn).toBe(2);
   });
 
   it('Schatten gewinnt, wenn kein Detektiv mehr ziehen kann', () => {
     let s = setup(1, [60]);
-    s.players[1].tickets = { rad: 0, tram: 0, metro: 0, schatten: 0, doppel: 0 };
+    s.players[1].tickets = { rad: 0, tram: 0, metro: 0, seilbahn: 0, schatten: 0, doppel: 0 };
     s = applyMove(s, map, { to: 2, ticket: 'rad' });
     expect(s.status).toBe('schatten_won');
   });

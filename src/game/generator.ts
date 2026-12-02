@@ -1,35 +1,57 @@
 /**
- * Kartengenerator für Nebelhafen (150 Felder). Läuft NICHT im Spiel, sondern einmalig per
- * `npm run map` und schreibt das Ergebnis nach nebelhafen.data.ts. So bleibt die Karte stabil
- * (Spielstände, Feldnummern), auch wenn am Generator weitergebaut wird.
+ * Kartengenerator für die Städte (Nebelhafen, Nebelinsel, Felsenburg). Läuft NICHT im Spiel,
+ * sondern einmalig per `npm run map` und schreibt das Ergebnis nach <stadt>.data.ts. So bleibt
+ * jede Karte stabil (Spielstände, Feldnummern), auch wenn am Generator weitergebaut wird.
  *
  * Ablauf:
  *  1. Felder per Poisson-Disk-Verteilung (Dichte je Viertel), feste „Ankerfelder" an Wahrzeichen
  *  2. Straßennetz = Gabriel-Graph der Felder (wirkt wie gewachsene Stadt, kreuzungsfrei)
- *     ohne Wege durch Wasser/Parks; nur wenige Brücken über den Fluss
+ *     ohne Wege durch Wasser/Flächen; nur wenige Brücken über den Fluss
  *  3. Tramlinien fahren auf Straßen; halten nicht überall → Rad ODER Tram wählbar, wo beides geht
- *  4. Metro verbindet wenige Knotenpunkte, Fähre fährt den Fluss entlang
+ *  4. Metro und Seilbahn verbinden wenige Knotenpunkte, Fähre fährt übers Wasser
  *  5. Startfelder weit verteilt
  */
-import {
-  CANALS,
-  MAP_HEIGHT,
-  MAP_WIDTH,
-  RAILWAYS,
-  ZONES,
-  coastX,
-  districtAt,
-  distToPolyline,
-  inRiver,
-  inShape,
-  riverCenterY,
-  riverHalfWidth,
-} from './geography.ts';
-import type { DistrictStyle, Pt } from './geography.ts';
+import { FELSENBURG_GEO } from './city/felsenburg.ts';
+import { NEBELINSEL_GEO } from './city/nebelinsel.ts';
+import { NEBELHAFEN_GEO, distToPolyline, inShape, riverCenterY, riverHalfWidth } from './geography.ts';
+import type { CityGeo, DistrictStyle, Pt } from './geography.ts';
 import { createRng } from './rng.ts';
 import type { Edge, MapNode, TransitLine, Transport } from './types.ts';
 
-export const NODE_COUNT = 150;
+/** Linie über benannte Ankerfelder */
+export interface Route {
+  name: string;
+  via: string[];
+}
+
+/** Ablauf-Hilfen für eigene Fährlinien einer Stadt */
+export interface FerryContext {
+  pts: Pt[];
+  n: number;
+  idOf: number[];
+}
+
+/** Alles, was den Generator für eine Stadt steuert. */
+export interface CitySpec {
+  geo: CityGeo;
+  nodeCount: number;
+  /** Dichte-Faktor je Viertel-Stil (kleiner = Felder enger) */
+  density: Record<DistrictStyle, number>;
+  /** Feste Felder an markanten Orten – Endpunkte und Knoten der Linien */
+  anchors: Record<string, Pt>;
+  tramRoutes: Route[];
+  metroRoutes: Route[];
+  seilbahnRoutes?: Route[];
+  /** Brücken über den Fluss: höchstens `max`, mit Abstand entlang der Achse des Flusses */
+  bridges?: { max: number; spacing: number; axis: 'x' | 'y'; skip?: (mid: Pt) => boolean };
+  /** Fährlinien (Feldnummern der Reihe nach) */
+  ferries?: (ctx: FerryContext) => { name: string; stops: number[] }[];
+  starts: { schatten: number; detectives: number; center: Pt };
+  /** Startwert des Zufalls */
+  seed: number;
+}
+
+// ---------- Nebelhafen ----------
 
 /** Dichte-Faktor je Viertel (kleiner = Felder enger). */
 const DENSITY: Record<DistrictStyle, number> = {
@@ -65,7 +87,7 @@ const ANCHORS: Record<string, Pt> = {
   vorstadt: [370, 960],
 };
 
-const TRAM_ROUTES: { name: string; via: string[] }[] = [
+const TRAM_ROUTES: Route[] = [
   { name: 'T1', via: ['westend', 'uni', 'markt', 'bahnhof', 'ostend'] },
   { name: 'T2', via: ['kanal', 'suedstadt', 'neustadt', 'werft', 'stadion'] },
   { name: 'T3', via: ['nordstadt', 'markt', 'suedstadt', 'friedhof'] },
@@ -76,7 +98,7 @@ const TRAM_ROUTES: { name: string; via: string[] }[] = [
   { name: 'T8', via: ['gartenstadt', 'ostend', 'werft'] },
 ];
 
-const METRO_ROUTES: { name: string; via: string[] }[] = [
+const METRO_ROUTES: Route[] = [
   { name: 'M1', via: ['burg', 'markt', 'bahnhof', 'rennbahn'] },
   { name: 'M2', via: ['nordstadt', 'markt', 'suedstadt', 'kirmes'] },
   { name: 'M3', via: ['kanal', 'suedstadt', 'neustadt', 'werft', 'ostend'] },
@@ -88,38 +110,40 @@ const d2 = (a: Pt, b: Pt) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
 const dist = (a: Pt, b: Pt) => Math.sqrt(d2(a, b));
 
 /** Darf hier ein Feld liegen? */
-function validSpot(p: Pt): boolean {
+function validSpot(geo: CityGeo, p: Pt): boolean {
   const [x, y] = p;
-  if (x < 42 || y < 42 || y > MAP_HEIGHT - 42 || x > coastX(y) - 42) return false;
-  if (inRiver(p, 30)) return false;
-  if (ZONES.some((z) => inShape(p, z.shape, 22))) return false;
-  if (RAILWAYS.some((r) => distToPolyline(p, r) < 22)) return false;
-  if (CANALS.some((c) => distToPolyline(p, c) < 20)) return false;
+  if (x < 42 || y < 42 || y > geo.height - 42 || x > geo.width - 42 || geo.inSea(p, 42)) return false;
+  if (geo.inRiver(p, 30)) return false;
+  if (geo.zones.some((z) => inShape(p, z.shape, 22))) return false;
+  if (geo.railways.some((r) => distToPolyline(p, r) < 22)) return false;
+  if (geo.canals.some((c) => distToPolyline(p, c) < 20)) return false;
   return true;
 }
 
 /** Nächster gültiger Punkt (Spirale) – für Ankerfelder. */
-function nudge(p: Pt): Pt {
-  if (validSpot(p)) return p;
+function nudge(geo: CityGeo, p: Pt): Pt {
+  if (validSpot(geo, p)) return p;
   for (let r = 4; r < 200; r += 4) {
     for (let a = 0; a < Math.PI * 2; a += 0.25) {
       const q: Pt = [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r];
-      if (validSpot(q)) return q;
+      if (validSpot(geo, q)) return q;
     }
   }
   throw new Error(`Kein Platz für Anker bei ${p}`);
 }
 
-const density = (p: Pt) => DENSITY[districtAt(p).style];
+const densityOf = (spec: CitySpec) => (p: Pt) => spec.density[spec.geo.districtAt(p).style];
 
 /** Poisson-Disk-Verteilung mit Mindestabstand r·Dichte. */
-function poisson(r: number, anchors: Pt[], seed: number): Pt[] {
+function poisson(spec: CitySpec, r: number, anchors: Pt[], seed: number): Pt[] {
+  const { geo } = spec;
+  const density = densityOf(spec);
   const rng = createRng(seed);
   const pts: Pt[] = [...anchors];
   const fs = pts.map(density);
   for (let i = 0; i < 60000; i++) {
-    const p: Pt = [rng() * MAP_WIDTH, rng() * MAP_HEIGHT];
-    if (!validSpot(p)) continue;
+    const p: Pt = [rng() * geo.width, rng() * geo.height];
+    if (!validSpot(geo, p)) continue;
     const fp = density(p);
     let ok = true;
     for (let j = 0; j < pts.length; j++) {
@@ -138,23 +162,23 @@ function poisson(r: number, anchors: Pt[], seed: number): Pt[] {
 }
 
 /** Strecke a→b ist als Straße erlaubt (nicht durch Fluss/Meer/Flächen). Brücken separat. */
-function segmentClear(a: Pt, b: Pt, allowRiver: boolean): boolean {
+function segmentClear(geo: CityGeo, a: Pt, b: Pt, allowRiver: boolean): boolean {
   const steps = Math.ceil(dist(a, b) / 4);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const p: Pt = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    if (!allowRiver && inRiver(p, 6)) return false;
-    if (p[0] > coastX(p[1]) - 10) return false;
-    if (ZONES.some((z) => inShape(p, z.shape, 4))) return false;
+    if (!allowRiver && geo.inRiver(p, 6)) return false;
+    if (geo.inSea(p, 10)) return false;
+    if (geo.zones.some((z) => inShape(p, z.shape, 4))) return false;
   }
   return true;
 }
 
-function crossesRiver(a: Pt, b: Pt): boolean {
+function crossesRiver(geo: CityGeo, a: Pt, b: Pt): boolean {
   const steps = Math.ceil(dist(a, b) / 4);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
-    if (inRiver([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], 6)) return true;
+    if (geo.inRiver([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], 6)) return true;
   }
   return false;
 }
@@ -256,9 +280,17 @@ export interface GeneratedMap {
 }
 
 export function generateNebelhafen(seed = 150): GeneratedMap {
+  return generateCity({ ...NEBELHAFEN_SPEC, seed });
+}
+
+/** Erzeugt die Karte einer Stadt aus ihrer Vorgabe. */
+export function generateCity(spec: CitySpec): GeneratedMap {
+  const { geo, seed } = spec;
+  const NODE_COUNT = spec.nodeCount;
+  const density = densityOf(spec);
   const rng = createRng(seed * 7919);
-  const anchorNames = Object.keys(ANCHORS);
-  const anchorPts = anchorNames.map((k) => nudge(ANCHORS[k]));
+  const anchorNames = Object.keys(spec.anchors);
+  const anchorPts = anchorNames.map((k) => nudge(geo, spec.anchors[k]));
 
   // 1. Felder: Radius so wählen, dass mindestens NODE_COUNT Platz finden, dann ausdünnen.
   let lo = 40;
@@ -266,7 +298,7 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
   let pts: Pt[] = [];
   for (let it = 0; it < 14; it++) {
     const mid = (lo + hi) / 2;
-    const cand = poisson(mid, anchorPts, seed);
+    const cand = poisson(spec, mid, anchorPts, seed);
     if (cand.length >= NODE_COUNT) {
       lo = mid;
       pts = cand;
@@ -293,16 +325,18 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
 
   // 2. Straßennetz
   const all = gabriel(pts, R * 2.3);
-  const bridgesCand = all.filter((e) => crossesRiver(pts[e.a], pts[e.b]) && segmentClear(pts[e.a], pts[e.b], true));
-  let edges = all.filter((e) => !crossesRiver(pts[e.a], pts[e.b]) && segmentClear(pts[e.a], pts[e.b], false));
+  const bridgesCand = all.filter((e) => crossesRiver(geo, pts[e.a], pts[e.b]) && segmentClear(geo, pts[e.a], pts[e.b], true));
+  let edges = all.filter((e) => !crossesRiver(geo, pts[e.a], pts[e.b]) && segmentClear(geo, pts[e.a], pts[e.b], false));
 
   // Brücken: kurze Querungen, mit Abstand zueinander
   const bridges: RawEdge[] = [];
-  const midX = (e: RawEdge) => (pts[e.a][0] + pts[e.b][0]) / 2;
+  const bspec = spec.bridges ?? { max: 0, spacing: 0, axis: 'x' as const };
+  const ax = bspec.axis === 'x' ? 0 : 1;
+  const mid = (e: RawEdge): Pt => [(pts[e.a][0] + pts[e.b][0]) / 2, (pts[e.a][1] + pts[e.b][1]) / 2];
   for (const e of [...bridgesCand].sort((x, y) => d2(pts[x.a], pts[x.b]) - d2(pts[y.a], pts[y.b]))) {
-    if (bridges.length >= 7) break;
-    if (bridges.some((b) => Math.abs(midX(b) - midX(e)) < 165)) continue;
-    if (Math.abs(midX(e) - 1010) < 40) continue; // Bahnbrücke
+    if (bridges.length >= bspec.max) break;
+    if (bridges.some((b) => Math.abs(mid(b)[ax] - mid(e)[ax]) < bspec.spacing)) continue;
+    if (bspec.skip?.(mid(e))) continue;
     bridges.push(e);
   }
   edges.push(...bridges);
@@ -344,7 +378,7 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
       .filter(({ j }) => j !== i && !edges.some((e) => (e.a === i && e.b === j) || (e.b === i && e.a === j)))
       .sort((a, b) => a.d - b.d);
     for (const { j } of cands) {
-      if (!segmentClear(pts[i], pts[j], false) || crossesRiver(pts[i], pts[j])) continue;
+      if (!segmentClear(geo, pts[i], pts[j], false) || crossesRiver(geo, pts[i], pts[j])) continue;
       if (edges.some((e) => e.a !== i && e.b !== i && e.a !== j && e.b !== j && segmentsCross(pts[i], pts[j], pts[e.a], pts[e.b]))) continue;
       edges.push({ a: i, b: j });
       break;
@@ -379,7 +413,7 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
   // 3. Tram auf Straßen
   const usedByTram = new Map<string, number>();
   const ek = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
-  const tramPaths = TRAM_ROUTES.map((route) => {
+  const tramPaths = spec.tramRoutes.map((route) => {
     const path: number[] = [anchorIdx(route.via[0])];
     for (let w = 1; w < route.via.length; w++) {
       const seg = shortestPath(n, pts, edges, path[path.length - 1], anchorIdx(route.via[w]), (e) => {
@@ -392,7 +426,8 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
     return { name: route.name, path, waypoints: new Set(route.via.map(anchorIdx)) };
   });
 
-  const metroStops = new Set(METRO_ROUTES.flatMap((r) => r.via.map(anchorIdx)));
+  // Umsteigepunkte zu Metro und Seilbahn: dort hält jede Tram
+  const metroStops = new Set([...spec.metroRoutes, ...(spec.seilbahnRoutes ?? [])].flatMap((r) => r.via.map(anchorIdx)));
 
   // Haltestellen für alle Linien gemeinsam festlegen: Ein Feld ist entweder für jede Linie ein Halt
   // oder für keine – sonst führe eine Tram an einem Tramhalt vorbei (verwirrend).
@@ -445,35 +480,21 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
   }
 
   // 4. Metro (direkt, unterirdisch)
-  for (const m of METRO_ROUTES) {
-    const stops = m.via.map((k) => idOf[anchorIdx(k)]);
-    for (let i = 0; i < stops.length - 1; i++) add(stops[i], stops[i + 1], 'metro');
-    lines.push({ name: m.name, transport: 'metro', stops });
+  for (const [routes, transport] of [[spec.metroRoutes, 'metro'], [spec.seilbahnRoutes ?? [], 'seilbahn']] as const) {
+    for (const m of routes) {
+      const stops = m.via.map((k) => idOf[anchorIdx(k)]);
+      for (let i = 0; i < stops.length - 1; i++) add(stops[i], stops[i + 1], transport);
+      lines.push({ name: m.name, transport, stops });
+    }
   }
 
-  // Fähre: Uferfelder abwechselnd Nord/Süd, von West nach Ost
-  const ferry: number[] = [];
-  const targets = [110, 330, 540, 760, 900, 1140, 1330];
-  targets.forEach((tx, k) => {
-    const north = k % 2 === 0;
-    let best = -1;
-    let bestD = Infinity;
-    for (let i = 0; i < n; i++) {
-      const [x, y] = pts[i];
-      const bank = riverCenterY(x) + (north ? -1 : 1) * riverHalfWidth(x);
-      if ((north && y > riverCenterY(x)) || (!north && y < riverCenterY(x))) continue;
-      const toBank = Math.abs(y - bank);
-      if (toBank > 62) continue;
-      const dd = Math.abs(x - tx) + toBank;
-      if (dd < bestD && !ferry.includes(idOf[i])) {
-        bestD = dd;
-        best = i;
-      }
-    }
-    if (best >= 0) ferry.push(idOf[best]);
-  });
-  for (let i = 0; i < ferry.length - 1; i++) add(ferry[i], ferry[i + 1], 'faehre');
-  lines.push({ name: 'F', transport: 'faehre', stops: ferry });
+  // Fähren (nur mit Schattenticket)
+  const ferryLines = spec.ferries?.({ pts, n, idOf }) ?? [];
+  for (const f of ferryLines) {
+    for (let i = 0; i < f.stops.length - 1; i++) add(f.stops[i], f.stops[i + 1], 'faehre');
+    lines.push({ name: f.name, transport: 'faehre', stops: f.stops });
+  }
+  const ferry = ferryLines.flatMap((f) => f.stops);
 
   // 5. Startfelder: weit verteilt, nicht auf Metro-Knoten, Detektive nicht neben dem Schatten
   const nodeById = new Map(nodes.map((nd) => [nd.id, nd]));
@@ -497,15 +518,180 @@ export function generateNebelhafen(seed = 150): GeneratedMap {
     }
     return chosen.sort((a, b) => a - b);
   };
+  const [cx, cy] = spec.starts.center;
   const pool = nodes.map((nd) => nd.id).filter((id) => !metroIds.has(id) && !ferry.includes(id));
   const center = [...pool].sort(
     (a, b) =>
-      Math.hypot(nodeById.get(a)!.x - 700, nodeById.get(a)!.y - 500) - Math.hypot(nodeById.get(b)!.x - 700, nodeById.get(b)!.y - 500),
+      Math.hypot(nodeById.get(a)!.x - cx, nodeById.get(a)!.y - cy) - Math.hypot(nodeById.get(b)!.x - cx, nodeById.get(b)!.y - cy),
   )[0];
-  const schattenStarts = spread(12, pool, center);
+  const schattenStarts = spread(spec.starts.schatten, pool, center);
   const blocked = new Set(schattenStarts.flatMap((s) => [s, ...radNeighbors(s)]));
   const detPool = pool.filter((id) => !blocked.has(id));
-  const detectiveStarts = spread(15, detPool, detPool[0]);
+  const detectiveStarts = spread(spec.starts.detectives, detPool, detPool[0]);
 
   return { nodes, edges: out, lines, anchors, schattenStarts, detectiveStarts };
 }
+
+/** Nebelhafen: Fähre über den Fluss, Uferfelder abwechselnd Nord/Süd, von West nach Ost. */
+function nebelhafenFerry({ pts, n, idOf }: FerryContext) {
+  const ferry: number[] = [];
+  const targets = [110, 330, 540, 760, 900, 1140, 1330];
+  targets.forEach((tx, k) => {
+    const north = k % 2 === 0;
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = pts[i];
+      const bank = riverCenterY(x) + (north ? -1 : 1) * riverHalfWidth(x);
+      if ((north && y > riverCenterY(x)) || (!north && y < riverCenterY(x))) continue;
+      const toBank = Math.abs(y - bank);
+      if (toBank > 62) continue;
+      const dd = Math.abs(x - tx) + toBank;
+      if (dd < bestD && !ferry.includes(idOf[i])) {
+        bestD = dd;
+        best = i;
+      }
+    }
+    if (best >= 0) ferry.push(idOf[best]);
+  });
+  return [{ name: 'F', stops: ferry }];
+}
+
+/**
+ * Fährlinie über Zielpunkte: an jedem Ziel das nächste freie Feld (höchstens `maxDist` entfernt).
+ * Für die Inseln und Seen der anderen Städte.
+ */
+export function ferryByTargets(name: string, targets: Pt[], maxDist = 90) {
+  return ({ pts, n, idOf }: FerryContext) => {
+    const stops: number[] = [];
+    for (const t of targets) {
+      let best = -1;
+      let bestD = maxDist;
+      for (let i = 0; i < n; i++) {
+        const dd = Math.hypot(pts[i][0] - t[0], pts[i][1] - t[1]);
+        if (dd < bestD && !stops.includes(idOf[i])) {
+          bestD = dd;
+          best = i;
+        }
+      }
+      if (best < 0) throw new Error(`${name}: kein Feld nahe ${t}`);
+      stops.push(idOf[best]);
+    }
+    return [{ name, stops }];
+  };
+}
+
+export const NEBELHAFEN_SPEC: CitySpec = {
+  geo: NEBELHAFEN_GEO,
+  nodeCount: 150,
+  density: DENSITY,
+  anchors: ANCHORS,
+  tramRoutes: TRAM_ROUTES,
+  metroRoutes: METRO_ROUTES,
+  // Nicht direkt neben der Bahnbrücke
+  bridges: { max: 7, spacing: 165, axis: 'x', skip: ([x]) => Math.abs(x - 1010) < 40 },
+  ferries: nebelhafenFerry,
+  starts: { schatten: 12, detectives: 15, center: [700, 500] },
+  seed: 150,
+};
+
+// ---------- Nebelinsel ----------
+
+const DENSITY_FLAT: Record<DistrictStyle, number> = {
+  altstadt: 0.86,
+  blockrand: 0.95,
+  wohn: 1,
+  kanal: 0.95,
+  neubau: 1,
+  villen: 1.12,
+  industrie: 1.1,
+};
+
+/** Kleine Insel: Inselbahn (Tram), Grubenbahn (Metro) durch den alten Stollen, Küstenfähre. */
+export const NEBELINSEL_SPEC: CitySpec = {
+  geo: NEBELINSEL_GEO,
+  nodeCount: 80,
+  density: DENSITY_FLAT,
+  anchors: {
+    hafen: [640, 560],
+    oberdorf: [610, 380],
+    ruine: [590, 290],
+    leuchtturm: [990, 400],
+    ostkap: [950, 290],
+    kirche: [830, 480],
+    moewenheide: [760, 190],
+    nordklippen: [430, 170],
+    westduenen: [190, 390],
+    moor: [345, 515],
+    suedstrand: [450, 640],
+  },
+  tramRoutes: [
+    { name: 'I1', via: ['westduenen', 'oberdorf', 'kirche', 'leuchtturm'] },
+    { name: 'I2', via: ['nordklippen', 'ruine', 'oberdorf', 'hafen', 'suedstrand'] },
+    { name: 'I3', via: ['suedstrand', 'moor', 'westduenen'] },
+    { name: 'I4', via: ['hafen', 'kirche', 'ostkap', 'moewenheide'] },
+  ],
+  metroRoutes: [
+    { name: 'G1', via: ['moor', 'oberdorf', 'ostkap'] },
+    { name: 'G2', via: ['nordklippen', 'hafen'] },
+  ],
+  ferries: ferryByTargets('F', [
+    [170, 470],
+    [400, 150],
+    [800, 150],
+    [1040, 300],
+    [720, 590],
+    [400, 680],
+  ], 120),
+  starts: { schatten: 8, detectives: 10, center: [600, 420] },
+  seed: 11,
+};
+
+// ---------- Felsenburg ----------
+
+/** Bergstadt: Wildbach mit wenigen Brücken, Felswände, Seilbahn statt Metro, Fähre über den Klarsee. */
+export const FELSENBURG_SPEC: CitySpec = {
+  geo: FELSENBURG_GEO,
+  nodeCount: 120,
+  density: DENSITY,
+  anchors: {
+    burg: [900, 255],
+    kloster: [230, 280],
+    oberdorf: [640, 140],
+    ostalm: [1250, 130],
+    sonnenhang: [1150, 370],
+    altstadt: [760, 540],
+    talstation: [690, 705],
+    klamm: [430, 480],
+    weststadt: [190, 690],
+    unterstadt: [990, 680],
+    strandbad: [1120, 770],
+    seepromenade: [520, 760],
+  },
+  tramRoutes: [
+    { name: 'T1', via: ['weststadt', 'klamm', 'altstadt', 'unterstadt', 'strandbad'] },
+    { name: 'T2', via: ['kloster', 'oberdorf', 'burg', 'sonnenhang', 'ostalm'] },
+    { name: 'T3', via: ['seepromenade', 'talstation', 'altstadt', 'burg'] },
+    { name: 'T4', via: ['weststadt', 'seepromenade'] },
+    { name: 'T5', via: ['klamm', 'kloster'] },
+    { name: 'T6', via: ['sonnenhang', 'unterstadt', 'talstation'] },
+  ],
+  metroRoutes: [],
+  seilbahnRoutes: [
+    { name: 'S1', via: ['talstation', 'burg', 'ostalm'] },
+    { name: 'S2', via: ['weststadt', 'kloster', 'oberdorf'] },
+    { name: 'S3', via: ['unterstadt', 'sonnenhang'] },
+  ],
+  bridges: { max: 4, spacing: 140, axis: 'y' },
+  ferries: ferryByTargets('F', [
+    [250, 830],
+    [520, 775],
+    [760, 690],
+    [1000, 770],
+    [1250, 840],
+  ]),
+  starts: { schatten: 10, detectives: 13, center: [700, 450] },
+  seed: 12,
+};
+
+export const CITY_SPECS = { nebelhafen: NEBELHAFEN_SPEC, nebelinsel: NEBELINSEL_SPEC, felsenburg: FELSENBURG_SPEC };

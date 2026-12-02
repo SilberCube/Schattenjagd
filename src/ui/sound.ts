@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import type { MoveTicket } from '../game';
 
-export type SoundName = 'klick' | 'rad' | 'tram' | 'metro' | 'schatten' | 'stempel' | 'papier' | 'pfiff' | 'sieg' | 'flucht';
+export type SoundName = 'klick' | 'rad' | 'tram' | 'metro' | 'seilbahn' | 'schatten' | 'stempel' | 'papier' | 'pfiff' | 'sieg' | 'flucht';
 
 // ---------- Einstellungen ----------
 
@@ -202,6 +202,26 @@ const SOUNDS: Record<SoundName, (c: AudioContext, t: number, out: GainNode) => v
       osc.frequency.exponentialRampToValueAtTime(560 * mul, start + 1.7);
     }
     noise(c, start, 1.8, { filter: 'lowpass', freq: 300, vol: 0.18, attack: 0.4, dest: out });
+  },
+  // Seilbahn: heller Zweiklang an der Station, dann das Summen des Seils mit Rollengeratter
+  seilbahn(c, t, out) {
+    for (const [d, f] of [[0, 988], [0.32, 740]] as const) {
+      tone(c, f, t + d, 1.1, { type: 'triangle', vol: 0.18, dest: out });
+      tone(c, f * 3, t + d, 0.4, { vol: 0.03, dest: out });
+    }
+    const start = t + 0.9;
+    const lfo = c.createOscillator();
+    const depth = c.createGain();
+    lfo.frequency.value = 5.5;
+    depth.gain.value = 6;
+    lfo.connect(depth);
+    for (const [f, v] of [[110, 0.14], [220, 0.06]] as const) {
+      const osc = tone(c, f, start, 1.9, { type: 'sawtooth', vol: v, attack: 0.3, dest: out });
+      depth.connect(osc.frequency);
+    }
+    lfo.start(start);
+    lfo.stop(start + 2);
+    for (const d of [0.25, 0.95, 1.65]) noise(c, start + d, 0.06, { filter: 'bandpass', freq: 1800, vol: 0.12, dest: out });
   },
   // Schattenticket: dunkles, gedämpftes Nebelhorn (verrät kein Verkehrsmittel)
   schatten(c, t, out) {

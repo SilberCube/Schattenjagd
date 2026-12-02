@@ -1,14 +1,10 @@
 import {
-  CANALS,
   PARK_LAKE,
-  RAILWAYS,
-  ZONES,
   coastX,
-  districtAt,
   distToPolyline,
-  inRiver,
+  geoOf,
   inShape,
-  inWater,
+  inWaterOf,
   pointInPolygon,
   riverCenterY,
   riverHalfWidth,
@@ -17,6 +13,7 @@ import {
 } from '../game';
 import type { DistrictStyle, GameMap, Pt, Zone } from '../game';
 import { createRng } from '../game/rng';
+import { FELSENBURG_SCENERY, NEBELINSEL_SCENERY } from './cityScenery';
 import { ROAD_HALF, at, roadCurves, tangentAt } from './transitGeometry';
 import type { Curve } from './transitGeometry';
 
@@ -141,6 +138,7 @@ function polysOverlap(a: Pt[], b: Pt[]): boolean {
 
 export function generateCitySvg(map: GameMap, seed = 20261128): string {
   const { width, height } = map;
+  const geo = geoOf(map);
   const rng = createRng(seed);
   const rand = (a: number, b: number) => a + rng() * (b - a);
   const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
@@ -152,6 +150,15 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
   const path = (p: Pt[]) => 'M' + p.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L');
   const ellipse = (cx: number, cy: number, rx: number, ry: number, fill: string, extra = '') =>
     `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}"${extra}/>`;
+
+  /** Leuchtturm mit Lichtkegel; (lx, ly) = Fuß. */
+  const lighthouse = (lx: number, ly: number) =>
+    `<circle cx="${f(lx)}" cy="${f(ly + 2)}" r="8" fill="#cfc8b4" stroke="#8f8a7a" stroke-width="1"/>` +
+    rect(lx - 3.5, ly - 20, 7, 20, '#f4f1ea', ' stroke="#9a9a9a" stroke-width="0.6"') +
+    rect(lx - 3.5, ly - 16, 7, 4, '#d23b2f') +
+    rect(lx - 3.5, ly - 8, 7, 4, '#d23b2f') +
+    `<circle cx="${f(lx)}" cy="${f(ly - 20)}" r="4.5" fill="#f7d35a" stroke="#8a6d1c" stroke-width="0.8"/>` +
+    `<circle cx="${f(lx)}" cy="${f(ly - 20)}" r="13" fill="none" stroke="#f7d35a" stroke-width="1" stroke-dasharray="2 3"/>`;
 
   const tree = (x: number, y: number, r: number) =>
     `<circle cx="${f(x + r * 0.35)}" cy="${f(y + r * 0.45)}" r="${f(r)}" fill="rgba(20,50,10,0.22)"/>` +
@@ -243,7 +250,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
       const my = (p[i][1] + p[i + 1][1]) / 2;
       roadGrid.add(mx, my, [p[i], p[i + 1]]);
     }
-    roadPolys.push({ cv, pts: p, len, bridge: p.some((q) => inRiver(q, 2)) });
+    roadPolys.push({ cv, pts: p, len, bridge: p.some((q) => geo.inRiver(q, 2)) });
   }
   const roadDist = (p: Pt): number => {
     let d = Infinity;
@@ -263,10 +270,10 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
 
   const blocked = (p: Pt, pad: number): boolean => {
     if (p[0] < -5 || p[1] < -5 || p[0] > width + 5 || p[1] > height + 5) return true;
-    if (inWater(p, pad)) return true;
-    if (ZONES.some((z) => inShape(p, z.shape, pad))) return true;
-    if (RAILWAYS.some((r) => distToPolyline(p, r) < 9 + pad)) return true;
-    if (CANALS.some((c) => distToPolyline(p, c) < 7 + pad)) return true;
+    if (inWaterOf(geo, p, pad)) return true;
+    if (geo.zones.some((z) => inShape(p, z.shape, pad))) return true;
+    if (geo.railways.some((r) => distToPolyline(p, r) < 9 + pad)) return true;
+    if (geo.canals.some((c) => distToPolyline(p, c) < 7 + pad)) return true;
     return false;
   };
 
@@ -320,7 +327,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
       for (let s = 15; s < road.len - 15; ) {
         const mid = tAt(Math.min(road.len - 15, s + 6));
         const mp = at(road.cv, mid);
-        const st = FRONTAGE[districtAt([mp.x, mp.y]).style];
+        const st = FRONTAGE[geo.districtAt([mp.x, mp.y]).style];
         const w = rand(st.w[0], st.w[1]);
         if (s + w > road.len - 14) break;
         const t = tAt(s + w / 2);
@@ -360,17 +367,17 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
     for (let gx = 4; gx < width; gx += 8) {
       const p: Pt = [gx + rand(-3, 3), gy + rand(-3, 3)];
       if (blocked(p, 2) || roadDist(p) < ROAD_HALF + 3 || nearStation(p, 18) || insideBuilding(p)) continue;
-      const st = FRONTAGE[districtAt(p).style];
+      const st = FRONTAGE[geo.districtAt(p).style];
       if (rng() < st.lawn) lawns.push(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(rand(5, 7))}" fill="${COLORS.lawn}"/>`);
       if (rng() < st.trees * 0.45 && roadDist(p) > ROAD_HALF + 4) treesOut.push({ y: p[1], svg: tree(p[0], p[1], rand(2.3, 3.6)) });
     }
   }
-  // Uferpromenade mit Bäumen
-  for (const side of [-1, 1]) {
+  // Uferpromenade mit Bäumen (Nebelhafen)
+  for (const side of geo.id === 'nebelhafen' ? [-1, 1] : []) {
     for (let x = 6; x < coastX(riverCenterY(1300)) - 10; x += rand(8, 12)) {
       const p: Pt = [x, riverCenterY(x) + side * (riverHalfWidth(x) + 6)];
       if (roadDist(p) < ROAD_HALF + 3 || nearStation(p, 18) || insideBuilding(p)) continue;
-      if (RAILWAYS.some((r) => distToPolyline(p, r) < 12) || CANALS.some((c) => distToPolyline(p, c) < 10)) continue;
+      if (geo.railways.some((r) => distToPolyline(p, r) < 12) || geo.canals.some((c) => distToPolyline(p, c) < 10)) continue;
       if (rng() < 0.8) treesOut.push({ y: p[1], svg: tree(p[0], p[1], rand(2.5, 3.4)) });
     }
   }
@@ -378,7 +385,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
 
   // ---------- Wahrzeichen ----------
   const flat: string[] = [];
-  for (const z of ZONES) drawZone(z);
+  for (const z of geo.zones) drawZone(z);
 
   function drawZone(z: Zone) {
     const b = shapeBounds(z.shape);
@@ -402,7 +409,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
           const ps = z.shape.points;
           for (let i = 0; i < ps.length; i += 2) {
             const a = ps[i];
-            const c = ps[(i + ps.length / 2) % ps.length];
+            const c = ps[(i + Math.floor(ps.length / 2)) % ps.length];
             const ctrl: Pt = [cx + rand(-30, 30), cy + rand(-30, 30)];
             flat.push(`<path d="M${f(a[0])} ${f(a[1])} Q${f(ctrl[0])} ${f(ctrl[1])} ${f(c[0])} ${f(c[1])}" fill="none" stroke="${COLORS.path}" stroke-width="2.2"/>`);
           }
@@ -662,25 +669,170 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
         tall.push({ y: cy + 4, svg: s });
         break;
       }
+      case 'moor': {
+        flat.push(shapeSvg('#a3ad7c', ' stroke="#7f8a5a" stroke-width="1.4" stroke-linejoin="round"'));
+        // Tümpel, Heidekraut und ein Bohlenweg
+        for (let i = 0; i < 40; i++) {
+          const p: Pt = [rand(b.minX + 8, b.maxX - 8), rand(b.minY + 8, b.maxY - 8)];
+          if (!inShape(p, z.shape, -6)) continue;
+          if (i % 3 === 0) flat.push(ellipse(p[0], p[1], rand(5, 11), rand(3, 5), '#6f8f8c', ' stroke="#58716b" stroke-width="0.6"'));
+          else flat.push(ellipse(p[0], p[1], rand(4, 8), rand(2.5, 4), pick(['#b08aa6', '#8e9a62', '#c2a6b8'])));
+        }
+        flat.push(`<path d="M${f(b.minX + 10)} ${f(cy + 14)} Q${f(cx)} ${f(cy - 18)} ${f(b.maxX - 12)} ${f(cy + 6)}" fill="none" stroke="#8a6a46" stroke-width="3" stroke-dasharray="2 1.2"/>`);
+        for (let i = 0; i < 70; i++) {
+          const p: Pt = [rand(b.minX + 4, b.maxX - 4), rand(b.minY + 4, b.maxY - 4)];
+          if (!inShape(p, z.shape, -3)) continue;
+          tall.push({
+            y: p[1],
+            svg: [-1.6, 0, 1.6].map((o) => `<line x1="${f(p[0] + o)}" y1="${f(p[1])}" x2="${f(p[0] + o * 1.8)}" y2="${f(p[1] - 5)}" stroke="#5f6b34" stroke-width="0.8"/>`).join(''),
+          });
+        }
+        break;
+      }
+      case 'ruine': {
+        if (z.shape.type !== 'ellipse') break;
+        const { rx, ry } = z.shape;
+        flat.push(ellipse(cx + 3, cy + 5, rx, ry, 'rgba(40,60,20,0.25)'));
+        flat.push(ellipse(cx, cy, rx, ry, '#8fc463', ' stroke="#6a9c45" stroke-width="1.4"'));
+        flat.push(ellipse(cx - 4, cy - 4, rx * 0.72, ry * 0.7, '#9ccd6e'));
+        // Mauerreste: Ring mit Lücken, ein halber Turm
+        const stone = '#c9c0a8';
+        let s = '';
+        for (let i = 0; i < 8; i++) {
+          if (i === 2 || i === 5) continue;
+          const a0 = (i / 8) * Math.PI * 2;
+          const a1 = ((i + 0.8) / 8) * Math.PI * 2;
+          const p0: Pt = [cx + Math.cos(a0) * rx * 0.55, cy + Math.sin(a0) * ry * 0.55];
+          const p1: Pt = [cx + Math.cos(a1) * rx * 0.55, cy + Math.sin(a1) * ry * 0.55];
+          const h = rand(2, 5);
+          s += polygon([p0, p1, [p1[0], p1[1] - h], [p0[0], p0[1] - h]], shade(stone, 0.85));
+          s += `<line x1="${f(p0[0])}" y1="${f(p0[1] - h)}" x2="${f(p1[0])}" y2="${f(p1[1] - h)}" stroke="${stone}" stroke-width="2.4"/>`;
+        }
+        s += box(cx - 6, cy - 10, 12, 10, 14, { kind: 'flat', color: '#b3aa92', wall: stone });
+        s += `<path d="M${f(cx - 6)} ${f(cy - 10)} l4 -3 l3 2 l5 -2 v3 z" fill="#ece6d4"/>`;
+        for (let i = 0; i < 9; i++) {
+          const a = rand(0, Math.PI * 2);
+          const p: Pt = [cx + Math.cos(a) * rx * rand(0.7, 0.9), cy + Math.sin(a) * ry * rand(0.7, 0.9)];
+          tall.push({ y: p[1], svg: i % 3 === 0 ? ellipse(p[0], p[1], 3, 2, '#b9b3a2', ' stroke="#8c8676" stroke-width="0.6"') : tree(p[0], p[1], rand(2.6, 3.6)) });
+        }
+        tall.push({ y: cy + 4, svg: s });
+        break;
+      }
+      case 'leuchtturm': {
+        flat.push(shapeSvg('#bdb6a4', ' stroke="#8f8a7a" stroke-width="1.2"'));
+        flat.push(ellipse(cx - 6, cy + 6, 9, 5, '#cfc8b4'));
+        tall.push({ y: cy + 12, svg: lighthouse(cx + 2, cy + 6) + box(cx - 18, cy + 2, 10, 7, 5, { kind: 'pitched', color: '#bd553a', wall: '#f4ead6' }) });
+        break;
+      }
+      case 'fischerhafen': {
+        flat.push(shapeSvg(COLORS.pavement, ' stroke="#bdb39c" stroke-width="1"'));
+        for (let x = b.minX + 4; x < b.maxX; x += 6) flat.push(`<line x1="${x}" y1="${b.minY}" x2="${x}" y2="${b.maxY}" stroke="#d6cfbf" stroke-width="0.5"/>`);
+        // Holzstege in die Bucht
+        for (const x of [b.minX + 22, cx + 6, b.maxX - 24]) {
+          flat.push(rect(x - 3, b.maxY - 2, 6, 30, '#9a7048', ' stroke="#6f4e30" stroke-width="0.6"'));
+          for (let y = b.maxY + 2; y < b.maxY + 28; y += 3) flat.push(`<line x1="${x - 3}" y1="${y}" x2="${x + 3}" y2="${y}" stroke="#7d5a38" stroke-width="0.5"/>`);
+        }
+        // Fischerhütten, Kisten und Netze
+        for (let i = 0; i < 4; i++) {
+          const hx = b.minX + 8 + i * 34;
+          tall.push({ y: b.minY + 10, svg: box(hx, b.minY + 3, 14, 9, 6, { kind: 'pitched', color: pick(['#2e6f9e', '#bd553a', '#3f8f5b']), wall: '#efe5cf' }) });
+        }
+        for (let i = 0; i < 6; i++) {
+          const kx = rand(b.minX + 6, b.maxX - 10);
+          tall.push({ y: b.maxY - 6, svg: box(kx, b.maxY - 10, 5, 4, 2.5, { kind: 'flat', color: '#b98a52', wall: '#9a7048' }) });
+        }
+        flat.push(`<path d="M${f(cx - 20)} ${f(cy + 4)} q8 6 16 0 q8 -6 16 0" fill="none" stroke="#6b7c86" stroke-width="1" stroke-dasharray="1 1.2"/>`);
+        break;
+      }
+      case 'fels': {
+        if (z.shape.type !== 'poly') break;
+        const ps = z.shape.points;
+        // Felswand: Schatten, Gestein, Abbruchkante mit Schraffur
+        flat.push(polygon(ps.map(([x, y]) => [x + 3, y + 6] as Pt), 'rgba(50,40,25,0.25)'));
+        flat.push(polygon(ps, '#b3a991', ' stroke="#7d7461" stroke-width="1.3" stroke-linejoin="round"'));
+        const [a, c] = [ps[0], ps[1]];
+        const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        for (let t = 0.02; t < 1; t += 3.6 / len) {
+          const x = a[0] + (c[0] - a[0]) * t;
+          const y = a[1] + (c[1] - a[1]) * t;
+          flat.push(`<line x1="${f(x)}" y1="${f(y + 1)}" x2="${f(x + rand(-1, 1))}" y2="${f(y + rand(7, 13))}" stroke="#625a4b" stroke-width="1.2"/>`);
+        }
+        flat.push(`<path d="M${f(a[0])} ${f(a[1])} L${f(c[0])} ${f(c[1])}" stroke="#5f584a" stroke-width="2" stroke-linecap="round"/>`);
+        for (let i = 0; i < 14; i++) {
+          const p: Pt = [rand(b.minX - 10, b.maxX + 10), rand(b.minY - 12, b.maxY + 12)];
+          if (inShape(p, z.shape, 1)) continue;
+          tall.push({ y: p[1], svg: i % 2 ? ellipse(p[0], p[1], rand(2, 4), rand(1.5, 2.6), '#b9b3a2', ' stroke="#8c8676" stroke-width="0.6"') : tree(p[0], p[1], rand(2.4, 3.4)) });
+        }
+        break;
+      }
+      case 'kloster': {
+        flat.push(shapeSvg('#cfe1ad', ' stroke="#a7c487" stroke-width="1"'));
+        const stone = '#e6dcc4';
+        const roof: Roof = { kind: 'pitched', color: '#8c5a3f', wall: stone };
+        const x0 = b.minX + 10;
+        const y0 = b.minY + 8;
+        const w = b.maxX - b.minX - 20;
+        const h = b.maxY - b.minY - 22;
+        // Kreuzgang um einen Kräutergarten, Kirche mit Turm an der Nordseite
+        flat.push(rect(x0 + 10, y0 + 12, w - 20, h - 16, '#9fcf74'));
+        flat.push(`<path d="M${f(x0 + 10 + (w - 20) / 2)} ${f(y0 + 12)} v${f(h - 16)} M${f(x0 + 10)} ${f(y0 + 12 + (h - 16) / 2)} h${f(w - 20)}" stroke="${COLORS.path}" stroke-width="1.6"/>`);
+        let s = box(x0, y0, w, 10, 10, roof);
+        s += box(x0 + w - 12, y0 - 6, 10, 10, 26, { kind: 'flat', color: '#6f5643', wall: stone });
+        s += `<path d="M${f(x0 + w - 12)} ${f(y0 - 6)} L${f(x0 + w - 7)} ${f(y0 - 14)} L${f(x0 + w - 2)} ${f(y0 - 6)} Z" fill="#5d4637"/>`;
+        tall.push({ y: y0 + 6, svg: s });
+        tall.push({ y: y0 + h, svg: box(x0, y0 + 10, 8, h - 4, 7, roof) + box(x0 + w - 8, y0 + 10, 8, h - 4, 7, roof) + box(x0, y0 + h + 2, w, 8, 7, roof) });
+        break;
+      }
+      case 'strandbad': {
+        flat.push(shapeSvg('#efdfae', ' stroke="#d6c088" stroke-width="1"'));
+        // Steg in den See und Badehaus
+        flat.push(rect(cx - 3, b.maxY - 4, 6, 34, '#9a7048', ' stroke="#6f4e30" stroke-width="0.6"'));
+        tall.push({ y: b.minY + 10, svg: box(b.minX + 6, b.minY + 2, 26, 9, 6, { kind: 'flat', color: '#2e86c1', wall: '#f4f1ea' }) + `<path d="M${b.minX + 6} ${b.minY + 2} h26" stroke="#fff" stroke-width="1.4" stroke-dasharray="2 2"/>` });
+        // Sonnenschirme und Handtücher
+        for (let i = 0; i < 9; i++) {
+          const p: Pt = [rand(b.minX + 38, b.maxX - 8), rand(b.minY + 8, b.maxY - 6)];
+          const c = pick(['#d8383b', '#f1c40f', '#2e86c1', '#27ae60', '#e67e22']);
+          if (i % 2) flat.push(rect(p[0] - 3, p[1] - 1.5, 6, 3, c));
+          else {
+            tall.push({
+              y: p[1],
+              svg:
+                `<line x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(p[0])}" y2="${f(p[1] - 6)}" stroke="#6b5440" stroke-width="0.7"/>` +
+                `<circle cx="${f(p[0])}" cy="${f(p[1] - 6)}" r="5" fill="${c}"/><circle cx="${f(p[0])}" cy="${f(p[1] - 6)}" r="5" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="2.6 2.6"/>`,
+            });
+          }
+        }
+        // Bademeister-Turm
+        tall.push({ y: b.maxY, svg: `<path d="M${f(b.maxX - 16)} ${f(b.maxY - 2)} l3 -12 l3 12" fill="none" stroke="#8a5a33" stroke-width="1"/>` + rect(b.maxX - 17, b.maxY - 18, 8, 6, '#d8383b') });
+        break;
+      }
     }
   }
 
   // ---------- Ausgabe ----------
+  const scenery = geo.id === 'nebelinsel' ? NEBELINSEL_SCENERY : geo.id === 'felsenburg' ? FELSENBURG_SCENERY : null;
+  const sctx = { width, height, rng };
   const out: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
     rect(0, 0, width, height, COLORS.ground),
+    ...(scenery?.terrain(sctx) ?? []),
     ...lawns,
+    ...(scenery?.relief?.(sctx) ?? []),
     ...flat,
   ];
 
   // Kanäle
-  for (const c of CANALS) {
+  for (const c of geo.canals) {
     out.push(`<path d="${path(c)}" fill="none" stroke="${COLORS.quay}" stroke-width="13" stroke-linejoin="round"/>`);
     out.push(`<path d="${path(c)}" fill="none" stroke="${COLORS.water}" stroke-width="9.5" stroke-linejoin="round"/>`);
   }
 
-  // Fluss und Meer
-  {
+  // Fluss und Meer (Nebelhafen) bzw. Landschaft der anderen Städte
+  if (scenery) {
+    const w = scenery.water(sctx);
+    out.push(...w.under);
+    tall.push(...w.tall);
+  } else {
     const top: string[] = [];
     const bottom: string[] = [];
     for (let x = -20; x <= width + 20; x += 8) {
@@ -731,12 +883,12 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
   }
 
   // Bahnstrecken mit Brücke
-  for (const r of RAILWAYS) {
+  for (const r of geo.railways) {
     const d = path(r);
     out.push(`<path d="${d}" fill="none" stroke="#cfcac0" stroke-width="15"/>`);
     out.push(`<path d="${d}" fill="none" stroke="#b9b3a6" stroke-width="15" stroke-dasharray="1 5" opacity="0.6"/>`);
   }
-  {
+  if (geo.railways.length) {
     const bx = 1014;
     const by = riverCenterY(bx);
     const bh = riverHalfWidth(bx) + 6;
@@ -744,7 +896,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
     out.push(rect(bx - 8, by - bh, 16, 2 * bh, '#b8ae98'));
     for (let y = by - bh + 3; y < by + bh; y += 6) out.push(`<line x1="${bx - 8}" y1="${f(y)}" x2="${bx + 8}" y2="${f(y)}" stroke="#8f8573" stroke-width="0.8"/>`);
   }
-  for (const r of RAILWAYS) {
+  for (const r of geo.railways) {
     const d = path(r);
     out.push(`<path d="${d}" fill="none" stroke="#5f5a54" stroke-width="7" stroke-dasharray="1 2.6"/>`);
     out.push(`<path d="${d}" fill="none" stroke="#5f5a54" stroke-width="1.2" transform="translate(-2.2 0)"/>`);
@@ -766,9 +918,10 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
   const ship = (x: number, y: number) =>
     `<g transform="translate(${f(x)} ${f(y)}) rotate(-90)"><path d="M-30 -7 L22 -7 Q32 0 22 7 L-30 7 Z" fill="#c24a3b" stroke="#7d2a20" stroke-width="0.8"/>` +
     `<rect x="-26" y="-5" width="30" height="10" fill="#2e86c1"/><rect x="-22" y="-5" width="8" height="10" fill="#27ae60"/><rect x="6" y="-4.5" width="9" height="9" fill="#f4f1ea"/></g>`;
-  out.push(boat(1440, 300, -20), boat(1465, 420, 10), boat(1440, 700, -5), boat(1470, 830, 15, 0.8), boat(1450, 120, 0, 0.9));
-  out.push(ship(1388, 900));
-  for (const x of [180, 470, 760, 1180]) {
+  if (geo.id === 'nebelhafen') out.push(boat(1440, 300, -20), boat(1465, 420, 10), boat(1440, 700, -5), boat(1470, 830, 15, 0.8), boat(1450, 120, 0, 0.9));
+  if (scenery) out.push(...scenery.over(sctx));
+  if (geo.id === 'nebelhafen') out.push(ship(1388, 900));
+  for (const x of geo.id === 'nebelhafen' ? [180, 470, 760, 1180] : []) {
     const off = rng() < 0.5 ? -9 : 9;
     if (roadPolys.some((r) => r.bridge && r.pts.some((p) => Math.abs(p[0] - x) < 26))) continue;
     out.push(barge(x, riverCenterY(x) + off, Math.atan(Math.cos(x / 190) * 42 / 190) * 57));

@@ -1,4 +1,4 @@
-import { inRiver } from '../game';
+import { geoOf, inWaterOf } from '../game';
 import type { Edge, GameMap, MapNode, Transport } from '../game';
 
 export type P = { x: number; y: number };
@@ -21,7 +21,7 @@ export const curvePath = ({ a, c, b, c2 }: Curve) =>
     : `M${a.x} ${a.y} Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x} ${b.y}`;
 
 /** Halbe Breite der gezeichneten Linie inkl. weißem Rand (siehe TransitLayer). */
-const LINE_HALF_WIDTH: Record<Transport, number> = { rad: 6.75, tram: 4.5, metro: 6, faehre: 2.75 };
+const LINE_HALF_WIDTH: Record<Transport, number> = { rad: 6.75, tram: 4.5, metro: 6, seilbahn: 4, faehre: 2.75 };
 /** Sichtbare Lücke zwischen Linie und fremder Station. */
 export const GAP = 2;
 /** Abstand, den Linien zum Kartenrand halten. */
@@ -32,7 +32,7 @@ export const ROAD_HALF = 6.75;
 /** Sichtbarer Radius eines Stationsschilds (wie in Board.tsx gezeichnet). */
 export function stationRadius(map: GameMap, id: number): number {
   const types = new Set(map.adjacency[id].map((c) => c.transport));
-  return types.has('metro') ? 22 : 18;
+  return types.has('metro') || types.has('seilbahn') ? 22 : 18;
 }
 
 export const at = ({ a, c, b, c2 }: Curve, t: number): P => {
@@ -108,8 +108,9 @@ function stationRadii(map: GameMap): Map<number, number> {
 }
 
 /** Leichte, feste Krümmung je Straße, damit das Netz organisch wirkt (nicht über Brücken). */
-function styleBend(e: Edge, a: P, b: P): number {
+function styleBend(e: Edge, a: P, b: P, map: GameMap): number {
   if (e.transport !== 'rad') return 0;
+  const { inRiver } = geoOf(map);
   for (let t = 0.1; t < 1; t += 0.1) if (inRiver([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t], 4)) return 0;
   const h = (e.a * 73 + e.b * 151) % 9;
   return (h - 4) * 0.025; // -0.1 … +0.1
@@ -125,8 +126,9 @@ const BEND_STEPS = Array.from({ length: 30 }, (_, i) => (i + 1) * 0.025); // bis
 export function curveOf(e: Edge, pos: Map<number, MapNode>, map: GameMap): Curve {
   const a = pos.get(e.a)!;
   const b = pos.get(e.b)!;
-  const base = curveWithBend(a, b, styleBend(e, a, b));
+  const base = curveWithBend(a, b, styleBend(e, a, b, map));
   if (e.transport === 'rad' || e.transport === 'tram') return base;
+  if (e.transport === 'faehre' && geoOf(map).id !== 'nebelhafen') return seaCurve(e, a, b, map);
 
   let best = base;
   let bestGap = stationGap(e, base, map);
@@ -163,6 +165,32 @@ export function curveOf(e: Edge, pos: Map<number, MapNode>, map: GameMap): Curve
     if (gap > bestGap) {
       best = cv;
       bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/**
+ * Fähre auf Insel und See: der Bogen, der am meisten über Wasser führt (die Fähre fährt um die
+ * Küste herum, nicht quer übers Land) – bei Gleichstand der sanftere, der keine Station streift.
+ */
+function seaCurve(e: Edge, a: P, b: P, map: GameMap): Curve {
+  const geo = geoOf(map);
+  let best = curveWithBend(a, b, 0);
+  let bestScore = -Infinity;
+  for (const bend of [0, ...BEND_STEPS.flatMap((s) => [s, -s])]) {
+    const cv = curveWithBend(a, b, bend);
+    const gap = stationGap(e, cv, map);
+    if (gap === -Infinity) continue;
+    let wet = 0;
+    for (let i = 1; i < 24; i++) {
+      const p = at(cv, i / 24);
+      if (inWaterOf(geo, [p.x, p.y], 8)) wet++;
+    }
+    const score = wet * 10 + (gap >= GAP ? 5 : 0) - Math.abs(bend) * 4;
+    if (score > bestScore) {
+      best = cv;
+      bestScore = score;
     }
   }
   return best;

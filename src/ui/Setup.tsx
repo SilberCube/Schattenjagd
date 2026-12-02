@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN, mapDataOf } from '../game';
+import { CITY_MAPS, MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN, geoOf, mapDataOf } from '../game';
 import type { DetectiveAbility, GameMap } from '../game';
 import { ONLINE_AVAILABLE, createRoom, lastRoom } from '../online/client';
 import { CODE_ALPHABET, CODE_LENGTH, isRoomCode } from '../online/protocol';
@@ -12,6 +12,7 @@ import { LogoMark } from './Paper';
 import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
 import { loadPrefs, savePrefs } from './setupPrefs';
+import type { MapChoice } from './setupPrefs';
 
 export interface SetupResult {
   schattenName: string;
@@ -35,10 +36,14 @@ type Mode = 'lokal' | 'online';
 
 export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline }: SetupProps) {
   const [mode, setMode] = useState<Mode>('lokal');
-  const [useCustom, setUseCustom] = useState(false);
-  const map = useCustom && customMap ? customMap : NEBELHAFEN;
-  // Die Runde vom letzten Mal steht schon da: Namen, Anzahl, Fähigkeiten
+  // Die Runde vom letzten Mal steht schon da: Namen, Anzahl, Fähigkeiten, Karte
   const [prefs] = useState(loadPrefs);
+  const [mapChoice, setMapChoice] = useState<MapChoice>(prefs.map);
+  const map = mapChoice === 'eigene' ? (customMap ?? NEBELHAFEN) : (CITY_MAPS.find((c) => c.id === mapChoice)?.map ?? NEBELHAFEN);
+  const blurb =
+    mapChoice === 'eigene' && customMap
+      ? `Im Karten-Editor gebaut · ${customMap.nodes.length} Felder`
+      : (CITY_MAPS.find((c) => c.map === map)?.blurb ?? '');
   const [schattenName, setSchattenName] = useState(prefs.schattenName);
   // Alle fünf Namen bleiben erhalten, auch wenn gerade weniger Detektive mitspielen
   const [names, setNames] = useState(prefs.names);
@@ -53,7 +58,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   const colorNames = [schattenName, ...names.slice(0, count)];
 
   const start = () => {
-    savePrefs({ schattenName, names, count, abilityMode, roles });
+    savePrefs({ schattenName, names, count, abilityMode, roles, map: mapChoice });
     onStart(
       {
         schattenName: schattenName.trim() || 'Schatten',
@@ -90,7 +95,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
       <DeskScene />
       <div className="setup-card">
         <div className="stamp cover">Streng geheim</div>
-        <div className="file-no">Akte Nr. 0417 · Polizei Nebelhafen</div>
+        <div className="file-no">Akte Nr. 0417 · Polizei {geoOf(map).name}</div>
         <div className="title-row">
           <LogoMark />
           <h1>Schattenjagd</h1>
@@ -106,17 +111,24 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
           </button>
         </div>
 
-        {customMap && (
-          <div className="count-row">
-            <span>Karte</span>
-            <button className={!useCustom ? 'chip wide active' : 'chip wide'} onClick={() => setUseCustom(false)}>
-              Nebelhafen
-            </button>
-            <button className={useCustom ? 'chip wide active' : 'chip wide'} onClick={() => setUseCustom(true)}>
-              Eigene Karte
-            </button>
+        <div className="map-choice">
+          <span className="map-choice-label">Karte</span>
+          <div className="map-chips">
+            {CITY_MAPS.map((c) => (
+              <button key={c.id} className={map === c.map ? 'chip wide active' : 'chip wide'} onClick={() => setMapChoice(c.id)}>
+                <MapIcon id={c.id} />
+                {c.map.name}
+              </button>
+            ))}
+            {customMap && (
+              <button className={map === customMap ? 'chip wide active' : 'chip wide'} onClick={() => setMapChoice('eigene')}>
+                <MapIcon id="eigene" />
+                Eigene
+              </button>
+            )}
           </div>
-        )}
+          <p className="map-blurb">{blurb}</p>
+        </div>
 
         {/* Beide Reiter liegen übereinander: die Karte behält ihre Größe, der Wechsel blendet weich über */}
         <div className="mode-panels">
@@ -151,7 +163,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
                 </button>
               ))}
             </div>
-            <SmallGroupNote detectives={count} />
+            <SmallGroupNote detectives={count} city={map.city} />
 
             {names.map((name, i) => (
               <div key={i} className={i < count ? 'det-row' : 'det-row off'} onClick={i < count ? undefined : () => setCount(i + 1)}>
@@ -253,5 +265,20 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
         </button>
       </div>
     </div>
+  );
+}
+
+/** Kleines Strichsymbol je Karte: Anker, Leuchtturm, Berg mit Burg, Bleistift. */
+function MapIcon({ id }: { id: MapChoice }) {
+  const d: Record<MapChoice, string> = {
+    nebelhafen: 'M9 3.5 V15 M5.5 7 H12.5 M3.5 11 Q4 15.5 9 15.5 Q14 15.5 14.5 11 M9 3.5 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0',
+    nebelinsel: 'M7 16 L8 6 H10 L11 16 Z M7.5 6 L9 3 L10.5 6 M8 10 H10 M3 16 H15 M11.5 4.5 L15 3.5 M11.5 5.5 L15 6.5',
+    felsenburg: 'M1.5 16 L7 6 L10 11 L12 8 L16.5 16 Z M5.5 8.5 V5.5 H8.5 V8.5 M5.5 5.5 V4.5 M7 5.5 V4.5 M8.5 5.5 V4.5',
+    eigene: 'M3 15 L4 11.5 L12.5 3 L15 5.5 L6.5 14 Z M11 4.5 L13.5 7',
+  };
+  return (
+    <svg className="map-icon" viewBox="0 0 18 18" aria-hidden="true">
+      <path d={d[id]} fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

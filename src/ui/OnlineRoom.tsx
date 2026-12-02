@@ -8,7 +8,7 @@ import {
   schattenRoute,
   sperreTargets,
 } from '../game';
-import type { AbilityAction, GameMap, MoveTicket } from '../game';
+import type { AbilityAction, CityId, GameMap, MoveTicket } from '../game';
 import { joinLink, useRoom } from '../online/client';
 import type { RoomConnection } from '../online/client';
 import type { RoomView, SeatView } from '../online/protocol';
@@ -72,7 +72,7 @@ export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
       </div>
     );
   } else if (room.phase === 'lobby') {
-    body = <Lobby room={room} conn={conn} onLeave={onLeave} />;
+    body = <Lobby room={room} city={map.city} conn={conn} onLeave={onLeave} />;
   } else {
     body = <OnlineGame room={room} map={map} conn={conn} onLeave={onLeave} />;
   }
@@ -88,7 +88,7 @@ export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
 
 // ---------- Warteraum ----------
 
-function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; onLeave: () => void }) {
+function Lobby({ room, city, conn, onLeave }: { room: RoomView; city?: CityId; conn: RoomConnection; onLeave: () => void }) {
   const { send } = conn;
   const link = joinLink(room.code);
   const [copied, setCopied] = useState(false);
@@ -150,7 +150,7 @@ function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; 
             ))}
           </div>
         )}
-        <SmallGroupNote detectives={room.detectiveCount} />
+        <SmallGroupNote detectives={room.detectiveCount} city={city} />
 
         {room.host ? (
           <AbilityModeRow mode={abMode} onChange={(m) => send({ t: 'abilities', on: m !== 'aus', random: m !== 'wahl' })} />
@@ -368,6 +368,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
       )}
       <Sidebar
         view={view}
+        city={map.city}
         hour={hour}
         secret={secret}
         selected={selected}

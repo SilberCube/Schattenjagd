@@ -1,13 +1,13 @@
 import { memo, useEffect, useState } from 'react';
-import { coastX, mapHash, riverCenterY, riverHalfWidth } from '../game';
+import { geoOf, mapHash } from '../game';
 import type { GameMap } from '../game';
 import { COLORS, generateCitySvg } from './cityGenerator';
-import { LABELS } from './nebelhafenDecor';
+import { cityLabels } from './cityDecor';
 
 /** Auflösungsfaktor des vorgerenderten Hintergrunds (Kartenpixel → Bildpixel). */
 const RASTER_SCALE = 2;
 /** Bei Änderungen am Stadtbild erhöhen, damit gespeicherte Bilder ersetzt werden. */
-const CITY_VERSION = 'v2-1';
+const CITY_VERSION = 'v3-1';
 const CACHE_NAME = 'schattenjagd-stadtbild';
 
 const memo_ = new Map<string, Promise<string>>();
@@ -20,7 +20,7 @@ const memo_ = new Map<string, Promise<string>>();
  */
 function renderCityImage(map: GameMap): Promise<string> {
   // Inhalt der Karte im Schlüssel: bearbeitete Karten bekommen ihr eigenes Bild.
-  const key = `${CITY_VERSION}-${map.width}x${map.height}-${mapHash({ nodes: map.nodes, edges: map.edges, lines: map.lines ?? [], anchors: {}, schattenStarts: [], detectiveStarts: [] })}`;
+  const key = `${CITY_VERSION}-${map.city ?? 'nebelhafen'}-${map.width}x${map.height}-${mapHash({ nodes: map.nodes, edges: map.edges, lines: map.lines ?? [], anchors: {}, schattenStarts: [], detectiveStarts: [] })}`;
   const hit = memo_.get(key);
   if (hit) return hit;
   const cacheUrl = `/__stadtbild/${key}.png`;
@@ -68,16 +68,6 @@ function renderCityImage(map: GameMap): Promise<string> {
   return job;
 }
 
-function riverPolygon(width: number): string {
-  const top: string[] = [];
-  const bottom: string[] = [];
-  for (let x = -20; x <= width + 20; x += 10) {
-    top.push(`${x},${(riverCenterY(x) - riverHalfWidth(x)).toFixed(1)}`);
-    bottom.unshift(`${x},${(riverCenterY(x) + riverHalfWidth(x)).toFixed(1)}`);
-  }
-  return [...top, ...bottom].join(' ');
-}
-
 /** Hintergrund des Stadtplans (Bild) plus Rahmen, Kompass und Titel. */
 export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
   const { width, height } = map;
@@ -91,7 +81,8 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
     };
   }, [map]);
 
-  const seaX = coastX(120) + (width - coastX(120)) / 2;
+  const geo = geoOf(map);
+  const { compass, title } = geo;
   return (
     <g className="city" pointerEvents="none">
       <defs>
@@ -105,8 +96,6 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
         ) : (
           <>
             <rect width={width} height={height} fill={COLORS.ground} />
-            <polygon points={riverPolygon(width)} fill={COLORS.water} />
-            <rect x={coastX(0)} width={width} height={height} fill={COLORS.water} />
             <text x={width / 2} y={height / 2 - 80} textAnchor="middle" fontSize={22} fill="#8a7d63" fontFamily="Georgia, serif">
               Stadtplan wird gezeichnet …
             </text>
@@ -114,7 +103,7 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
         )}
 
         {/* Kompass */}
-        <g transform={`translate(${seaX.toFixed(0)} 120)`}>
+        <g transform={`translate(${compass.x} ${compass.y})`}>
           <circle r={26} fill="#f3ecda" stroke="#7a6a4e" strokeWidth={1.5} />
           <circle r={20} fill="none" stroke="#b8a886" strokeWidth={0.8} />
           <path d="M0 -22 L6 0 L0 22 L-6 0 Z" fill="#7a6a4e" />
@@ -125,18 +114,18 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
           </text>
         </g>
         <text
-          x={seaX + 6}
-          y={height - 230}
-          fontSize={24}
+          x={title.x}
+          y={title.y}
+          fontSize={title.size}
           fontWeight={700}
           letterSpacing={7}
           textAnchor="middle"
           fill="#2f6488"
           fontFamily="Georgia, 'Times New Roman', serif"
-          transform={`rotate(-90 ${seaX + 6} ${height - 230})`}
+          transform={title.rotate ? `rotate(${title.rotate} ${title.x} ${title.y})` : undefined}
           style={{ paintOrder: 'stroke', stroke: COLORS.water, strokeWidth: 4 }}
         >
-          NEBELHAFEN
+          {geo.name.toUpperCase()}
         </text>
         {/* Maßstab */}
         <g transform={`translate(18 ${height - 18})`}>
@@ -164,10 +153,10 @@ const LABEL_STYLE = {
 } as const;
 
 /** Beschriftungen (Viertel, Wasser, Parks, Wahrzeichen) – über den Straßen, unter den Haltestellen. */
-export const CityLabels = memo(function CityLabels() {
+export const CityLabels = memo(function CityLabels({ map }: { map: GameMap }) {
   return (
     <g className="city-labels" pointerEvents="none" fontFamily="Georgia, 'Times New Roman', serif">
-      {LABELS.map((l, i) => {
+      {cityLabels(geoOf(map)).map((l, i) => {
         const s = LABEL_STYLE[l.kind];
         return (
           <text

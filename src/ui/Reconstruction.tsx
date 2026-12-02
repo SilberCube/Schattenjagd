@@ -11,6 +11,7 @@ const VERB: Record<MoveTicket, string> = {
   rad: 'radelt nach',
   tram: 'nimmt die Tram nach',
   metro: 'fährt mit der Metro nach',
+  seilbahn: 'schwebt mit der Seilbahn nach',
   schatten: 'verschwindet mit einem Schattenticket nach',
 };
 

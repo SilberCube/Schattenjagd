@@ -16,18 +16,19 @@ describe('Runde merken', () => {
   });
 
   it('liest die gespeicherte Runde wieder ein', () => {
-    const p = { ...DEFAULT_PREFS, schattenName: 'Ben', names: ['Vincent', 'Mia', 'D3', 'D4', 'D5'], count: 2, abilityMode: 'wahl' as const };
+    const p = { ...DEFAULT_PREFS, schattenName: 'Ben', names: ['Vincent', 'Mia', 'D3', 'D4', 'D5'], count: 2, abilityMode: 'wahl' as const, map: 'felsenburg' as const };
     savePrefs(p);
     expect(loadPrefs()).toEqual(p);
   });
 
   it('übersteht kaputte oder veraltete Daten', () => {
-    localStorage.setItem('schattenjagd.runde', JSON.stringify({ names: [42, ''], count: 9, abilityMode: 'quatsch', roles: ['sprint', 'gibtsnicht'] }));
+    localStorage.setItem('schattenjagd.runde', JSON.stringify({ names: [42, ''], count: 9, abilityMode: 'quatsch', roles: ['sprint', 'gibtsnicht'], map: 'atlantis' }));
     const p = loadPrefs();
     expect(p.names).toEqual(DEFAULT_PREFS.names);
     expect(p.count).toBe(5);
     expect(p.abilityMode).toBe('aus');
     expect(p.roles.slice(0, 2)).toEqual(['sprint', null]);
+    expect(p.map).toBe('nebelhafen');
     localStorage.setItem('schattenjagd.runde', '{kaputt');
     expect(loadPrefs()).toEqual(DEFAULT_PREFS);
   });

@@ -201,7 +201,7 @@ export function reverseLine(d: MapDraft, lineIndex: number): MapDraft {
   return { ...d, lines: d.lines.map((l, i) => (i === lineIndex ? { ...l, stops: [...l.stops].reverse() } : l)) };
 }
 
-const PREFIX: Record<LineTransport, string> = { tram: 'T', metro: 'M', faehre: 'F' };
+const PREFIX: Record<LineTransport, string> = { tram: 'T', metro: 'M', seilbahn: 'S', faehre: 'F' };
 
 export function addLine(d: MapDraft, transport: LineTransport): { draft: MapDraft; index: number } {
   const prefix = PREFIX[transport];

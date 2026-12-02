@@ -6,6 +6,7 @@ const PREVIEW: [SoundName, string][] = [
   ['rad', 'Rad'],
   ['tram', 'Tram'],
   ['metro', 'Metro'],
+  ['seilbahn', 'Seilbahn'],
   ['schatten', 'Schatten'],
   ['pfiff', 'Gesichtet'],
   ['sieg', 'Gefasst'],

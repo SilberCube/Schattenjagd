@@ -4,7 +4,7 @@ import type { GameMap, GameState, MoveTicket } from '../game';
 import { loadRecords } from './records';
 import { TICKET_COLOR, TICKET_LABEL, playerColor } from './theme';
 
-const TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'schatten'];
+const TICKETS: MoveTicket[] = ['rad', 'tram', 'metro', 'seilbahn', 'schatten'];
 
 const km = (v: number) => `${v.toFixed(1).replace('.', ',')} km`;
 

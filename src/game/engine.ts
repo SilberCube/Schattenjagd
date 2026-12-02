@@ -1,6 +1,6 @@
 import { activeBlocks, controlText, createAbilities, transportsBetween } from './abilities';
 import { createRng, shuffle } from './rng';
-import { DEFAULT_RULES, MAX_DETECTIVES, MIN_DETECTIVES, smallGroupRules } from './rules';
+import { DEFAULT_RULES, MAX_DETECTIVES, MIN_DETECTIVES, rulesFor } from './rules';
 import type { DetectiveAbility, GameMap, GameState, Move, Player, Rules } from './types';
 
 export interface NewGameOptions {
@@ -21,7 +21,8 @@ export function createGame(map: GameMap, opts: NewGameOptions): GameState {
   }
   if (count > map.detectiveStarts.length) throw new Error('Zu wenige Startfelder für Detektive.');
 
-  const rules: Rules = { ...DEFAULT_RULES, ...smallGroupRules(count), ...opts.rules };
+  // Grundregeln, dann Stadt und Gruppengröße, zuletzt ausdrücklich gesetzte Regeln
+  const rules: Rules = { ...DEFAULT_RULES, ...rulesFor(map.city ?? 'nebelhafen', count), ...opts.rules };
   const rng = createRng(opts.seed ?? Date.now());
   const schattenStart = shuffle(rng, map.schattenStarts)[0];
   const detectiveStarts = shuffle(rng, map.detectiveStarts).slice(0, count);

@@ -3,10 +3,13 @@
  * stehen, vom Karten-Editor exportiert oder in einem Spielstand mitgespeichert werden.
  * Läuft auch unter Node (npm run map, Vite-Plugin), daher Imports mit .ts-Endung.
  */
-import { MAP_HEIGHT, MAP_WIDTH, riverCenterY } from './geography.ts';
-import type { Connection, Edge, GameMap, MapNode, TransitLine } from './types.ts';
+import { cityGeo, cityIdFromName, isCityId } from './cities.ts';
+import { riverCenterY } from './geography.ts';
+import type { CityId, Connection, Edge, GameMap, MapNode, TransitLine } from './types.ts';
 
 export interface MapData {
+  /** Stadt (Geografie und Regeln); fehlt = aus dem Namen oder Nebelhafen */
+  city?: CityId;
   nodes: MapNode[];
   edges: Edge[];
   lines: TransitLine[];
@@ -15,7 +18,7 @@ export interface MapData {
   detectiveStarts: number[];
 }
 
-/** Baut aus Kartendaten die Spielkarte (Geografie von Nebelhafen). */
+/** Baut aus Kartendaten die Spielkarte. */
 export function buildGameMap(data: MapData, name: string): GameMap {
   const adjacency: Record<number, Connection[]> = {};
   for (const n of data.nodes) adjacency[n.id] = [];
@@ -23,12 +26,15 @@ export function buildGameMap(data: MapData, name: string): GameMap {
     adjacency[e.a].push({ to: e.b, transport: e.transport });
     adjacency[e.b].push({ to: e.a, transport: e.transport });
   }
+  const city: CityId = data.city ?? cityIdFromName(name) ?? 'nebelhafen';
+  const geo = cityGeo(city);
   const river: [number, number][] = [];
-  for (let x = -20; x <= MAP_WIDTH; x += 20) river.push([x, riverCenterY(x)]);
+  if (city === 'nebelhafen') for (let x = -20; x <= geo.width; x += 20) river.push([x, riverCenterY(x)]);
   return {
     name,
-    width: MAP_WIDTH,
-    height: MAP_HEIGHT,
+    city,
+    width: geo.width,
+    height: geo.height,
     nodes: data.nodes,
     edges: data.edges,
     adjacency,
@@ -50,7 +56,7 @@ export function mapHash(data: MapData): string {
   return (h >>> 0).toString(36);
 }
 
-const TRANSPORTS = new Set(['rad', 'tram', 'metro', 'faehre']);
+const TRANSPORTS = new Set(['rad', 'tram', 'metro', 'seilbahn', 'faehre']);
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const isIntArr = (v: unknown): v is number[] => Array.isArray(v) && v.every(isInt);
 
@@ -90,7 +96,7 @@ export function parseMapData(raw: unknown): MapData {
   const lines: TransitLine[] = Array.isArray(r.lines)
     ? (r.lines as unknown[]).map((l) => {
         const o = l as Record<string, unknown>;
-        if (!o || typeof o.name !== 'string' || !['tram', 'metro', 'faehre'].includes(o.transport as string) || !isIntArr(o.stops)) {
+        if (!o || typeof o.name !== 'string' || !['tram', 'metro', 'seilbahn', 'faehre'].includes(o.transport as string) || !isIntArr(o.stops)) {
           fail('ungültige Linie');
         }
         (o.stops as number[]).forEach(known);
@@ -104,7 +110,9 @@ export function parseMapData(raw: unknown): MapData {
   if (!isIntArr(r.schattenStarts) || !isIntArr(r.detectiveStarts)) fail('Startfelder fehlen');
   (r.schattenStarts as number[]).forEach(known);
   (r.detectiveStarts as number[]).forEach(known);
+  if (r.city !== undefined && !isCityId(r.city)) fail('unbekannte Stadt');
   return {
+    ...(r.city !== undefined ? { city: r.city as CityId } : {}),
     nodes,
     edges,
     lines,
@@ -145,6 +153,7 @@ export const DETECTIVE_STARTS = ${json(m.detectiveStarts)};
 /** Kartendaten einer Spielkarte (Umkehrung von buildGameMap). */
 export function mapDataOf(map: GameMap): MapData {
   return {
+    ...(map.city ? { city: map.city } : {}),
     nodes: map.nodes,
     edges: map.edges,
     lines: map.lines ?? [],
