@@ -43,9 +43,10 @@ export interface TrailLine {
 
 export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, dim, hour, children, onTap }: BoardProps) {
   const zp = useZoomPan(map.width, map.height);
+  const names = view.players.map((p) => p.name);
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
   const targetSet = new Set(targets);
-  const activeColor = activeIndex === null ? '#fff' : activeIndex === 0 ? '#ff2e4d' : playerColor(activeIndex);
+  const activeColor = activeIndex === null ? '#fff' : activeIndex === 0 ? '#ff2e4d' : playerColor(activeIndex, names);
   const stationTypes = (id: number) => new Set(map.adjacency[id].map((c) => c.transport));
 
   return (
@@ -129,16 +130,17 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
               pointerEvents="none"
               style={{ transform: `translate(${n.x}px, ${n.y}px)` }}
             >
-              <Piece index={i} ghost={ghost} active={active} ghostRound={ghostRound} />
+              <Piece index={i} color={playerColor(i, names)} ghost={ghost} active={active} ghostRound={ghostRound} />
             </g>
           );
         })}
       </svg>
-      <div className="zoom-controls">
-        <button onClick={() => zp.zoomBy(1 / 1.4)} aria-label="Hineinzoomen">＋</button>
-        <button onClick={() => zp.zoomBy(1.4)} aria-label="Herauszoomen">－</button>
-        {zp.zoomed && <button onClick={zp.reset} aria-label="Ganze Karte">⤢</button>}
-      </div>
+      {/* Zoomen per Finger oder Mausrad; nur wenn hineingezoomt ist, ein kleiner Knopf zurück zur ganzen Karte */}
+      {zp.zoomed && (
+        <div className="zoom-controls compact">
+          <button onClick={zp.reset} aria-label="Ganze Karte" title="Ganze Karte">⤢</button>
+        </div>
+      )}
       {children}
     </div>
   );
@@ -224,6 +226,7 @@ function shade(hex: string, t: number): string {
 
 interface PieceProps {
   index: number;
+  color: string;
   ghost: boolean;
   active: boolean;
   ghostRound?: number | null;
@@ -234,9 +237,9 @@ interface PieceProps {
  * Körper und Kopf, Glanzlicht, weicher Schlagschatten. Sie steht über dem Haltestellenschild
  * (die Nummer bleibt lesbar), dazu ein Farbring um das Schild.
  */
-function Piece({ index, ghost, active, ghostRound }: PieceProps) {
+function Piece({ index, color, ghost, active, ghostRound }: PieceProps) {
   const schatten = index === 0;
-  const base = playerColor(index);
+  const base = color;
   // Der Schatten ist fast schwarz – etwas aufhellen, damit die Rundung sichtbar wird.
   const mid = schatten ? '#2a2d36' : base;
   const light = shade(mid, schatten ? 0.35 : 0.55);

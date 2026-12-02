@@ -23,9 +23,26 @@ export const TRANSPORT_COLOR: Record<Transport, string> = {
   faehre: 'var(--faehre)',
 };
 
-const DETECTIVE_COLORS = ['#4f8cff', '#ff5fa2', '#ffe14d', '#f4f4f4', '#ff6b3d'];
+export const SCHATTEN_COLOR = '#0b0c10';
+export const INDIGO = '#7b00ff';
+const DETECTIVE_COLORS = [INDIGO, '#4f8cff', '#ff5fa2', '#ffe14d', '#f4f4f4', '#ff6b3d'];
 
-/** Farbe einer Figur; Index 0 ist der Schatten. */
-export function playerColor(index: number): string {
-  return index === 0 ? '#0b0c10' : DETECTIVE_COLORS[(index - 1) % DETECTIVE_COLORS.length];
+/** Vincent spielt immer in Neon-Indigo. */
+const isVincent = (name: string | undefined) => /^vinc(ent)?$/i.test((name ?? '').trim());
+
+/**
+ * Farben aller Figuren; `names[0]` ist der Schatten. Der erste Detektiv namens „Vincent“ oder „Vinc“
+ * bekommt Indigo, die übrigen die restlichen Farben der Reihe nach.
+ */
+export function playerColors(names: readonly string[]): string[] {
+  const vinc = names.findIndex((n, i) => i > 0 && isVincent(n));
+  const rest = vinc > 0 ? DETECTIVE_COLORS.filter((c) => c !== INDIGO) : DETECTIVE_COLORS;
+  let k = 0;
+  return names.map((_, i) => (i === 0 ? SCHATTEN_COLOR : i === vinc ? INDIGO : rest[k++ % rest.length]));
+}
+
+/** Farbe einer Figur; Index 0 ist der Schatten. `names` sind alle Spielernamen in Platzreihenfolge. */
+export function playerColor(index: number, names: readonly string[]): string {
+  const all = playerColors(names.length > index ? names : [...names, ...Array<string>(index + 1 - names.length).fill('')]);
+  return all[index];
 }

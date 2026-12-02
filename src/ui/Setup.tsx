@@ -6,6 +6,7 @@ import { CODE_ALPHABET, CODE_LENGTH, isRoomCode } from '../online/protocol';
 import { AbilityHelp, AbilityModeRow, RoleSelect, completeRoles, randomRoles } from './Abilities';
 import type { AbilityMode } from './Abilities';
 import { Collapse } from './Collapse';
+import { DeskScene } from './DeskScene';
 import { LogoMark } from './Paper';
 import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
@@ -44,6 +45,8 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   const [busy, setBusy] = useState(false);
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const previousRoom = lastRoom();
+  // Farben richten sich nach den Namen (Vincent spielt immer Indigo)
+  const colorNames = [schattenName, ...names.slice(0, count)];
 
   const start = () =>
     onStart(
@@ -78,6 +81,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
 
   return (
     <div className="setup">
+      <DeskScene />
       <div className="setup-card">
         <div className="stamp cover">Streng geheim</div>
         <div className="file-no">Akte Nr. 0417 · Polizei Nebelhafen</div>
@@ -128,7 +132,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
             )}
 
             <label className="field">
-              <span className="dot" style={{ background: playerColor(0), borderColor: 'var(--blut)' }} />
+              <span className="dot" style={{ background: playerColor(0, colorNames), borderColor: 'var(--blut)' }} />
               <span className="field-label">Schatten</span>
               <input value={schattenName} onChange={(e) => setSchattenName(e.target.value)} maxLength={16} />
             </label>
@@ -145,7 +149,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
             {names.map((name, i) => (
               <div key={i} className={i < count ? 'det-row' : 'det-row off'} onClick={i < count ? undefined : () => setCount(i + 1)}>
                 <label className="field">
-                  <span className="dot" style={{ background: playerColor(i + 1) }} />
+                  <span className="dot" style={{ background: playerColor(i + 1, colorNames) }} />
                   <span className="field-label">{i + 1}</span>
                   <input
                     value={name}
@@ -160,6 +164,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
                     <RoleSelect
                       value={roles[i]}
                       taken={roles.slice(0, count)}
+                      owners={names.slice(0, count)}
                       onChange={(r) => setRoles((prev) => prev.map((x, j) => (j === i ? r : x)))}
                     />
                   </div>

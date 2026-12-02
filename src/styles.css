@@ -46,8 +46,8 @@
   --f-type: 'Special Elite', 'Courier New', Courier, monospace;
   --f-body: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
 
-  --desk-bg: repeating-linear-gradient(93deg, #ffffff06 0 2px, transparent 2px 11px),
-    repeating-linear-gradient(89deg, #00000014 0 1px, transparent 1px 23px), radial-gradient(ellipse at 40% 30%, #3b2a1f, #1c130d 80%);
+  /* Schreibtisch im Licht einer Lampe: warm in der Mitte, dunkel zu den Rändern */
+  --desk-bg: radial-gradient(ellipse 75% 65% at 50% 55%, #6b4a30 0%, #3d2a1c 48%, #1a110b 85%, #120b07 100%);
   --paper-bg: radial-gradient(circle at 15% 8%, #fffaf0aa, transparent 45%), radial-gradient(circle at 90% 95%, #c8b08055, transparent 55%), var(--paper);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -94,10 +94,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .stamp.green { color: var(--gruen); border-color: var(--gruen); }
 
 /* ---------- Startseite: Aktendeckel ---------- */
-.setup { height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px 16px 16px; overflow: auto; }
+.setup { height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px 16px 16px; overflow: auto; scrollbar-gutter: stable both-edges; }
 .setup > .setup-card { margin: auto 0; }
 .setup-card {
-  position: relative; width: min(480px, 100%); padding: 30px 28px 22px; border-radius: 0 6px 6px 6px;
+  position: relative; z-index: 1; width: min(480px, 100%); padding: 30px 28px 22px; border-radius: 0 6px 6px 6px;
   background: radial-gradient(circle at 20% 0%, #e7cb90, transparent 60%), var(--manila);
   box-shadow: 0 1px 0 #f3dca8 inset, 0 24px 50px #000a, 0 2px 0 var(--manila-2);
 }
@@ -156,6 +156,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   width: 46px; height: 46px; background: var(--paper-3); color: var(--ink); font-size: 22px; border: 1.5px solid var(--ink);
   box-shadow: 0 3px 0 var(--ink), 0 6px 14px #0006;
 }
+.zoom-controls.compact button { width: 36px; height: 36px; font-size: 18px; box-shadow: 0 2px 0 var(--ink), 0 4px 10px #0005; }
 
 /* Seitenleiste: ein Blatt aus der Akte */
 .sidebar {
@@ -511,15 +512,51 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 
 /* ---------- Spezialfähigkeiten: Setup und Lobby ---------- */
-.role-row { margin: -4px 0 8px 52px; }
+.role-row { margin: -6px 0 10px; }
+.role-row .role-badge { margin-left: 116px; width: calc(100% - 116px); }
 .seat-role { list-style: none; margin: 0 0 0 30px; }
 .seat-role .collapse > div > * { margin-bottom: 8px; }
 .seat.off { opacity: 0.35; transition: opacity 0.25s ease; }
 .seat.off.can-add { cursor: pointer; }
 .seat.off.can-add:hover { opacity: 0.55; }
-.role-select {
-  width: 100%; max-width: 320px; background: var(--paper-3); color: var(--ink); border: 1px solid var(--rule);
-  font-family: var(--f-type); font-size: 13px; padding: 6px 8px; border-radius: 2px;
+/* Rollenwahl: Dienstmarke + aufklappbare Rollenkarten */
+.role-pick { width: 100%; }
+/* Wie eine Formularzeile der Akte: kein Kasten, nur eine feine Linie */
+.role-badge {
+  display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 36px; padding: 6px 4px 5px;
+  background: transparent; color: var(--ink); border: none; border-bottom: 1px dotted var(--ink-soft); border-radius: 0;
+  text-align: left; cursor: pointer; transition: border-color 0.2s ease;
+}
+.role-badge:hover:not(:disabled) { border-bottom-color: var(--ink); }
+.role-pick.open .role-badge { border-bottom: 1px solid var(--blut); }
+.role-badge:disabled { cursor: default; border-bottom-color: transparent; }
+.role-badge-arrow { display: inline-block; font-size: 11px; color: var(--ink-soft); transition: transform 0.25s ease; }
+.role-pick.open .role-badge-arrow { transform: rotate(180deg); }
+.role-badge-label { font-family: var(--f-type); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); }
+.role-badge-name { flex: 1; font-family: var(--f-head); font-size: 17px; line-height: 1.2; }
+.role-badge-name.random { font-style: italic; color: var(--ink-soft); }
+.role-badge-skill { font-family: var(--f-type); font-size: 12px; color: var(--blut); margin-left: 4px; white-space: nowrap; }
+.role-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 8px 0 4px; }
+.role-card {
+  position: relative; display: flex; flex-direction: column; gap: 3px; padding: 9px 10px 10px; text-align: left;
+  background: var(--paper-3); color: var(--ink); border: 1px solid var(--rule); border-radius: 2px; cursor: pointer;
+  box-shadow: 0 1px 0 #0000001a; transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.role-card:hover:not(:disabled) { border-color: var(--ink); box-shadow: 0 2px 6px #0000002a; }
+.role-card.chosen { border: 2px solid var(--ink); padding: 8px 9px 9px; background: #fffaf0; }
+.role-card.chosen::after {
+  content: 'gewählt'; align-self: flex-start; margin-top: 4px; padding: 1px 5px; font-family: var(--f-type); font-size: 10px;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--blut); border: 1.5px solid var(--blut); border-radius: 2px;
+}
+.role-card.taken { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+.role-card.random { border-style: dashed; }
+.role-card-role { font-family: var(--f-head); font-size: 16px; line-height: 1.15; hyphens: auto; }
+.role-card-skill { font-family: var(--f-type); font-size: 12px; color: var(--blut); }
+.role-card-text { font-family: var(--f-body); font-size: 12px; line-height: 1.35; color: var(--ink-soft); }
+.role-card-owner { margin-top: 2px; font-family: var(--f-type); font-size: 11px; color: var(--ink); }
+@media (max-width: 520px) {
+  .role-row .role-badge { margin-left: 30px; width: calc(100% - 30px); }
+  .role-cards { grid-template-columns: 1fr 1fr; }
 }
 .ability-row .chip.wide { padding: 0 10px; font-size: 14px; }
 .dice-btn { display: block; margin: 0 0 8px auto; }
@@ -579,3 +616,46 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Zugeklappte Abschnitte sollen auch keinen Abstand der Leiste (gap) übrig lassen */
 .sidebar > .collapse { margin-top: -16px; }
 .sidebar > .collapse > div > section { padding-top: 16px; }
+
+/* ---------- Hintergrund-Szene: Pinnwand + Ermittlerschreibtisch (Startseite, Lobby) ---------- */
+.desk-scene { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.desk-scene svg { position: absolute; display: block; overflow: visible; }
+.sc-type { font-family: var(--f-type); }
+.sc-head { font-family: var(--f-head); }
+
+/* Pinnwand: grüner Filz im Holzrahmen am oberen Rand */
+.scene-board {
+  position: absolute; left: 0; right: 0; top: 0; height: 158px;
+  background: radial-gradient(#ffffff0a 1px, transparent 1.5px) 0 0 / 7px 7px, linear-gradient(#1f2b25, #2a3a31);
+  border-bottom: 9px solid #5a3d27; box-shadow: 0 1px 0 #8a623f inset, 0 10px 22px #000a;
+}
+.board-left { left: max(1.5%, 8px); top: 6px; width: 300px; height: 140px; }
+.board-right { right: max(1.5%, 8px); top: 6px; width: 300px; height: 140px; }
+.scene-string { left: calc(max(1.5%, 8px) + 292px); right: calc(max(1.5%, 8px) + 292px); top: 16px; height: 40px; width: auto; }
+.scene-swing { transform-box: fill-box; transform-origin: 50% 0; animation: scene-swing 6s ease-in-out infinite; }
+@keyframes scene-swing { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+
+/* Schreibtisch */
+.prop-cup { left: 3%; bottom: 3%; width: 180px; height: 180px; }
+.prop-matches { left: calc(3% + 170px); bottom: 2%; width: 110px; height: 80px; }
+.prop-clip { left: 4%; top: 44%; width: 60px; height: 24px; transform: rotate(-12deg); }
+.prop-tickets { right: 3%; bottom: 4%; width: 220px; height: 190px; }
+.steam { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; opacity: 0; animation: scene-steam 3.4s ease-in-out infinite; }
+.steam.s2 { animation-delay: 1.6s; }
+@keyframes scene-steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 0.45; } 100% { opacity: 0; transform: translateY(-16px); } }
+
+/* Ab und zu geht draußen jemand am Fenster vorbei – sein Schatten wandert über den Tisch */
+.scene-passer { position: absolute; left: 0; bottom: 0; height: 75%; width: 30vh; opacity: 0.22; animation: scene-pass 28s linear infinite; }
+.scene-passer svg { position: static; width: 100%; height: 100%; fill: #000; }
+@keyframes scene-pass { 0% { transform: translateX(-40vh); } 45%, 100% { transform: translateX(calc(100vw + 10vh)); } }
+
+@media (max-width: 760px) {
+  .scene-board { height: 120px; }
+  .board-left, .board-right { width: 230px; height: 108px; }
+  .scene-string { display: none; }
+  .prop-matches, .prop-clip { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-swing, .steam, .scene-passer { animation: none; }
+  .scene-passer { display: none; }
+}

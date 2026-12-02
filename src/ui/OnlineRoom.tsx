@@ -27,6 +27,7 @@ import { recordGame } from './records';
 import { MoveTransition } from './MoveTransition';
 import { useGameHour } from './daytime';
 import { useGameSounds } from './useGameSounds';
+import { DeskScene } from './DeskScene';
 import { playerColor } from './theme';
 import { useWakeLock } from './useWakeLock';
 
@@ -46,6 +47,7 @@ export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
   if (status === 'unbekannt') {
     body = (
       <div className="setup">
+        <DeskScene />
         <div className="setup-card">
           <h2>Raum {code} nicht gefunden</h2>
           <p className="muted">Der Code stimmt nicht, oder der Raum ist abgelaufen (nach 3 Tagen ohne Zug).</p>
@@ -58,6 +60,7 @@ export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
   } else if (!room || !map) {
     body = (
       <div className="setup">
+        <DeskScene />
         <div className="setup-card">
           <h2>Raum {code}</h2>
           <p className="muted">{status === 'getrennt' ? 'Server nicht erreichbar – versuche es weiter …' : 'Verbinde …'}</p>
@@ -111,9 +114,11 @@ function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; 
   const takeAllDetectives = () => {
     for (const s of room.seats) if (s.index > 0 && !s.taken) send({ t: 'claim', seat: s.index });
   };
+  const seatNames = room.seats.slice(0, room.detectiveCount + 1).map((s) => s.name);
 
   return (
     <div className="setup">
+      <DeskScene />
       <div className="setup-card lobby">
         <div className="lobby-head">
           <div>
@@ -158,13 +163,14 @@ function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; 
         <ul className="seats">
           {room.seats.map((s) => (
             <Fragment key={s.index}>
-              <SeatRow seat={s} host={room.host} send={send} blocked={s.index === 0 ? mineCount > 0 : room.seats[0].mine} />
+              <SeatRow seat={s} seatNames={seatNames} host={room.host} send={send} blocked={s.index === 0 ? mineCount > 0 : room.seats[0].mine} />
               {s.index > 0 && (
                 <li className="seat-role">
                   <Collapse open={abMode === 'wahl'}>
                     <RoleSelect
                       value={ab.roles[s.index]}
                       taken={takenRoles}
+                      owners={seatNames.slice(1)}
                       disabled={!s.mine && !room.host}
                       onChange={(role) => send({ t: 'role', seat: s.index, role })}
                     />
@@ -180,7 +186,7 @@ function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; 
                 className={room.host ? 'seat off can-add' : 'seat off'}
                 onClick={room.host ? () => send({ t: 'count', detectives: i }) : undefined}
               >
-                <span className="dot" style={{ background: playerColor(i) }} />
+                <span className="dot" style={{ background: playerColor(i, seatNames) }} />
                 <span className="seat-name">Detektiv {i}</span>
                 <span className="seat-status">nicht dabei</span>
                 <span className="small-btn" />
@@ -219,7 +225,7 @@ function Lobby({ room, conn, onLeave }: { room: RoomView; conn: RoomConnection; 
   );
 }
 
-function SeatRow({ seat, host, send, blocked }: { seat: SeatView; host: boolean; send: RoomConnection['send']; blocked: boolean }) {
+function SeatRow({ seat, seatNames, host, send, blocked }: { seat: SeatView; seatNames: string[]; host: boolean; send: RoomConnection['send']; blocked: boolean }) {
   const [name, setName] = useState(seat.name);
   const editing = useRef(false);
   useEffect(() => {
@@ -232,7 +238,7 @@ function SeatRow({ seat, host, send, blocked }: { seat: SeatView; host: boolean;
   };
   return (
     <li className={seat.mine ? 'seat mine' : 'seat'}>
-      <span className="dot" style={{ background: playerColor(seat.index), borderColor: seat.index === 0 ? 'var(--blut)' : undefined }} />
+      <span className="dot" style={{ background: playerColor(seat.index, seatNames), borderColor: seat.index === 0 ? 'var(--blut)' : undefined }} />
       {canEdit ? (
         <input
           value={name}

@@ -42,7 +42,7 @@ export function CaseFile({ map, state, onClose }: { map: GameMap; state: GameSta
             {st.players.map((p) => (
               <tr key={p.index}>
                 <td className="casefile-name">
-                  <span className="dot" style={{ background: playerColor(p.index), borderColor: p.index === 0 ? 'var(--blut)' : undefined }} />
+                  <span className="dot" style={{ background: playerColor(p.index, state.players.map((q) => q.name)), borderColor: p.index === 0 ? 'var(--blut)' : undefined }} />
                   {p.name}
                 </td>
                 <td>{p.moves}</td>

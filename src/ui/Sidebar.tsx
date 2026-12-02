@@ -61,6 +61,7 @@ export function Sidebar({
   const current = view.players[view.turn];
   const isSchatten = view.turn === 0;
   const nextReveal = view.rules.revealRounds.find((r) => r > view.round);
+  const names = view.players.map((p) => p.name);
 
   return (
     <aside className="sidebar">
@@ -78,9 +79,9 @@ export function Sidebar({
       </div>
 
       {running ? (
-        <section className="turn-card" style={{ borderColor: playerColor(view.turn) }}>
+        <section className="turn-card" style={{ borderColor: playerColor(view.turn, names) }}>
           <div className="turn-title">
-            <span className="dot" style={{ background: playerColor(view.turn), borderColor: isSchatten ? 'var(--blut)' : undefined }} />
+            <span className="dot" style={{ background: playerColor(view.turn, names), borderColor: isSchatten ? 'var(--blut)' : undefined }} />
             <span>{current.name} ist am Zug</span>
           </div>
           {/* Alles, was kommt und geht, klappt weich auf und zu – die Leiste springt nicht */}
@@ -161,7 +162,7 @@ export function Sidebar({
             const shown: TicketType[] = i === 0 && !secret ? ['schatten', 'doppel'] : i === 0 ? [...MOVE_TICKETS, 'doppel'] : ['rad', 'tram', 'metro'];
             return (
               <li key={p.id} className={i === view.turn && running ? 'active' : ''}>
-                <span className="dot" style={{ background: playerColor(i), borderColor: i === 0 ? 'var(--blut)' : undefined }} />
+                <span className="dot" style={{ background: playerColor(i, names), borderColor: i === 0 ? 'var(--blut)' : undefined }} />
                 <span className="pname">
                   {p.name}
                   {i > 0 && p.position !== UNKNOWN && <span className="type">Feld {p.position}</span>}

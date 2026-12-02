@@ -25,33 +25,79 @@ export function AbilityModeRow({ mode, onChange, disabled }: { mode: AbilityMode
   );
 }
 
-/** Auswahl der Rolle für einen Detektiv; schon vergebene Rollen sind ausgegraut. */
+/**
+ * Rollenwahl für einen Detektiv: eine Dienstmarke mit der aktuellen Rolle, darunter klappen
+ * Rollenkarten auf. Schon vergebene Rollen sind blass und nennen, wer sie hat.
+ * `taken` und `owners` sind nach Detektiv geordnet (Platz 0 = Detektiv 1).
+ */
 export function RoleSelect({
   value,
   taken,
+  owners = [],
   onChange,
   disabled,
 }: {
   value: DetectiveAbility | null;
   taken: (DetectiveAbility | null)[];
+  owners?: string[];
   onChange: (r: DetectiveAbility | null) => void;
   disabled?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const pick = (r: DetectiveAbility | null) => {
+    onChange(r);
+    setOpen(false);
+  };
+  const info = value ? ABILITY_INFO[value] : null;
+
   return (
-    <select
-      className="role-select"
-      value={value ?? ''}
-      disabled={disabled}
-      aria-label="Rolle"
-      onChange={(e) => onChange((e.target.value || null) as DetectiveAbility | null)}
-    >
-      <option value="">Zufällige Rolle</option>
-      {DETECTIVE_ABILITIES.map((a) => (
-        <option key={a} value={a} disabled={a !== value && taken.includes(a)}>
-          {ABILITY_INFO[a].role} – {ABILITY_INFO[a].name}
-        </option>
-      ))}
-    </select>
+    <div className={open ? 'role-pick open' : 'role-pick'}>
+      <button
+        className="role-badge"
+        disabled={disabled}
+        aria-expanded={open}
+        aria-label={`Rolle: ${info ? info.role : 'zufällig'}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="role-badge-label">Rolle</span>
+        {info ? (
+          <span className="role-badge-name">
+            {info.role} <span className="role-badge-skill">{info.name}</span>
+          </span>
+        ) : (
+          <span className="role-badge-name random">wird ausgelost</span>
+        )}
+        {!disabled && <span className="role-badge-arrow" aria-hidden="true">▼</span>}
+      </button>
+      <Collapse open={open && !disabled}>
+        <div className="role-cards" role="radiogroup" aria-label="Rolle wählen">
+          <button className={value === null ? 'role-card random chosen' : 'role-card random'} role="radio" aria-checked={value === null} onClick={() => pick(null)}>
+            <span className="role-card-role">Zufall</span>
+            <span className="role-card-skill">Los ziehen</span>
+            <span className="role-card-text">Beim Start wird eine der freien Rollen ausgelost.</span>
+          </button>
+          {DETECTIVE_ABILITIES.map((a) => {
+            const owner = a !== value ? taken.indexOf(a) : -1;
+            const chosen = a === value;
+            return (
+              <button
+                key={a}
+                className={chosen ? 'role-card chosen' : owner >= 0 ? 'role-card taken' : 'role-card'}
+                role="radio"
+                aria-checked={chosen}
+                disabled={owner >= 0}
+                onClick={() => pick(a)}
+              >
+                <span className="role-card-role">{ABILITY_INFO[a].role}</span>
+                <span className="role-card-skill">{ABILITY_INFO[a].name}</span>
+                <span className="role-card-text">{ABILITY_INFO[a].text}</span>
+                {owner >= 0 && <span className="role-card-owner">bei {owners[owner] || `Detektiv ${owner + 1}`}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </Collapse>
+    </div>
   );
 }
 

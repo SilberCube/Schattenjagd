@@ -43,6 +43,7 @@ export function Reconstruction({ map, state, onClose }: Props) {
   const [playing, setPlaying] = useState(true);
   const frame = useMemo(() => replayFrame(state, step), [state, step]);
   const atEnd = step >= trail.length;
+  const names = state.players.map((p) => p.name);
 
   useEffect(() => {
     if (!playing) return;
@@ -83,7 +84,7 @@ export function Reconstruction({ map, state, onClose }: Props) {
       dim
       trails={[
         // Detektive unten, der Schatten obenauf
-        ...frame.paths.slice(1).map((points, i) => ({ color: playerColor(i + 1), points, fresh: frame.entry?.player === i + 1 })),
+        ...frame.paths.slice(1).map((points, i) => ({ color: playerColor(i + 1, names), points, fresh: frame.entry?.player === i + 1 })),
         { color: '#e3263f', points: frame.paths[0], schatten: true, fresh: frame.entry?.player === 0 },
       ]}
       onTap={() => {}}
@@ -96,7 +97,7 @@ export function Reconstruction({ map, state, onClose }: Props) {
           </span>
         </div>
         <p className="replay-report">
-          {frame.entry && <span className="dot" style={{ background: playerColor(frame.entry.player), borderColor: frame.entry.player === 0 ? 'var(--blut)' : undefined }} />}
+          {frame.entry && <span className="dot" style={{ background: playerColor(frame.entry.player, names), borderColor: frame.entry.player === 0 ? 'var(--blut)' : undefined }} />}
           {report(state, frame.entry, atEnd && step > 0)}
         </p>
         <input
