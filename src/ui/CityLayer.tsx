@@ -3,11 +3,16 @@ import { geoOf, mapHash } from '../game';
 import type { GameMap } from '../game';
 import { COLORS, generateCitySvg } from './cityGenerator';
 import { cityLabels } from './cityDecor';
+import { inkHex, inkify } from './inkStyle';
+
+/** Tusche-Töne für Vektor-Teile über dem Stadtbild */
+const INK_PAPER = inkHex('#f7f2e6');
+const INK_WATER = inkHex(COLORS.water);
 
 /** Auflösungsfaktor des vorgerenderten Hintergrunds (Kartenpixel → Bildpixel). */
 const RASTER_SCALE = 2;
 /** Bei Änderungen am Stadtbild erhöhen, damit gespeicherte Bilder ersetzt werden. */
-const CITY_VERSION = 'v3-1';
+const CITY_VERSION = 'v4-1';
 const CACHE_NAME = 'schattenjagd-stadtbild';
 
 const memo_ = new Map<string, Promise<string>>();
@@ -45,6 +50,10 @@ function renderCityImage(map: GameMap): Promise<string> {
       const ctx = canvas.getContext('2d');
       if (!ctx) return svgUrl;
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // Stil „Tuschekarte“: Sepia auf altem Papier
+      const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      inkify(px);
+      ctx.putImageData(px, 0, 0);
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
       if (!blob) return svgUrl;
       URL.revokeObjectURL(svgUrl);
@@ -95,7 +104,7 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
           <image href={url} x={0} y={0} width={width} height={height} preserveAspectRatio="none" />
         ) : (
           <>
-            <rect width={width} height={height} fill={COLORS.ground} />
+            <rect width={width} height={height} fill={INK_PAPER} />
             <text x={width / 2} y={height / 2 - 80} textAnchor="middle" fontSize={22} fill="#8a7d63" fontFamily="Georgia, serif">
               Stadtplan wird gezeichnet …
             </text>
@@ -120,10 +129,10 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
           fontWeight={700}
           letterSpacing={7}
           textAnchor="middle"
-          fill="#2f6488"
+          fill="#3e4a44"
           fontFamily="Georgia, 'Times New Roman', serif"
           transform={title.rotate ? `rotate(${title.rotate} ${title.x} ${title.y})` : undefined}
-          style={{ paintOrder: 'stroke', stroke: COLORS.water, strokeWidth: 4 }}
+          style={{ paintOrder: 'stroke', stroke: INK_WATER, strokeWidth: 4 }}
         >
           {geo.name.toUpperCase()}
         </text>
@@ -146,10 +155,10 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
 });
 
 const LABEL_STYLE = {
-  district: { fill: '#6e5d40', weight: 700, spacing: 4, italic: false, halo: '#f7f2e6' },
-  water: { fill: '#2f6488', weight: 500, spacing: 3, italic: true, halo: COLORS.water },
-  park: { fill: '#3f6a2c', weight: 600, spacing: 0.5, italic: true, halo: '#c4dda6' },
-  landmark: { fill: '#4d4232', weight: 700, spacing: 0.5, italic: false, halo: '#f7f2e6' },
+  district: { fill: '#5c4428', weight: 700, spacing: 4, italic: false, halo: INK_PAPER },
+  water: { fill: '#34423d', weight: 500, spacing: 3, italic: true, halo: INK_WATER },
+  park: { fill: '#4a4426', weight: 600, spacing: 0.5, italic: true, halo: inkHex('#c4dda6') },
+  landmark: { fill: '#3f2e1c', weight: 700, spacing: 0.5, italic: false, halo: INK_PAPER },
 } as const;
 
 /** Beschriftungen (Viertel, Wasser, Parks, Wahrzeichen) – über den Straßen, unter den Haltestellen. */

@@ -160,10 +160,35 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
     `<circle cx="${f(lx)}" cy="${f(ly - 20)}" r="4.5" fill="#f7d35a" stroke="#8a6d1c" stroke-width="0.8"/>` +
     `<circle cx="${f(lx)}" cy="${f(ly - 20)}" r="13" fill="none" stroke="#f7d35a" stroke-width="1" stroke-dasharray="2 3"/>`;
 
-  const tree = (x: number, y: number, r: number) =>
-    `<circle cx="${f(x + r * 0.35)}" cy="${f(y + r * 0.45)}" r="${f(r)}" fill="rgba(20,50,10,0.22)"/>` +
-    `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${COLORS.treeDark}"/>` +
-    `<circle cx="${f(x - r * 0.28)}" cy="${f(y - r * 0.3)}" r="${f(r * 0.6)}" fill="${COLORS.treeLight}"/>`;
+  // Geländehöhe (nur Bergstädte): oben Nadelwald, Fels und Geröll, weniger Häuser
+  const elev = (p: Pt) => geo.elevation?.(p) ?? 0;
+  const ramp = (h: number, from: number, to: number) => Math.min(1, Math.max(0, (h - from) / (to - from)));
+  const steep = (p: Pt) => {
+    if (!geo.elevation) return 0;
+    const dx = elev([p[0] + 3, p[1]]) - elev([p[0] - 3, p[1]]);
+    const dy = elev([p[0], p[1] + 3]) - elev([p[0], p[1] - 3]);
+    return (Math.hypot(dx, dy) / 6) * 520;
+  };
+  const rock = (x: number, y: number, s: number) =>
+    ellipse(x + s * 0.4, y + s * 0.5, s * 1.3, s * 0.8, 'rgba(40,35,25,0.22)') +
+    ellipse(x, y, s * 1.3, s * 0.85, '#b4ad9c', ' stroke="#837c6c" stroke-width="0.6"') +
+    ellipse(x - s * 0.35, y - s * 0.3, s * 0.6, s * 0.35, '#d0cabd');
+  const conifer = (x: number, y: number, r: number) =>
+    ellipse(x + r * 0.6, y + r * 0.55, r * 0.95, r * 0.55, 'rgba(20,40,10,0.25)') +
+    polygon([[x, y - r * 2], [x + r, y + r * 0.5], [x - r, y + r * 0.5]], '#2b5f35') +
+    polygon([[x, y - r * 2], [x, y + r * 0.5], [x - r, y + r * 0.5]], '#3f7c45');
+  const tree = (x: number, y: number, r: number) => {
+    if (geo.elevation) {
+      const h = elev([x, y]);
+      if (h > 0.84 && rng() < ramp(h, 0.84, 0.95)) return rock(x, y, r * 0.8);
+      if (rng() < ramp(h, 0.4, 0.62)) return conifer(x, y, r * 0.95);
+    }
+    return (
+      `<circle cx="${f(x + r * 0.35)}" cy="${f(y + r * 0.45)}" r="${f(r)}" fill="rgba(20,50,10,0.22)"/>` +
+      `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${COLORS.treeDark}"/>` +
+      `<circle cx="${f(x - r * 0.28)}" cy="${f(y - r * 0.3)}" r="${f(r * 0.6)}" fill="${COLORS.treeLight}"/>`
+    );
+  };
 
   /**
    * Gebäude in Schrägansicht. (ox, oy) ist die Richtung „Welt-unten" im lokalen (gedrehten)
@@ -283,6 +308,8 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
   const tall: { y: number; svg: string }[] = [];
 
   const tryPlace = (cx: number, cy: number, ang: number, w: number, d: number, H: number, roof: Roof): boolean => {
+    // Am Berg wird es oben und an steilen Hängen dünn besiedelt
+    if (geo.elevation && rng() < 0.75 * Math.max(ramp(elev([cx, cy]), 0.6, 0.85), ramp(steep([cx, cy]), 0.9, 1.6))) return false;
     const cos = Math.cos(ang);
     const sin = Math.sin(ang);
     const toW = (u: number, v: number): Pt => [cx + u * cos - v * sin, cy + u * sin + v * cos];
@@ -368,8 +395,19 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
       const p: Pt = [gx + rand(-3, 3), gy + rand(-3, 3)];
       if (blocked(p, 2) || roadDist(p) < ROAD_HALF + 3 || nearStation(p, 18) || insideBuilding(p)) continue;
       const st = FRONTAGE[geo.districtAt(p).style];
-      if (rng() < st.lawn) lawns.push(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(rand(5, 7))}" fill="${COLORS.lawn}"/>`);
-      if (rng() < st.trees * 0.45 && roadDist(p) > ROAD_HALF + 4) treesOut.push({ y: p[1], svg: tree(p[0], p[1], rand(2.3, 3.6)) });
+      if (geo.elevation) {
+        // Fels und Geröll oben und unter steilen Wänden
+        const h = elev(p);
+        if (rng() < 0.2 * Math.max(ramp(h, 0.72, 0.95), ramp(steep(p), 1, 1.8))) {
+          treesOut.push({ y: p[1], svg: rock(p[0], p[1], rand(1.4, 2.8)) });
+          continue;
+        }
+      }
+      const h = elev(p);
+      // oben keine Gärten mehr, dafür ein Nadelwaldgürtel unter dem Fels
+      const forest = 0.4 * ramp(h, 0.45, 0.65) * (1 - ramp(h, 0.8, 0.9));
+      if (rng() < st.lawn * (1 - ramp(h, 0.45, 0.7))) lawns.push(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(rand(5, 7))}" fill="${COLORS.lawn}"/>`);
+      if (rng() < st.trees * 0.45 * (1 - ramp(h, 0.82, 0.95)) + forest && roadDist(p) > ROAD_HALF + 4) treesOut.push({ y: p[1], svg: tree(p[0], p[1], rand(2.3, 3.6)) });
     }
   }
   // Uferpromenade mit Bäumen (Nebelhafen)
@@ -446,10 +484,12 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
       case 'burg': {
         if (z.shape.type !== 'ellipse') break;
         const { rx, ry } = z.shape;
+        // Burghügel: grün in der Stadt, auf dem Berggipfel kahler Fels mit Almrasen
+        const hill = geo.elevation ? ['#c9c1aa', '#a39a82', '#d6cfba', '#cfd9a8'] : ['#8fc463', '#6a9c45', '#9ccd6e', '#a9d67b'];
         flat.push(ellipse(cx + 3, cy + 5, rx, ry, 'rgba(40,60,20,0.25)'));
-        flat.push(ellipse(cx, cy, rx, ry, '#8fc463', ' stroke="#6a9c45" stroke-width="1.4"'));
-        flat.push(ellipse(cx - 4, cy - 5, rx * 0.75, ry * 0.72, '#9ccd6e'));
-        flat.push(ellipse(cx - 7, cy - 9, rx * 0.5, ry * 0.47, '#a9d67b'));
+        flat.push(ellipse(cx, cy, rx, ry, hill[0], ` stroke="${hill[1]}" stroke-width="1.4"`));
+        flat.push(ellipse(cx - 4, cy - 5, rx * 0.75, ry * 0.72, hill[2]));
+        flat.push(ellipse(cx - 7, cy - 9, rx * 0.5, ry * 0.47, hill[3]));
         // Serpentinenweg
         flat.push(`<path d="M${f(cx + rx - 4)} ${f(cy + 18)} Q${f(cx + 20)} ${f(cy + 30)} ${f(cx + 6)} ${f(cy + 14)} Q${f(cx - 14)} ${f(cy + 2)} ${f(cx + 8)} ${f(cy - 2)}" fill="none" stroke="${COLORS.path}" stroke-width="2.2"/>`);
         // Felsen und Bäume am Hang

@@ -3,7 +3,8 @@
  * Stadtbild (cityGenerator). Deterministisch über den übergebenen Zufall.
  */
 import type { Pt } from '../game';
-import { FELSENBURG_GEO, STREAM, STREAM_HALF, SUMMIT, lakeY } from '../game/city/felsenburg';
+import { FELSENBURG_GEO, STREAM, STREAM_HALF, felsenHeight, lakeY } from '../game/city/felsenburg';
+import { pngDataUrl } from './pngData';
 import { BAY, NEBELINSEL_GEO, islandCoast } from '../game/city/nebelinsel';
 
 const WATER = '#4ea9de';
@@ -144,14 +145,80 @@ export const NEBELINSEL_SCENERY: Scenery = {
 
 // ---------------------------------------------------------------- Felsenburg
 
-/** Höhenlinie um einen Gipfel: unregelmäßiger Ring. */
-function contour(c: Pt, r: number, k: number, squash: number): Pt[] {
-  const out: Pt[] = [];
-  for (let a = 0; a < Math.PI * 2; a += 0.12) {
-    const rr = r * (1 + 0.13 * Math.sin(3 * a + k * 0.9) + 0.07 * Math.sin(5 * a + k * 1.7) + 0.04 * Math.sin(9 * a + k));
-    out.push([c[0] + Math.cos(a) * rr * squash, c[1] + Math.sin(a) * rr]);
+/** Raster des Geländes (Zellgröße CELL Kartenpixel), einmal je Kartengröße berechnet. */
+const CELL = 4;
+interface HeightGrid {
+  cols: number;
+  rows: number;
+  h: Float32Array;
+}
+let gridCache: { key: string; grid: HeightGrid } | null = null;
+function heightGrid(width: number, height: number): HeightGrid {
+  const key = `${width}x${height}`;
+  if (gridCache?.key === key) return gridCache.grid;
+  const cols = Math.ceil(width / CELL) + 1;
+  const rows = Math.ceil(height / CELL) + 1;
+  const h = new Float32Array(cols * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) h[j * cols + i] = felsenHeight([i * CELL, j * CELL]);
+  const grid = { cols, rows, h };
+  gridCache = { key, grid };
+  return grid;
+}
+
+/** Überhöhung: Höhe 1 entspricht so vielen Kartenpixeln (für Neigung und Licht). */
+const RELIEF = 520;
+
+function slopeAt(g: HeightGrid, i: number, j: number): [number, number] {
+  const at = (a: number, b: number) => g.h[Math.min(g.rows - 1, Math.max(0, b)) * g.cols + Math.min(g.cols - 1, Math.max(0, a))];
+  return [((at(i + 1, j) - at(i - 1, j)) / (2 * CELL)) * RELIEF, ((at(i, j + 1) - at(i, j - 1)) / (2 * CELL)) * RELIEF];
+}
+
+/** Farbige Höhenstufen: Tal grün → Alm → Fels grau → Gipfel hell. */
+const TINT: [number, [number, number, number]][] = [
+  [0.0, [205, 226, 170]],
+  [0.22, [214, 229, 172]],
+  [0.4, [230, 230, 178]],
+  [0.55, [236, 223, 176]],
+  [0.68, [222, 207, 172]],
+  [0.8, [201, 194, 182]],
+  [0.9, [222, 219, 212]],
+  [1.0, [246, 245, 240]],
+];
+function tintOf(h: number): [number, number, number] {
+  for (let k = 1; k < TINT.length; k++) {
+    if (h <= TINT[k][0]) {
+      const [h0, c0] = TINT[k - 1];
+      const [h1, c1] = TINT[k];
+      const t = (h - h0) / (h1 - h0);
+      return [0, 1, 2].map((c) => c0[c] + (c1[c] - c0[c]) * t) as [number, number, number];
+    }
   }
-  return out;
+  return TINT[TINT.length - 1][1];
+}
+
+/** Höhenlinien per Marching Squares, je Höhe ein Pfad aus Teilstücken. */
+function contourPath(g: HeightGrid, level: number): string {
+  let d = '';
+  const P = (a: number, b: number, ia: number, ja: number, ib: number, jb: number): string => {
+    const t = (level - a) / (b - a);
+    return `${f((ia + (ib - ia) * t) * CELL)} ${f((ja + (jb - ja) * t) * CELL)}`;
+  };
+  for (let j = 0; j < g.rows - 1; j++) {
+    for (let i = 0; i < g.cols - 1; i++) {
+      const a = g.h[j * g.cols + i];
+      const b = g.h[j * g.cols + i + 1];
+      const c = g.h[(j + 1) * g.cols + i + 1];
+      const e = g.h[(j + 1) * g.cols + i];
+      const pts: string[] = [];
+      if (a < level !== b < level) pts.push(P(a, b, i, j, i + 1, j));
+      if (b < level !== c < level) pts.push(P(b, c, i + 1, j, i + 1, j + 1));
+      if (c < level !== e < level) pts.push(P(c, e, i + 1, j + 1, i, j + 1));
+      if (e < level !== a < level) pts.push(P(e, a, i, j + 1, i, j));
+      if (pts.length >= 2) d += `M${pts[0]}L${pts[1]}`;
+      if (pts.length === 4) d += `M${pts[2]}L${pts[3]}`;
+    }
+  }
+  return d;
 }
 
 /** Ufer des Wildbachs als geschlossene Fläche. */
@@ -178,23 +245,54 @@ function streamPolygon(half: number): Pt[] {
 }
 
 export const FELSENBURG_SCENERY: Scenery = {
-  terrain: () => [],
-  relief: () => {
+  // Farbige Höhenstufen als weiches Bild unter allem
+  terrain: ({ width, height }) => {
+    const g = heightGrid(width, height);
+    const px = new Uint8Array(g.cols * g.rows * 4);
+    for (let k = 0; k < g.cols * g.rows; k++) {
+      const [r, gr, b] = tintOf(g.h[k]);
+      px.set([r, gr, b, 255], k * 4);
+    }
+    const url = pngDataUrl(g.cols, g.rows, px);
+    return [`<image href="${url}" x="0" y="0" width="${g.cols * CELL}" height="${g.rows * CELL}" preserveAspectRatio="none"/>`];
+  },
+  // Hangschatten (Licht von Nordwest), Höhenlinien und Schraffen an steilen Hängen
+  relief: ({ width, height, rng }) => {
+    const g = heightGrid(width, height);
     const out: string[] = [];
-    // Gelände steigt zum Gipfel: Höhenschichten werden nach oben heller und grüner
-    const hills: [Pt, number, number, number][] = [
-      [SUMMIT, 11, 78, 1.35],
-      [[230, 205], 4, 62, 1.2],
-      [[1250, 120], 4, 58, 1.25],
-    ];
-    for (const [c, rings, step, squash] of hills) {
-      for (let k = rings; k >= 1; k--) {
-        const ring = contour(c, k * step, k + c[0] / 100, squash);
-        const d = smoothClosed(ring);
-        out.push(`<path d="${d}" fill="rgba(236,226,190,${(0.07 + (rings - k) * 0.01).toFixed(3)})"/>`);
-        out.push(`<path d="${d}" fill="none" stroke="#8f774a" stroke-width="${k % 3 === 0 ? 1.8 : 1.1}" opacity="${k % 3 === 0 ? 0.75 : 0.55}"/>`);
+    const alt = (40 * Math.PI) / 180;
+    const L: [number, number, number] = [-Math.cos(alt) * Math.SQRT1_2, -Math.cos(alt) * Math.SQRT1_2, Math.sin(alt)];
+    const px = new Uint8Array(g.cols * g.rows * 4);
+    for (let j = 0; j < g.rows; j++) {
+      for (let i = 0; i < g.cols; i++) {
+        const [sx, sy] = slopeAt(g, i, j);
+        const n = Math.hypot(sx, sy, 1);
+        const lit = (-sx * L[0] - sy * L[1] + L[2]) / n - L[2];
+        const k = (j * g.cols + i) * 4;
+        if (lit < 0) px.set([62, 44, 26, Math.round(Math.min(0.42, -lit * 1.0) * 255)], k);
+        else px.set([255, 251, 236, Math.round(Math.min(0.4, lit * 1.1) * 255)], k);
       }
     }
+    out.push(`<image href="${pngDataUrl(g.cols, g.rows, px)}" x="0" y="0" width="${g.cols * CELL}" height="${g.rows * CELL}" preserveAspectRatio="none"/>`);
+    // Höhenlinien alle 0,05, jede fünfte kräftiger
+    for (let k = 1; k < 20; k++) {
+      const major = k % 5 === 0;
+      out.push(`<path d="${contourPath(g, k * 0.05)}" fill="none" stroke="#86693f" stroke-width="${major ? 1.3 : 0.7}" opacity="${major ? 0.6 : 0.4}" stroke-linecap="round"/>`);
+    }
+    // Schraffen: kurze Striche bergab, wo es steil wird
+    let hatch = '';
+    for (let y = 4; y < height; y += 6) {
+      for (let x = 4; x < width; x += 6) {
+        const p: Pt = [x + (rng() - 0.5) * 4, y + (rng() - 0.5) * 4];
+        if (FELSENBURG_GEO.inSea(p, 4) || FELSENBURG_GEO.inRiver(p, 6)) continue;
+        const [sx, sy] = slopeAt(g, Math.round(p[0] / CELL), Math.round(p[1] / CELL));
+        const s = Math.hypot(sx, sy);
+        if (s < 0.75) continue;
+        const len = 2.5 + Math.min(1, s - 0.75) * 4;
+        hatch += `M${f(p[0])} ${f(p[1])}l${f((-sx / s) * len)} ${f((-sy / s) * len)}`;
+      }
+    }
+    out.push(`<path d="${hatch}" fill="none" stroke="#5f4a30" stroke-width="0.8" opacity="0.5" stroke-linecap="round"/>`);
     return out;
   },
   water: ({ width, height, rng }) => {

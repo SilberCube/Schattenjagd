@@ -258,6 +258,8 @@ export interface CityGeo {
   /** Stadtname groß auf der Karte */
   title: { x: number; y: number; rotate: number; size: number };
   compass: { x: number; y: number };
+  /** Geländehöhe 0 (Ufer) bis 1 (Gipfel) – nur Bergstädte, nur fürs Stadtbild */
+  elevation?(p: Pt): number;
 }
 
 export function inWaterOf(geo: CityGeo, p: Pt, pad = 0): boolean {

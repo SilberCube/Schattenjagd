@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { geoOf } from '../game';
 import type { CityGeo, Edge, GameMap } from '../game';
 import { streetNames } from './cityDecor';
+import { inkHex } from './inkStyle';
 import { TRANSPORT_COLOR } from './theme';
 import { at, curveOf, curvePath, pairKey, roadCurves, tramPolyline } from './transitGeometry';
 import type { Curve, P } from './transitGeometry';
@@ -28,6 +29,16 @@ const TRAM_LANE = 4.2;
  * Rad = Straßen, Tram = orange Spur auf der Straße (mehrere Linien nebeneinander),
  * Metro = violette Untergrundlinie, Seilbahn = Seil mit Gondeln, Fähre = gestrichelt über das Wasser.
  */
+/** Straßen in Tusche (passend zum umgefärbten Stadtbild); Linien bleiben farbig. */
+const INK = {
+  casing: inkHex('#a9a192', 0.15),
+  road: inkHex('#fffdf7', 0.15),
+  bridgeEdge: inkHex('#7d7466', 0.15),
+  bridge: inkHex('#d9d2c2', 0.15),
+  name: '#6b5536',
+  lineEdge: '#f8f0db',
+};
+
 export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }) {
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
   const roads = roadCurves(map);
@@ -65,17 +76,17 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
     <g className="transit" pointerEvents="none" strokeLinecap="round" strokeLinejoin="round" fill="none">
       {/* Straßen: Rand, Brücken, Fahrbahn */}
       {rad.map(({ e, cv }) => (
-        <path key={`rc-${key(e)}`} d={d(cv)} stroke="#a9a192" strokeWidth={13.5} />
+        <path key={`rc-${key(e)}`} d={d(cv)} stroke={INK.casing} strokeWidth={13.5} />
       ))}
       {bridges.map((p, i) => (
         <g key={`br-${i}`}>
           <path d={p} stroke="rgba(20,40,60,0.35)" strokeWidth={21} strokeLinecap="butt" transform="translate(2 3)" />
-          <path d={p} stroke="#7d7466" strokeWidth={20} strokeLinecap="butt" />
-          <path d={p} stroke="#d9d2c2" strokeWidth={16} strokeLinecap="butt" />
+          <path d={p} stroke={INK.bridgeEdge} strokeWidth={20} strokeLinecap="butt" />
+          <path d={p} stroke={INK.bridge} strokeWidth={16} strokeLinecap="butt" />
         </g>
       ))}
       {rad.map(({ e, cv }) => (
-        <path key={`r-${key(e)}`} d={d(cv)} stroke="#fffdf7" strokeWidth={10} />
+        <path key={`r-${key(e)}`} d={d(cv)} stroke={INK.road} strokeWidth={10} />
       ))}
 
       {/* Straßennamen */}
@@ -94,7 +105,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
             fontSize={6}
             textAnchor="middle"
             dominantBaseline="central"
-            fill="#8a8170"
+            fill={INK.name}
             stroke="none"
             fontFamily="Georgia, 'Times New Roman', serif"
             fontStyle="italic"
@@ -107,7 +118,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
 
       {/* Tram: Spuren auf der Straße */}
       {trams.map(({ e, pts }) => (
-        <path key={`tc-${key(e)}`} d={poly(pts)} stroke="#fff" strokeWidth={5.4} />
+        <path key={`tc-${key(e)}`} d={poly(pts)} stroke={INK.lineEdge} strokeWidth={5.4} />
       ))}
       {trams.map(({ e, pts }) => (
         <path key={`t-${key(e)}`} d={poly(pts)} stroke={TRANSPORT_COLOR.tram} strokeWidth={3.2} />
@@ -115,7 +126,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
 
       {/* Metro: Untergrundlinie */}
       {metro.map(({ e, cv }) => (
-        <path key={`mc-${key(e)}`} d={d(cv)} stroke="#fff" strokeWidth={11} opacity={0.9} />
+        <path key={`mc-${key(e)}`} d={d(cv)} stroke={INK.lineEdge} strokeWidth={11} opacity={0.9} />
       ))}
       {metro.map(({ e, cv }) => (
         <path key={`m-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.metro} strokeWidth={7} />
@@ -126,7 +137,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
 
       {/* Seilbahn: Tragseil mit Gondeln (über allem anderen Verkehr) */}
       {seilbahn.map(({ e, cv }) => (
-        <path key={`sc-${key(e)}`} d={d(cv)} stroke="#fff" strokeWidth={7} opacity={0.9} />
+        <path key={`sc-${key(e)}`} d={d(cv)} stroke={INK.lineEdge} strokeWidth={7} opacity={0.9} />
       ))}
       {seilbahn.map(({ e, cv }) => (
         <path key={`s-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.seilbahn} strokeWidth={3.2} />
@@ -149,7 +160,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
 
       {/* Fähre */}
       {faehre.map(({ e, cv }) => (
-        <path key={`fc-${key(e)}`} d={d(cv)} stroke="#ffffff" strokeWidth={5.5} strokeDasharray="9 7" opacity={0.8} />
+        <path key={`fc-${key(e)}`} d={d(cv)} stroke={INK.lineEdge} strokeWidth={5.5} strokeDasharray="9 7" opacity={0.8} />
       ))}
       {faehre.map(({ e, cv }) => (
         <path key={`f-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.faehre} strokeWidth={3.5} strokeDasharray="9 7" />

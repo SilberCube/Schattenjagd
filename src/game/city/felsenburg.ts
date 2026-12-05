@@ -29,6 +29,48 @@ export const STREAM_HALF = 13;
 /** Gipfel (für Höhenlinien im Stadtbild). */
 export const SUMMIT: Pt = [900, 150];
 
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const smooth = (t: number) => {
+  const u = clamp01(t);
+  return u * u * (3 - 2 * u);
+};
+const bump = ([x, y]: Pt, [cx, cy]: Pt, rx: number, ry: number) => Math.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2));
+
+/** Abbruchkanten der Felswände (Oberkante; südlich davon geht es steil hinab). */
+const CLIFFS: { a: Pt; b: Pt; step: number }[] = [
+  { a: [640, 322], b: [770, 292], step: 0.09 },
+  { a: [1040, 438], b: [1230, 486], step: 0.08 },
+  { a: [140, 478], b: [296, 438], step: 0.08 },
+];
+
+/**
+ * Geländehöhe 0 (Seeufer) bis 1 (Gipfel): Hang vom See nach Norden, Burgberg, Klosterhügel und
+ * Ostalm, die Klamm des Wildbachs und Geländestufen an den Felswänden. Nur fürs Stadtbild.
+ */
+export function felsenHeight(p: Pt): number {
+  const [x, y] = p;
+  const shore = lakeY(x);
+  let h = 0.03 + 0.4 * smooth((shore - y) / shore);
+  h += 0.55 * bump(p, SUMMIT, 310, 250);
+  h += 0.24 * bump(p, [230, 205], 200, 150);
+  h += 0.22 * bump(p, [1250, 120], 210, 150);
+  h -= 0.05 * bump(p, [760, 600], 230, 130);
+  h += 0.025 * Math.sin(x / 150 + y / 210) + 0.018 * Math.sin(x / 95 - y / 130);
+  // Klamm: der Bach schneidet sich ein, oben tiefer als unten
+  const d = distToPolyline(p, STREAM);
+  h -= 0.14 * Math.exp(-((d / 50) ** 2)) * smooth((900 - y) / 500);
+  for (const { a, b, step } of CLIFFS) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    const along = ((x - a[0]) * dx + (y - a[1]) * dy) / len;
+    const across = ((x - a[0]) * -dy + (y - a[1]) * dx) / len; // > 0: unterhalb der Kante
+    const ends = smooth((along + 70) / 110) * smooth((len - along + 70) / 110);
+    h -= step * ends * 0.5 * Math.tanh(across / 7) * Math.exp(-((across / 160) ** 2));
+  }
+  return clamp01(h);
+}
+
 const ZONES: Zone[] = [
   { id: 'burg', at: 'an der Burg', name: 'Burg Felsenstein', kind: 'burg', shape: { type: 'ellipse', cx: 900, cy: 165, rx: 80, ry: 58 } },
   {
@@ -125,4 +167,5 @@ export const FELSENBURG_GEO: CityGeo = {
   ],
   title: { x: 1150, y: 958, rotate: 0, size: 24 },
   compass: { x: 80, y: 945 },
+  elevation: felsenHeight,
 };
