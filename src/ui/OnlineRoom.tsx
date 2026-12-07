@@ -27,7 +27,7 @@ import { Extrablatt } from './Extrablatt';
 import { recordGame } from './records';
 import { MoveTransition } from './MoveTransition';
 import { useGameHour } from './daytime';
-import { useGameSounds } from './useGameSounds';
+import { useGameSounds, useTurnBuzz } from './useGameSounds';
 import { DeskScene } from './DeskScene';
 import { playerColor } from './theme';
 import { useWakeLock } from './useWakeLock';
@@ -80,10 +80,60 @@ export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
   return (
     <>
       {body}
-      {status === 'getrennt' && room && <div className="toast bad net">Verbindung unterbrochen – verbinde neu …</div>}
+      {room && <ConnectionToast conn={conn} />}
       {error && <div className="toast bad">{error}</div>}
     </>
   );
+}
+
+/**
+ * Zustand der Verbindung unten über der Karte: bei Abbruch mit Countdown bis zum nächsten Versuch
+ * und „Jetzt verbinden“, danach kurz „Wieder verbunden“.
+ */
+function ConnectionToast({ conn }: { conn: RoomConnection }) {
+  const { status, retryAt, reconnected, reconnect } = conn;
+  // Nur zum Neuzeichnen des Countdowns; die Zeit selbst wird beim Zeichnen gelesen
+  const [, setTick] = useState(0);
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  useEffect(() => {
+    if (status !== 'getrennt') return;
+    const t = setInterval(() => setTick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, [status]);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  if (status === 'getrennt') {
+    const secs = retryAt === null ? null : Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+    return (
+      <div className="toast bad net conn" role="status">
+        <span className="conn-dot" />
+        <span>
+          {online ? 'Verbindung unterbrochen' : 'Kein Internet'}
+          <span className="conn-sub">{secs === null || secs === 0 ? ' – verbinde neu …' : ` – neuer Versuch in ${secs} s`}</span>
+        </span>
+        <button className="ghost-btn small-btn" onClick={reconnect}>
+          Jetzt verbinden
+        </button>
+      </div>
+    );
+  }
+  if (reconnected && status === 'verbunden') {
+    return (
+      <div className="toast net conn" role="status">
+        <span className="conn-dot ok" />
+        Wieder verbunden
+      </div>
+    );
+  }
+  return null;
 }
 
 // ---------- Warteraum ----------
@@ -307,9 +357,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
     setBlockPick(false);
   }, [view.turn, view.round, view.double]);
   // Kurzes Vibrieren, wenn dieses Gerät an die Reihe kommt
-  useEffect(() => {
-    if (myTurn) navigator.vibrate?.(120);
-  }, [myTurn, view.turn]);
+  useTurnBuzz(view, myTurn);
   // Neues Spiel (Revanche) → Endbildschirm wieder zeigen
   useEffect(() => {
     if (running) {
@@ -319,7 +367,9 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
     }
   }, [running]);
 
-  const moves = myTurn ? legalMoves(view, map) : [];
+  // Ohne Verbindung keine Ziele anbieten – der Zug käme sonst nicht beim Server an
+  const connected = conn.status === 'verbunden';
+  const moves = myTurn && connected ? legalMoves(view, map) : [];
   const targets = [...new Set(moves.map((m) => m.to))];
   const options = selected === null ? [] : moves.filter((m) => m.to === selected);
   const lastKnown = lastKnownPosition(view);
@@ -356,6 +406,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
           selected={selected}
           route={secret ? schattenRoute(view) : undefined}
           recent={running}
+          follow
           onTap={(id) =>
             blockPick
               ? blockTargets.includes(id) && onAbility({ kind: 'sperre', node: id })

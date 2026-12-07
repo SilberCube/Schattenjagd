@@ -33,6 +33,13 @@ export function useZoomPan(width: number, mapHeight: number, padTop = 0) {
   const pointers = useRef(new Map<number, Pt>());
   const startPt = useRef<Pt | null>(null);
   const dragged = useRef(false);
+  /** Laufender Kameraschwenk (requestAnimationFrame) – jede Berührung bricht ihn ab */
+  const anim = useRef<number | null>(null);
+  const stopAnim = () => {
+    if (anim.current !== null) cancelAnimationFrame(anim.current);
+    anim.current = null;
+  };
+  useEffect(() => stopAnim, []);
 
   useEffect(() => {
     const el = svgRef.current;
@@ -84,6 +91,7 @@ export function useZoomPan(width: number, mapHeight: number, padTop = 0) {
     });
 
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
+    stopAnim();
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 1) {
       startPt.current = { x: e.clientX, y: e.clientY };
@@ -119,6 +127,7 @@ export function useZoomPan(width: number, mapHeight: number, padTop = 0) {
   };
 
   const onWheel = (e: WheelEvent<SVGSVGElement>) => {
+    stopAnim();
     zoomAt(e.deltaY > 0 ? 1.15 : 1 / 1.15, toSvg({ x: e.clientX, y: e.clientY }));
   };
 
@@ -133,8 +142,51 @@ export function useZoomPan(width: number, mapHeight: number, padTop = 0) {
 
   const shown = clamp(view);
   const { w, h } = dims(shown.s);
-  const reset = () => setView({ cx: width / 2, cy: midY, s: 1 });
+  const reset = () => {
+    stopAnim();
+    setView({ cx: width / 2, cy: midY, s: 1 });
+  };
   const zoomBy = (factor: number) => zoomAt(factor, { x: shown.cx, y: shown.cy });
+
+  /**
+   * Sanft auf Punkte schwenken: alle Punkte (plus Rand) sollen sichtbar sein, gezoomt wird mindestens
+   * auf `minZoom`, höchstens auf `maxZoom`. Passt nicht alles hinein, kommt der erste Punkt in die Mitte.
+   * Danach ist alles wie vorher – man kann frei verschieben und herauszoomen.
+   */
+  const focusOn = (points: Pt[], opts: { margin?: number; minZoom?: number; maxZoom?: number } = {}) => {
+    if (points.length === 0) return;
+    const { margin = 110, minZoom = 1.4, maxZoom = 2.4 } = opts;
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    const x0 = Math.min(...xs) - margin;
+    const x1 = Math.max(...xs) + margin;
+    const y0 = Math.min(...ys) - margin;
+    const y1 = Math.max(...ys) + margin;
+    const full = dims(1);
+    const fitZoom = Math.min(full.w / (x1 - x0), full.h / (y1 - y0));
+    const s = Math.min(maxZoom, Math.max(minZoom, fitZoom));
+    const fits = fitZoom >= s;
+    const goal = clamp({ s, cx: fits ? (x0 + x1) / 2 : points[0].x, cy: fits ? (y0 + y1) / 2 : points[0].y });
+
+    stopAnim();
+    const from = clamp(view);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setView(goal);
+      return;
+    }
+    const t0 = performance.now();
+    const dur = 650;
+    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / dur);
+      const k = ease(t);
+      // Zoom logarithmisch mischen, dann wirkt der Schwenk gleichmäßig
+      const sk = from.s * (goal.s / from.s) ** k;
+      setView(clamp({ s: sk, cx: from.cx + (goal.cx - from.cx) * k, cy: from.cy + (goal.cy - from.cy) * k }));
+      anim.current = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    anim.current = requestAnimationFrame(step);
+  };
 
   return {
     svgRef,
@@ -142,6 +194,7 @@ export function useZoomPan(width: number, mapHeight: number, padTop = 0) {
     zoomed: shown.s > 1,
     reset,
     zoomBy,
+    focusOn,
     handlers: {
       onPointerDown,
       onPointerMove,

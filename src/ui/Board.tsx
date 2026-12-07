@@ -1,5 +1,6 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type React from 'react';
+import { fullscreenAvailable, toggleFullscreen, useComfortSettings, useFullscreen } from './comfort';
 import { UNKNOWN, activeBlocks, recentDetectiveMoves } from '../game';
 import type { GameMap, GameState, RecentMove } from '../game';
 import { CityLabels, CityLayer } from './CityLayer';
@@ -29,6 +30,8 @@ interface BoardProps {
   dim?: boolean;
   /** Uhrzeit auf der Karte (0–24): färbt den Stadtplan nach der Tageszeit */
   hour?: number;
+  /** Zu Beginn eines Zuges auf die Figur am Zug schwenken (abschaltbar in der Seitenleiste) */
+  follow?: boolean;
   /** Zusätzliche Bedienelemente über der Karte (z. B. Rekonstruktions-Leiste) */
   children?: React.ReactNode;
   onTap: (nodeId: number) => void;
@@ -43,7 +46,7 @@ export interface TrailLine {
   fresh?: boolean;
 }
 
-export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, recent, dim, hour, children, onTap }: BoardProps) {
+export function Board({ map, view, schatten, ghostRound, activeIndex, targets, selected, route, trails, recent, dim, hour, follow, children, onTap }: BoardProps) {
   // Oben 50 Einheiten Luft: Figuren auf Feldern am oberen Kartenrand ragen sonst aus dem Bild
   const zp = useZoomPan(map.width, map.height, 50);
   const names = view.players.map((p) => p.name);
@@ -51,6 +54,25 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
   const targetSet = new Set(targets);
   const activeColor = activeIndex === null ? '#fff' : activeIndex === 0 ? '#ff2e4d' : playerColor(activeIndex, names);
   const stationTypes = (id: number) => new Set(map.adjacency[id].map((c) => c.transport));
+  const fullscreen = useFullscreen();
+  const [canFullscreen] = useState(fullscreenAvailable);
+  const comfort = useComfortSettings();
+
+  // Zu Beginn jedes eigenen Zuges auf die Figur am Zug und ihre Ziele schwenken – einmal je Zug,
+  // danach darf man frei verschieben und herauszoomen.
+  const activePos = activeIndex === null ? UNKNOWN : view.players[activeIndex]?.position ?? UNKNOWN;
+  const hasTargets = targets.length > 0;
+  const focusKey = `${view.round}:${view.turn}:${view.double}:${hasTargets}`;
+  const lastFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!follow || !comfort.follow || !hasTargets || activePos === UNKNOWN) return;
+    if (lastFocus.current === focusKey) return;
+    lastFocus.current = focusKey;
+    const here = pos.get(activePos);
+    if (!here) return;
+    const points = [here, ...targets.map((t) => pos.get(t)).filter((p) => p !== undefined)];
+    zp.focusOn(points);
+  }, [focusKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="board">
@@ -141,12 +163,22 @@ export function Board({ map, view, schatten, ghostRound, activeIndex, targets, s
           );
         })}
       </svg>
-      {/* Zoomen per Finger oder Mausrad; nur wenn hineingezoomt ist, ein kleiner Knopf zurück zur ganzen Karte */}
-      {zp.zoomed && (
-        <div className="zoom-controls compact">
+      {/* Zoomen per Finger oder Mausrad; nur wenn hineingezoomt ist, ein kleiner Knopf zurück zur ganzen Karte.
+          Der Vollbild-Knopf steht ganz unten, damit er nicht wandert, wenn der andere dazukommt. */}
+      <div className="zoom-controls compact">
+        {zp.zoomed && (
           <button onClick={zp.reset} aria-label="Ganze Karte" title="Ganze Karte">⤢</button>
-        </div>
-      )}
+        )}
+        {canFullscreen && (
+          <button
+            onClick={() => void toggleFullscreen()}
+            aria-label={fullscreen ? 'Vollbild verlassen' : 'Vollbild'}
+            title={fullscreen ? 'Vollbild verlassen' : 'Vollbild'}
+          >
+            <FullscreenIcon exit={fullscreen} />
+          </button>
+        )}
+      </div>
       {children}
     </div>
   );
@@ -448,5 +480,17 @@ function RecentTrail({ move, path, color, pos }: { move: RecentMove; path: numbe
       <polyline points={pts(path, pos)} stroke={color} strokeWidth={6} strokeDasharray="0.1 11" />
       <circle cx={start.x} cy={start.y} r={13} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={3} strokeDasharray="4 4" />
     </g>
+  );
+}
+
+/** Vier Ecken – nach außen (Vollbild) oder nach innen (Vollbild verlassen). Gezeichnet statt Schriftzeichen. */
+function FullscreenIcon({ exit }: { exit: boolean }) {
+  const d = exit
+    ? 'M7 2v5H2 M13 2v5h5 M7 18v-5H2 M13 18v-5h5'
+    : 'M2 7V2h5 M18 7V2h-5 M2 13v5h5 M18 13v5h-5';
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" style={{ display: 'block', margin: 'auto' }}>
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="square" />
+    </svg>
   );
 }

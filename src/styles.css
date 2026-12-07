@@ -158,6 +158,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   box-shadow: 0 3px 0 var(--ink), 0 6px 14px #0006;
 }
 .zoom-controls.compact button { width: 36px; height: 36px; font-size: 18px; box-shadow: 0 2px 0 var(--ink), 0 4px 10px #0005; }
+.zoom-controls.compact button { padding: 0; display: grid; place-items: center; }
 
 /* Seitenleiste: ein Blatt aus der Akte */
 .sidebar {
@@ -345,6 +346,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .seat-status { color: var(--ink-soft); font-family: var(--f-type); font-size: 12px; white-space: nowrap; }
 .offline { color: var(--blut); font-size: 13px; }
 .toast.net { top: auto; bottom: 14px; }
+.toast.conn { display: flex; align-items: center; gap: 10px; font-family: var(--f-type); font-size: 14px; }
+.conn-sub { color: var(--ink-soft); }
+.conn-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--blut); flex-shrink: 0; animation: pulse 1.3s ease-in-out infinite; }
+.conn-dot.ok { background: var(--gruen); animation: none; }
 .toast.seat-free { display: flex; flex-direction: column; gap: 6px; align-items: center; }
 @media (max-width: 420px) {
   .room-code { font-size: 34px; }

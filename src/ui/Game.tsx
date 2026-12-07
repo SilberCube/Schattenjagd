@@ -29,7 +29,7 @@ import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
 import { playSound } from './sound';
 import { useGameHour } from './daytime';
-import { useGameSounds } from './useGameSounds';
+import { useGameSounds, useTurnBuzz } from './useGameSounds';
 import { useWakeLock } from './useWakeLock';
 import { DeskScene } from './DeskScene';
 
@@ -63,6 +63,7 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
 
   const running = state.status === 'running';
   useGameSounds(state);
+  useTurnBuzz(state, true);
   const hour = useGameHour(state);
   const mapData = useMemo<MapData>(() => mapDataOf(map), [map]);
   useWakeLock(running);
@@ -181,6 +182,7 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
           selected={selected}
           route={secret ? schattenRoute(state) : undefined}
           recent={running}
+          follow
           onTap={onTap}
         >
           {running && <MoveTransition view={view} paused={overlay !== null} />}

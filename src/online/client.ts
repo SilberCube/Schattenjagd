@@ -97,6 +97,12 @@ export interface RoomConnection {
   /** Letzte Fehlermeldung des Servers (verschwindet nach einigen Sekunden). */
   error: string | null;
   send: (msg: ClientMessage) => void;
+  /** Getrennt: Zeitpunkt (ms) des nächsten Verbindungsversuchs, sonst null. */
+  retryAt: number | null;
+  /** Kurz nach dem Wiederverbinden true (für die Meldung „Wieder verbunden“). */
+  reconnected: boolean;
+  /** Nicht warten, sondern sofort neu verbinden. */
+  reconnect: () => void;
 }
 
 /** Hält die WebSocket-Verbindung zu einem Raum offen. */
@@ -106,15 +112,21 @@ export function useRoom(code: string): RoomConnection {
   const [mapData, setMapData] = useState<{ data: MapData; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  const [reconnected, setReconnected] = useState(false);
+  const retryNow = useRef<() => void>(() => {});
 
   useEffect(() => {
     let alive = true;
     let retry = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** Gab es in diesem Raum schon einmal eine Verbindung? Dann ist ein neues onopen ein Wiederverbinden. */
+    let everOpened = false;
     const token = deviceToken();
 
     const connect = () => {
       if (!alive) return;
+      setRetryAt(null);
       setStatus((s) => (s === 'verbunden' ? 'getrennt' : s));
       const ws = new WebSocket(`${SERVER_BASE.replace(/^http/, 'ws')}/api/raum/${code}/ws?token=${token}`);
       wsRef.current = ws;
@@ -123,6 +135,8 @@ export function useRoom(code: string): RoomConnection {
         opened = true;
         retry = 0;
         setStatus('verbunden');
+        if (everOpened) setReconnected(true);
+        everOpened = true;
       };
       ws.onmessage = (e) => {
         let msg: ServerMessage;
@@ -152,7 +166,9 @@ export function useRoom(code: string): RoomConnection {
           }
         }
         retry++;
-        timer = setTimeout(connect, Math.min(1000 * 2 ** Math.min(retry, 4), 15000));
+        const delay = Math.min(1000 * 2 ** Math.min(retry, 4), 15000);
+        setRetryAt(Date.now() + delay);
+        timer = setTimeout(connect, delay);
       };
     };
     connect();
@@ -160,6 +176,12 @@ export function useRoom(code: string): RoomConnection {
     // Wieder da (Bildschirm an, App im Vordergrund) → sofort neu verbinden statt zu warten
     const wake = () => {
       if (document.visibilityState === 'visible' && wsRef.current?.readyState === WebSocket.CLOSED) {
+        clearTimeout(timer);
+        connect();
+      }
+    };
+    retryNow.current = () => {
+      if (wsRef.current?.readyState === WebSocket.CLOSED) {
         clearTimeout(timer);
         connect();
       }
@@ -176,6 +198,12 @@ export function useRoom(code: string): RoomConnection {
   }, [code]);
 
   useEffect(() => {
+    if (!reconnected) return;
+    const t = setTimeout(() => setReconnected(false), 2500);
+    return () => clearTimeout(t);
+  }, [reconnected]);
+
+  useEffect(() => {
     if (!error) return;
     const t = setTimeout(() => setError(null), 4000);
     return () => clearTimeout(t);
@@ -188,7 +216,8 @@ export function useRoom(code: string): RoomConnection {
   }, []);
 
   const map = useMemo(() => (mapData ? buildGameMap(mapData.data, mapData.name) : null), [mapData]);
-  return { status, room, map, error, send };
+  const reconnect = useCallback(() => retryNow.current(), []);
+  return { status, room, map, error, send, retryAt, reconnected, reconnect };
 }
 
 const ACTIVE_KEY = 'schattenjagd.onlineAktiv';
