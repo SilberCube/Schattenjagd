@@ -153,7 +153,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
             {mode === 'online'
               ? 'Online wird vorerst auf dem Stadtplan gespielt.'
               : !can3d
-                ? `3D gibt es bisher nur für Nebelhafen.`
+                ? `3D gibt es für diese Karte noch nicht.`
                 : view === '3d'
                   ? 'Die Kamera folgt der Figur am Zug · am besten am PC'
                   : 'Der klassische Stadtplan von oben'}

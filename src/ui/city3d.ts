@@ -17,6 +17,8 @@ import { TRANSPORT_HEX, resolveTransportVars } from './theme';
 import { TransitLayer } from './TransitLayer';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
+import { heightOf, isFlat } from './terrain3d';
+import type { HeightFn } from './terrain3d';
 
 /** Häuser etwas höher als im Schrägbild – als Modell wirkt das stimmiger. */
 export const HOUSE_SCALE = 1.7;
@@ -100,13 +102,30 @@ const shadeHex = (hex: string, k: number) => {
 };
 
 /** Alle Häuser als ein Körper (ein Zeichenaufruf). */
-function buildingsMesh(boxes: CityBox[]): THREE.Mesh {
+/** Grundhöhe eines Hauses am Hang: oberste Ecke (das Haus soll nicht im Hang versinken), Wände reichen bis unter die tiefste. */
+function footing(box: CityBox, hf: HeightFn): { top: number; low: number } {
+  const cos = Math.cos(box.ang);
+  const sin = Math.sin(box.ang);
+  let top = -Infinity;
+  let low = Infinity;
+  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const x = box.cx + ((u * box.w) / 2) * cos - ((v * box.d) / 2) * sin;
+    const y = box.cy + ((u * box.w) / 2) * sin + ((v * box.d) / 2) * cos;
+    const h = hf(x, y);
+    top = Math.max(top, h);
+    low = Math.min(low, h);
+  }
+  return { top, low };
+}
+
+function buildingsMesh(boxes: CityBox[], hf: HeightFn): THREE.Mesh {
   const b = new Builder();
   for (const box of boxes) {
     const H = box.H * HOUSE_SCALE;
     const cos = Math.cos(box.ang);
     const sin = Math.sin(box.ang);
-    const w = (u: number, v: number, y: number): V3 => [box.cx + u * cos - v * sin, y, box.cy + u * sin + v * cos];
+    const { top, low } = footing(box, hf);
+    const w = (u: number, v: number, y: number): V3 => [box.cx + u * cos - v * sin, y === -1 ? low - 1 : y + top, box.cy + u * sin + v * cos];
     const dir = (u: number, v: number): V3 => [u * cos - v * sin, 0, u * sin + v * cos];
     const hw = box.w / 2;
     const hd = box.d / 2;
@@ -148,7 +167,7 @@ function buildingsMesh(boxes: CityBox[]): THREE.Mesh {
 }
 
 /** Bäume, Nadelbäume und Felsen als Instanzen (je Art ein Zeichenaufruf). */
-function treeMeshes(trees: CityTree[]): THREE.Object3D[] {
+function treeMeshes(trees: CityTree[], hf: HeightFn): THREE.Object3D[] {
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
@@ -160,7 +179,7 @@ function treeMeshes(trees: CityTree[]): THREE.Object3D[] {
     list.forEach((t, i) => {
       const [y, sx, sy, rot] = place(t, i);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
-      m.compose(p.set(t.x, y, t.y), q, s.set(sx, sy, sx));
+      m.compose(p.set(t.x, y + hf(t.x, t.y), t.y), q, s.set(sx, sy, sx));
       mesh.setMatrixAt(i, m);
       color.set(base).multiplyScalar(0.85 + ((i * 7919) % 100) / 400);
       mesh.setColorAt(i, color);
@@ -190,17 +209,28 @@ function treeMeshes(trees: CityTree[]): THREE.Object3D[] {
  * Flaches Band entlang einer Punktfolge (Kartenkoordinaten), `y` über dem Boden.
  * `dash`: [Strich, Lücke] in Karteneinheiten für gestrichelte Linien.
  */
-function ribbon(lines: P[][], width: number, y: number, dash?: [number, number]): THREE.BufferGeometry {
+function ribbon(lines: P[][], width: number, y: number, dash?: [number, number], hf: HeightFn = () => 0): THREE.BufferGeometry {
   const pos: number[] = [];
-  const quad = (a: P, b: P) => {
+  const quad = (a0: P, b0: P) => {
+    // am Hang in kurze Stücke teilen, damit das Band dem Gelände folgt
+    const steps = Math.max(1, Math.ceil(Math.hypot(b0.x - a0.x, b0.y - a0.y) / 8));
+    for (let k = 0; k < steps; k++) {
+      const a = { x: a0.x + ((b0.x - a0.x) * k) / steps, y: a0.y + ((b0.y - a0.y) * k) / steps };
+      const b = { x: a0.x + ((b0.x - a0.x) * (k + 1)) / steps, y: a0.y + ((b0.y - a0.y) * (k + 1)) / steps };
+      piece(a, b);
+    }
+  };
+  const piece = (a: P, b: P) => {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
     const nx = (-dy / len) * (width / 2);
     const ny = (dx / len) * (width / 2);
     // nach oben zeigende Dreiecke (gegen den Uhrzeigersinn von oben gesehen)
-    pos.push(a.x - nx, y, a.y - ny, b.x + nx, y, b.y + ny, b.x - nx, y, b.y - ny);
-    pos.push(a.x - nx, y, a.y - ny, a.x + nx, y, a.y + ny, b.x + nx, y, b.y + ny);
+    const ya = y + hf(a.x, a.y);
+    const yb = y + hf(b.x, b.y);
+    pos.push(a.x - nx, ya, a.y - ny, b.x + nx, yb, b.y + ny, b.x - nx, yb, b.y - ny);
+    pos.push(a.x - nx, ya, a.y - ny, a.x + nx, ya, a.y + ny, b.x + nx, yb, b.y + ny);
   };
   for (const pts of lines) {
     if (!dash) {
@@ -239,7 +269,10 @@ function ribbon(lines: P[][], width: number, y: number, dash?: [number, number])
  * dünnen Linien von der Seite gesehen unter. Die Metro fährt unter der Stadt: sie scheint
  * durch die Häuser hindurch (halb durchsichtig, immer sichtbar).
  */
-function transitMeshes(map: GameMap): THREE.Object3D[] {
+function transitMeshes(map: GameMap, hf: HeightFn): THREE.Object3D[] {
+  // am Hang etwas höher, sonst taucht das Band zwischen den Stützpunkten ins Gelände
+  const lift = isFlat(hf) ? 0 : 1.2;
+  const rb = (lines: P[][], width: number, y: number, dash?: [number, number]) => ribbon(lines, width, y + lift, dash, hf);
   const pos = new Map(map.nodes.map((n) => [n.id, n]));
   const sample = (t: 'metro' | 'faehre' | 'seilbahn') =>
     map.edges
@@ -257,23 +290,23 @@ function transitMeshes(map: GameMap): THREE.Object3D[] {
   };
   const tram = tramTracks(map).map((t) => t.pts);
   if (tram.length) {
-    add(ribbon(tram, 6.2, 0.9), edge, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    add(ribbon(tram, 3.8, 1.1), TRANSPORT_HEX.tram, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    add(rb(tram, 6.2, 0.9), edge, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    add(rb(tram, 3.8, 1.1), TRANSPORT_HEX.tram, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   }
   const metro = sample('metro');
   if (metro.length) {
     const xray = { transparent: true, depthTest: false, depthWrite: false };
-    add(ribbon(metro, 9, 1.2), edge, { ...xray, opacity: 0.35 }, 3);
-    add(ribbon(metro, 5.5, 1.3), TRANSPORT_HEX.metro, { ...xray, opacity: 0.7 }, 4);
-    add(ribbon(metro, 1.6, 1.4, [6, 7]), '#e6d6ff', { ...xray, opacity: 0.9 }, 5);
+    add(rb(metro, 9, 1.2), edge, { ...xray, opacity: 0.35 }, 3);
+    add(rb(metro, 5.5, 1.3), TRANSPORT_HEX.metro, { ...xray, opacity: 0.7 }, 4);
+    add(rb(metro, 1.6, 1.4, [6, 7]), '#e6d6ff', { ...xray, opacity: 0.9 }, 5);
   }
   const ferry = sample('faehre');
   if (ferry.length) {
-    add(ribbon(ferry, 5.6, 1.0, [9, 7]), edge, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    add(ribbon(ferry, 3.6, 1.2, [9, 7]), TRANSPORT_HEX.faehre, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    add(rb(ferry, 5.6, 1.0, [9, 7]), edge, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    add(rb(ferry, 3.6, 1.2, [9, 7]), TRANSPORT_HEX.faehre, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   }
   const cable = sample('seilbahn');
-  if (cable.length) add(ribbon(cable, 3.2, 1.2), TRANSPORT_HEX.seilbahn);
+  if (cable.length) add(rb(cable, 3.2, 1.2), TRANSPORT_HEX.seilbahn);
   return out;
 }
 
@@ -316,7 +349,7 @@ interface Windows {
  * Fenster an allen Hauswänden. Am Tag dunkles Glas; in der Dämmerung geht ein Licht nach dem anderen an,
  * nachts schaltet hier und da jemand das Licht an oder aus – die Stadt lebt.
  */
-function windowsMesh(boxes: CityBox[]): Windows {
+function windowsMesh(boxes: CityBox[], hf: HeightFn): Windows {
   const pos: number[] = [];
   const idx: number[] = [];
   for (const box of boxes) {
@@ -326,6 +359,7 @@ function windowsMesh(boxes: CityBox[]): Windows {
     const hw = box.w / 2;
     const hd = box.d / 2;
     const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+    const { top } = footing(box, hf);
     const rows = Math.max(1, Math.min(4, Math.floor(H / 5)));
     const cellH = (H - 0.8) / rows;
     for (let i = 0; i < 4; i++) {
@@ -345,7 +379,7 @@ function windowsMesh(boxes: CityBox[]): Windows {
       const pt = (s: number, y: number) => {
         const u = u0 + (u1 - u0) * s + ou;
         const v = v0 + (v1 - v0) * s + ov;
-        pos.push(box.cx + u * cos - v * sin, y, box.cy + u * sin + v * cos);
+        pos.push(box.cx + u * cos - v * sin, y + top, box.cy + u * sin + v * cos);
       };
       for (let r = 0; r < rows; r++) {
         const yc = 0.8 + cellH * (r + 0.55);
@@ -416,7 +450,7 @@ interface Lamps {
 }
 
 /** Straßenlaternen alle paar Dutzend Meter am Straßenrand; nachts glühen sie. */
-function streetLamps(map: GameMap): Lamps {
+function streetLamps(map: GameMap, hf: HeightFn): Lamps {
   const geo = geoOf(map);
   const spots: THREE.Vector3[] = [];
   let side = 1;
@@ -442,7 +476,7 @@ function streetLamps(map: GameMap): Lamps {
       const x = a.x + dx * f + (-dy / l) * 8 * side;
       const y = a.y + dy * f + (dx / l) * 8 * side;
       if (geo.inRiver([x, y], 4) || geo.inSea([x, y], 2)) continue;
-      spots.push(new THREE.Vector3(x, 0, y));
+      spots.push(new THREE.Vector3(x, hf(x, y), y));
     }
   }
   const poleGeo = new THREE.CylinderGeometry(0.35, 0.45, 11, 5);
@@ -454,13 +488,13 @@ function streetLamps(map: GameMap): Lamps {
   const heads = new THREE.InstancedMesh(headGeo, headMat, Math.max(1, spots.length));
   const m = new THREE.Matrix4();
   spots.forEach((p, i) => {
-    m.makeTranslation(p.x, 0, p.z);
+    m.makeTranslation(p.x, p.y, p.z);
     poles.setMatrixAt(i, m);
     heads.setMatrixAt(i, m);
   });
   poles.count = heads.count = spots.length;
   poles.castShadow = true;
-  const glowGeo = new THREE.BufferGeometry().setFromPoints(spots.map((p) => p.clone().setY(11.4)));
+  const glowGeo = new THREE.BufferGeometry().setFromPoints(spots.map((p) => p.clone().setY(p.y + 11.4)));
   const glowMat = new THREE.PointsMaterial({
     size: 30,
     map: glowCanvas(),
@@ -484,9 +518,7 @@ function streetLamps(map: GameMap): Lamps {
 }
 
 /** Leuchtturm auf der Mole an der Flussmündung (Nebelhafen); nachts kreist sein Lichtkegel. */
-function lighthouse(): { group: THREE.Group; setLight(k: number): void; tick(now: number): void } {
-  const my = riverCenterY(1400) - riverHalfWidth(1400) - 6;
-  const x = coastX(my) - 4 + 58;
+function lighthouse(x: number, my: number, y = 0): { group: THREE.Group; setLight(k: number): void; tick(now: number): void } {
   const g = new THREE.Group();
   const white = new THREE.MeshLambertMaterial({ color: '#f1ece0' });
   const red = new THREE.MeshLambertMaterial({ color: '#b8452f' });
@@ -520,7 +552,7 @@ function lighthouse(): { group: THREE.Group; setLight(k: number): void; tick(now
   pivot.add(beam);
   pivot.visible = false;
   g.add(lamp, cap, pivot);
-  g.position.set(x, 0, my);
+  g.position.set(x, y, my);
   return {
     group: g,
     setLight(k: number) {
@@ -534,8 +566,104 @@ function lighthouse(): { group: THREE.Group; setLight(k: number): void; tick(now
   };
 }
 
+/** Leuchtturm: Nebelhafen auf der Mole, Nebelinsel am Ostkap; die Felsenburg hat keinen. */
+function lighthouseFor(map: GameMap, hf: HeightFn) {
+  const id = geoOf(map).id;
+  if (id === 'nebelhafen') {
+    const my = riverCenterY(1400) - riverHalfWidth(1400) - 6;
+    return lighthouse(coastX(my) - 4 + 58, my);
+  }
+  if (id === 'nebelinsel') {
+    const z = geoOf(map).zones.find((x) => x.id === 'leuchtturm');
+    const c = z && z.shape.type === 'ellipse' ? z.shape : { cx: 1050, cy: 398 };
+    return lighthouse(c.cx, c.cy, hf(c.cx, c.cy));
+  }
+  return null;
+}
+
+/**
+ * Burg Felsenstein auf dem Gipfel bzw. die Burgruine der Nebelinsel: Ringmauer mit Ecktürmen
+ * und Bergfried. Die Ruine ist niedriger, ohne Dächer und mit Lücken in der Mauer.
+ */
+function castle(map: GameMap, hf: HeightFn): THREE.Group | null {
+  const zone = geoOf(map).zones.find((z) => z.kind === 'burg' || z.kind === 'ruine');
+  if (!zone || zone.shape.type !== 'ellipse') return null;
+  const ruin = zone.kind === 'ruine';
+  const { cx, cy, rx, ry } = zone.shape;
+  const g = new THREE.Group();
+  const stone = new THREE.MeshLambertMaterial({ color: ruin ? '#9c958a' : '#b5ab98' });
+  const roof = new THREE.MeshLambertMaterial({ color: '#7a3b2c' });
+  const base = hf(cx, cy);
+  const wx = rx * 0.62;
+  const wz = ry * 0.62;
+  const wallH = ruin ? 9 : 16;
+  const add = (m: THREE.Mesh) => {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  };
+  // Mauern (Ruine: jede zweite Mauer mit Lücke)
+  const walls: [number, number, number, number][] = [
+    [0, -wz, wx * 2, 4], [0, wz, wx * 2, 4], [-wx, 0, 4, wz * 2], [wx, 0, 4, wz * 2],
+  ];
+  walls.forEach(([x, z, w, d], i) => {
+    const parts = ruin && i % 2 === 0 ? [[-0.3, 0.4], [0.35, 0.3]] : [[0, 1]];
+    for (const [off, len] of parts) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w > d ? w * len : w, wallH * (ruin ? 0.6 + 0.4 * len : 1), d > w ? d * len : d), stone);
+      m.position.set(cx + x + (w > d ? off * w : 0), base + (wallH * (ruin ? 0.6 + 0.4 * len : 1)) / 2 - 3, cy + z + (d > w ? off * d : 0));
+      add(m);
+    }
+  });
+  // Ecktürme
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.2, wallH + 10, 12), stone);
+    t.position.set(cx + sx * wx, base + (wallH + 10) / 2 - 3, cy + sz * wz);
+    add(t);
+    if (!ruin) {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(7, 11, 12), roof);
+      c.position.set(cx + sx * wx, base + wallH + 7 + 5.5 - 3, cy + sz * wz);
+      add(c);
+    }
+  }
+  // Bergfried
+  const keepH = ruin ? 20 : 38;
+  const keep = new THREE.Mesh(new THREE.BoxGeometry(16, keepH, 16), stone);
+  keep.position.set(cx + wx * 0.25, base + keepH / 2 - 3, cy - wz * 0.2);
+  add(keep);
+  if (!ruin) {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(13, 16, 4), roof);
+    c.rotation.y = Math.PI / 4;
+    c.position.set(cx + wx * 0.25, base + keepH + 8 - 3, cy - wz * 0.2);
+    add(c);
+  }
+  return g;
+}
+
+/** Seitenwände der Modellplatte vom Geländerand hinunter zum Sockel (sonst sähe man unter den Berg). */
+function skirt(map: GameMap, hf: HeightFn): THREE.Mesh {
+  const b = new Builder();
+  const W = map.width;
+  const H = map.height;
+  const col = '#7a6446';
+  const n = 80;
+  const side = (p: (t: number) => [number, number], out: V3) => {
+    for (let i = 0; i < n; i++) {
+      const [x0, z0] = p(i / n);
+      const [x1, z1] = p((i + 1) / n);
+      b.quad([x0, -2, z0], [x1, -2, z1], [x1, hf(x1, z1), z1], [x0, hf(x0, z0), z0], col, out);
+    }
+  };
+  side((t) => [t * W, 0], [0, 0, -1]);
+  side((t) => [t * W, H], [0, 0, 1]);
+  side((t) => [0, t * H], [-1, 0, 0]);
+  side((t) => [W, t * H], [1, 0, 0]);
+  return b.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
+}
+
 export interface City3D {
   group: THREE.Group;
+  /** Geländehöhe an einer Kartenstelle */
+  height: HeightFn;
   /** 0 = heller Tag … 1 = tiefe Nacht (Fenster, Laternen, Leuchtturm) */
   setLight(k: number): void;
   /** In jedem Bild: Lichter, die an- und ausgehen, kreisender Leuchtturm */
@@ -558,9 +686,20 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   tex.minFilter = THREE.LinearMipmapLinearFilter;
 
   const group = new THREE.Group();
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(map.width, map.height), new THREE.MeshLambertMaterial({ map: tex }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(map.width / 2, 0, map.height / 2);
+  const hf = heightOf(map);
+  const flat = isFlat(hf);
+  // Boden: flach eine Fläche, sonst ein Netz alle ~7 Einheiten, das dem Gelände folgt
+  const sx = flat ? 1 : Math.ceil(map.width / 7);
+  const sz = flat ? 1 : Math.ceil(map.height / 7);
+  const groundGeo = new THREE.PlaneGeometry(map.width, map.height, sx, sz);
+  groundGeo.rotateX(-Math.PI / 2);
+  groundGeo.translate(map.width / 2, 0, map.height / 2);
+  if (!flat) {
+    const gp = groundGeo.attributes.position;
+    for (let i = 0; i < gp.count; i++) gp.setY(i, hf(gp.getX(i), gp.getZ(i)));
+    groundGeo.computeVertexNormals();
+  }
+  const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ map: tex }));
   ground.receiveShadow = true;
   ground.name = 'ground';
 
@@ -573,10 +712,13 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   slab.position.set(map.width / 2, -11, map.height / 2);
   slab.receiveShadow = true;
 
-  const windows = windowsMesh(parts.boxes);
-  const lamps = streetLamps(map);
-  const tower = geoOf(map).id === 'nebelhafen' ? lighthouse() : null;
-  group.add(ground, slab, buildingsMesh(parts.boxes), windows.mesh, ...lamps.objects, ...treeMeshes(parts.trees), ...transitMeshes(map));
+  const windows = windowsMesh(parts.boxes, hf);
+  const lamps = streetLamps(map, hf);
+  const tower = lighthouseFor(map, hf);
+  group.add(ground, slab, buildingsMesh(parts.boxes, hf), windows.mesh, ...lamps.objects, ...treeMeshes(parts.trees, hf), ...transitMeshes(map, hf));
+  if (!flat) group.add(skirt(map, hf));
+  const fort = castle(map, hf);
+  if (fort) group.add(fort);
   if (tower) group.add(tower.group);
   windows.setLight(0);
   lamps.setLight(0);
@@ -584,6 +726,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
 
   return {
     group,
+    height: hf,
     setLight(k: number) {
       windows.setLight(k);
       lamps.setLight(k);

@@ -16,6 +16,8 @@ import { skyAt } from './daytime';
 import { TRANSPORT_HEX, playerColor } from './theme';
 import { Routes, Traffic, VehicleKit, headingOf, pointAt } from './vehicles3d';
 import type { RideKind } from './vehicles3d';
+import { heightOf } from './terrain3d';
+import type { HeightFn } from './terrain3d';
 
 export interface SceneProps {
   view: GameState;
@@ -268,6 +270,8 @@ export class Scene3D {
   private stripeTex = stripeTexture();
   private mistTex = mistTexture();
   private routes: Routes;
+  /** Geländehöhe (Nebelhafen flach, Nebelinsel und Felsenburg mit Hügeln bzw. Berg) */
+  private h: HeightFn;
   private kit = new VehicleKit();
   private traffic: Traffic | null = null;
   /** Scheinwerfer für das Auftauchen des Schattens (immer da, sonst aus – spart Neuübersetzen der Shader) */
@@ -332,7 +336,8 @@ export class Scene3D {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.5;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.blocks);
-    this.routes = new Routes(map);
+    this.h = heightOf(map);
+    this.routes = new Routes(map, this.h);
     this.scene.add(this.spotLight, this.spotLight.target);
     const coneGeo = new THREE.CylinderGeometry(4, 34, 170, 32, 1, true);
     coneGeo.translate(0, 85, 0);
@@ -385,26 +390,27 @@ export class Scene3D {
     const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 
     this.map.nodes.forEach((n, i) => {
-      discs.setMatrixAt(i, m.makeTranslation(n.x, 0.7, n.y));
+      const gy = this.h(n.x, n.y);
+      discs.setMatrixAt(i, m.makeTranslation(n.x, gy + 0.7, n.y));
       // Mast etwas neben der Feldmitte, damit die Figur frei steht
-      poles.setMatrixAt(i, m.makeTranslation(n.x - 10, (SIGN_Y - 6) / 2, n.y - 6));
+      poles.setMatrixAt(i, m.makeTranslation(n.x - 10, gy + (SIGN_Y - 6) / 2, n.y - 6));
       const types = new Set(this.map.adjacency[n.id].map((c) => c.transport));
       const { tex, w, h } = signTexture(n.id, types);
       const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
       const signW = w * 0.62;
       const signH = h * 0.62;
       sign.scale.set(signW, signH, 1);
-      sign.position.set(n.x - 10, SIGN_Y, n.y - 6);
+      sign.position.set(n.x - 10, gy + SIGN_Y, n.y - 6);
       sign.userData.node = n.id;
       const target = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false }));
-      target.position.set(n.x, 1.6, n.y);
+      target.position.set(n.x, gy + 1.6, n.y);
       target.visible = false;
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
       glow.scale.set(80, 80, 1);
-      glow.position.set(n.x, 8, n.y);
+      glow.position.set(n.x, gy + 8, n.y);
       glow.visible = false;
       const hit = new THREE.Mesh(hitGeo, hitMat);
-      hit.position.set(n.x, 0, n.y);
+      hit.position.set(n.x, gy, n.y);
       hit.userData.node = n.id;
       this.scene.add(sign, target, glow, hit);
       this.hits.push(hit, sign);
@@ -509,7 +515,8 @@ export class Scene3D {
         const kind = this.routes.kindFor(this.lastTicket(view, i), from, pl.position);
         const pts = this.routes.path(from, pl.position, kind);
         if (kind === 'walk' || kind === 'tram') {
-          pts[0] = piece.group.position.clone().setY(0);
+          pts[0] = piece.group.position.clone();
+          pts[0].y = this.h(pts[0].x, pts[0].z);
           pts[pts.length - 1] = dest;
         }
         this.endWalk(piece);
@@ -557,7 +564,8 @@ export class Scene3D {
     const n = this.nodes.get(pos)!.node;
     const shared =
       p.schatten !== 'hidden' && view.players.some((o, j) => j !== i && (i === 0 || j === 0) && o.position === pos);
-    return new THREE.Vector3(n.x + (shared ? (i === 0 ? -11 : 11) : 0), 0, n.y);
+    const x = n.x + (shared ? (i === 0 ? -11 : 11) : 0);
+    return new THREE.Vector3(x, this.h(x, n.y), n.y);
   }
 
 /** Mit welchem Ticket ist Spieler i zuletzt gefahren? */
@@ -635,7 +643,7 @@ export class Scene3D {
       const n = this.nodes.get(id)?.node;
       if (!n) continue;
       const band = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 7, 32, 1, true), mat);
-      band.position.set(n.x, 6, n.y);
+      band.position.set(n.x, this.h(n.x, n.y) + 6, n.y);
       band.castShadow = true;
       this.blocks.add(band);
     }
@@ -659,7 +667,7 @@ export class Scene3D {
       const seg = this.routes.path(route![i - 1], id, 'walk');
       pts.push(...(i === 1 ? seg : seg.slice(1)));
     });
-    pts.forEach((v) => (v.y = 3));
+    pts.forEach((v) => (v.y += 3));
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     this.route = new THREE.Mesh(
       new THREE.TubeGeometry(curve, pts.length * 3, 2.2, 6, false),
@@ -689,7 +697,8 @@ export class Scene3D {
   private startSpot(node: number) {
     const n = this.nodes.get(node)?.node;
     if (!n) return;
-    const here = new THREE.Vector3(n.x, 0, n.y);
+    const gy = this.h(n.x, n.y);
+    const here = new THREE.Vector3(n.x, gy, n.y);
     this.following = null;
     if (this.top) {
       this.fly(here, this.above(here, 420), 1100);
@@ -698,12 +707,12 @@ export class Scene3D {
       const dir = this.camera.position.clone().sub(this.controls.target).setY(0);
       if (dir.lengthSq() < 1) dir.set(0, 0, 1);
       dir.setLength(250);
-      this.fly(here.clone().setY(10), here.clone().add(dir).setY(190), 1100);
+      this.fly(here.clone().setY(gy + 10), here.clone().add(dir).setY(gy + 190), 1100);
     }
     this.showing = { node, start: performance.now() + 1100 };
-    this.spotCone.position.set(n.x, 0, n.y);
-    this.spotLight.position.set(n.x + 30, 230, n.y + 20);
-    this.spotLight.target.position.set(n.x, 0, n.y);
+    this.spotCone.position.set(n.x, gy, n.y);
+    this.spotLight.position.set(n.x + 30, gy + 230, n.y + 20);
+    this.spotLight.target.position.set(n.x, gy, n.y);
   }
 
   /** Lichtkegel blendet auf, die Gestalt wächst aus dem Nebel, dann verblasst das Licht. */
@@ -785,9 +794,12 @@ export class Scene3D {
     if (dir.length() < 20) dir.subVectors(this.controls.target, this.camera.position).setY(0);
     if (dir.length() < 1) dir.set(0, 0, -1);
     dir.normalize();
-    const look = here.clone().addScaledVector(dir, Math.min(spread * 0.3, 140)).setY(8);
+    const look = here.clone().addScaledVector(dir, Math.min(spread * 0.3, 140));
+    look.y = this.h(look.x, look.z) + 8;
     const dist = Math.min(800, Math.max(240, spread * 1.5 + 90));
-    const pos = look.clone().addScaledVector(dir, -dist * 0.78).setY(dist * 0.62);
+    const pos = look.clone().addScaledVector(dir, -dist * 0.78);
+    // am Berg nie in den Hang fliegen
+    pos.y = Math.max(look.y + dist * 0.62, this.h(pos.x, pos.z) + 60);
     this.following = null;
     this.fly(look, pos, instant ? 0 : 1300);
   }
@@ -869,20 +881,22 @@ export class Scene3D {
       const at = pointAt(w.pts, w.cum, s);
       const prev = piece.group.position.clone();
       piece.group.position.copy(at.pos);
-      if (w.kind === 'walk') piece.group.position.y = Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
+      if (w.kind === 'walk') piece.group.position.y += Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
       else {
         const v = piece.rides[w.kind];
         if (v) v.rotation.y = headingOf(at.dir.x, at.dir.z);
       }
       if (this.following === id && !this.flight) {
         // Kamera fährt mit (gleicher Abstand)
-        const d = piece.group.position.clone().setY(0).sub(prev.setY(0));
+        const now3 = piece.group.position;
+        const d = new THREE.Vector3(now3.x - prev.x, this.h(now3.x, now3.z) - this.h(prev.x, prev.z), now3.z - prev.z);
         this.controls.target.add(d);
         this.camera.position.add(d);
       }
       if (k >= 1) {
         this.endWalk(piece);
-        piece.group.position.copy(w.pts[w.pts.length - 1]).setY(0);
+        piece.group.position.copy(w.pts[w.pts.length - 1]);
+        piece.group.position.y = this.h(piece.group.position.x, piece.group.position.z);
         if (this.following === id) this.following = null;
       } else walking = true;
     }

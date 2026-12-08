@@ -21,9 +21,9 @@ export interface SetupPrefs {
 /** Spielansicht: klassischer Stadtplan oder begehbare Modellstadt. */
 export type BoardView = '2d' | '3d';
 
-/** 3D gibt es bisher nur für Nebelhafen (und im Editor gebaute Karten auf Nebelhafen-Grund). */
+/** Modellstadt in 3D: Nebelhafen, Nebelinsel (Hügel) und Felsenburg (Berg mit Seilbahn). */
 export function supports3d(city: CityId | undefined): boolean {
-  return (city ?? 'nebelhafen') === 'nebelhafen';
+  return ['nebelhafen', 'nebelinsel', 'felsenburg'].includes(city ?? 'nebelhafen');
 }
 
 const KEY = 'schattenjagd.runde';

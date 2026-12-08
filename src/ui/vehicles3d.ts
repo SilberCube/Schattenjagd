@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { GameMap, MapNode, MoveTicket, Transport } from '../game';
 import { TRANSPORT_HEX } from './theme';
 import { at, curveOf, tramTracks } from './transitGeometry';
+import type { HeightFn } from './terrain3d';
 
 /** Wie eine Figur unterwegs ist: zu Fuß/Rad oder in einem Fahrzeug. */
 export type RideKind = 'walk' | 'tram' | 'metro' | 'faehre' | 'seilbahn';
@@ -21,7 +22,11 @@ export class Routes {
   private pos: Map<number, MapNode>;
   private trams = new Map<string, { a: number; pts: { x: number; y: number }[] }>();
 
-  constructor(private map: GameMap) {
+  constructor(
+    private map: GameMap,
+    /** Geländehöhe (alle Wege folgen ihr) */
+    readonly h: HeightFn = () => 0,
+  ) {
     this.pos = new Map(map.nodes.map((n) => [n.id, n]));
     for (const { e, pts } of tramTracks(map)) this.trams.set(`${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`, { a: e.a, pts });
   }
@@ -43,8 +48,30 @@ export class Routes {
     return !t || t === 'rad' ? 'walk' : t;
   }
 
-  /** Punkte des Weges (y = Höhe über dem Boden). */
+  /** Punkte des Weges (y = Höhe im Raum, folgt dem Gelände; die Gondel hängt am Seil). */
   path(from: number, to: number, kind: RideKind): THREE.Vector3[] {
+    const pts = this.flatPath(from, to, kind);
+    if (kind !== 'seilbahn') for (const p of pts) p.y += this.h(p.x, p.z);
+    return pts;
+  }
+
+  /** Seilbahn: Seil zwischen den Stationen (gerade mit leichtem Durchhang, nie unter 30 über dem Hang). */
+  cable(from: number, to: number): THREE.Vector3[] | null {
+    const e = this.edges(from, to).find((x) => x.transport === 'seilbahn');
+    if (!e) return null;
+    const cv = curveOf(e, this.pos, this.map);
+    const n = 40;
+    const ya = this.h(at(cv, 0).x, at(cv, 0).y) + CABLE_Y;
+    const yb = this.h(at(cv, 1).x, at(cv, 1).y) + CABLE_Y;
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const t = e.a === from ? i / n : 1 - i / n;
+      const q = at(cv, t);
+      const line = ya + (yb - ya) * t - 14 * 4 * t * (1 - t);
+      return new THREE.Vector3(q.x, Math.max(line, this.h(q.x, q.y) + 30), q.y);
+    });
+  }
+
+  private flatPath(from: number, to: number, kind: RideKind): THREE.Vector3[] {
     const a = this.pos.get(from);
     const b = this.pos.get(to);
     if (!a || !b) return [new THREE.Vector3(), new THREE.Vector3()];
@@ -56,16 +83,26 @@ export class Routes {
         return pts;
       }
     }
-    if (kind === 'metro' || kind === 'faehre' || kind === 'seilbahn') {
+    if (kind === 'seilbahn') {
+      const c = this.cable(from, to);
+      if (c) {
+        // an der Station vom Bahnsteig hoch ans Seil, am Ziel wieder hinunter
+        const n = c.length - 1;
+        return c.map((p, i) => {
+          const ground = this.h(p.x, p.z) + 19;
+          const k = Math.min(1, Math.min(i, n - i) / 6);
+          return p.clone().setY(ground + (p.y - ground) * k);
+        });
+      }
+    }
+    if (kind === 'metro' || kind === 'faehre') {
       const e = this.edges(from, to).find((x) => x.transport === kind);
       if (e) {
         const cv = curveOf(e, this.pos, this.map);
         const n = 40;
         const pts = Array.from({ length: n + 1 }, (_, i) => {
           const q = at(cv, e.a === from ? i / n : 1 - i / n);
-          // Gondel: an der Station hoch zum Seil, am Ziel wieder hinunter
-          const lift = kind === 'seilbahn' ? 19 + (CABLE_Y - 19) * Math.min(1, Math.min(i, n - i) / 6) : 0;
-          return new THREE.Vector3(q.x, lift, q.y);
+          return new THREE.Vector3(q.x, 0, q.y);
         });
         return pts;
       }
@@ -254,7 +291,24 @@ export class Traffic {
   constructor(map: GameMap, routes: Routes, kit: VehicleKit) {
     const lines: { kind: Exclude<RideKind, 'walk'>; stops: number[] }[] = (map.lines ?? []).map((l) => ({ kind: l.transport, stops: l.stops }));
     // Seilbahnen haben meist keine Linie: jede Verbindung ist eine eigene Pendelbahn
-    for (const e of map.edges) if (e.transport === 'seilbahn') lines.push({ kind: 'seilbahn', stops: [e.a, e.b] });
+    for (const e of map.edges) {
+      if (e.transport !== 'seilbahn') continue;
+      lines.push({ kind: 'seilbahn', stops: [e.a, e.b] });
+      // Tragseil in der Luft, an beiden Enden ein Mast
+      const c = routes.cable(e.a, e.b);
+      if (!c) continue;
+      const rope = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c), 60, 0.6, 5), kit.dark);
+      rope.castShadow = true;
+      this.group.add(rope);
+      for (const p of [c[0], c[c.length - 1]]) {
+        const ground = routes.h(p.x, p.z);
+        const tall = p.y - ground + 3;
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.2, tall, 6), kit.dark);
+        mast.position.set(p.x, ground + tall / 2, p.z);
+        mast.castShadow = true;
+        this.group.add(mast);
+      }
+    }
     lines.forEach((l, li) => {
       if (l.stops.length < 2) return;
       const { pts, stopAt } = routes.line(l.stops, l.kind);
@@ -297,7 +351,6 @@ export class Traffic {
       const dist = leg.s0 + (leg.s1 - leg.s0) * smooth(k);
       const p = pointAt(s.pts, s.cum, dist);
       s.obj.position.copy(p.pos);
-      if (!s.hang) s.obj.position.y = 0;
       const dir = leg.s1 >= leg.s0 ? 1 : -1;
       s.obj.rotation.y = headingOf(p.dir.x * dir, p.dir.z * dir);
     }
