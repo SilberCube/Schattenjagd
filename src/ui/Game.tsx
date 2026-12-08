@@ -173,7 +173,7 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
     <div className="game">
       <DeskScene subtle />
       {replay && !running ? (
-        <Reconstruction map={map} state={state} onClose={() => setReplay(false)} />
+        <Reconstruction map={map} state={state} three={setup.view === '3d' && supports3d(map.city)} onClose={() => setReplay(false)} />
       ) : setup.view === '3d' && supports3d(map.city) ? (
         <Suspense fallback={<div className="board board-loading">Modellstadt wird aufgebaut …</div>}>
           <Board3D
@@ -186,6 +186,7 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
             targets={blockPick ? blockTargets : targets}
             selected={selected}
             route={secret ? schattenRoute(state) : undefined}
+            spotlight={lastKnown === null ? null : { node: lastKnown, key: String(lastKnownRound), show: schattenDisplay === 'ghost' }}
             paused={overlay !== null}
             onTap={onTap}
           >

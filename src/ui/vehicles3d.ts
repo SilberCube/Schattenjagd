@@ -1,0 +1,315 @@
+/**
+ * Fahrzeuge der Modellstadt: Tram, Metro, Fähre und Gondel – als Mitfahrgelegenheit für die
+ * Figuren (sie steigen sichtbar ein) und als Hintergrundverkehr, der die Linien abfährt.
+ * Dazu die Wege: wer mit welchem Ticket von wo nach wo fährt, nimmt welche Strecke.
+ */
+import * as THREE from 'three';
+import type { GameMap, MapNode, MoveTicket, Transport } from '../game';
+import { TRANSPORT_HEX } from './theme';
+import { at, curveOf, tramTracks } from './transitGeometry';
+
+/** Wie eine Figur unterwegs ist: zu Fuß/Rad oder in einem Fahrzeug. */
+export type RideKind = 'walk' | 'tram' | 'metro' | 'faehre' | 'seilbahn';
+
+/** Höhe, in der die Gondel am Seil hängt. */
+const CABLE_Y = 58;
+
+const TRANSPORT_ORDER: Transport[] = ['rad', 'tram', 'metro', 'faehre', 'seilbahn'];
+
+/** Wege zwischen zwei Feldern – je nach Verkehrsmittel entlang Straße, Gleis, Tunnel oder Wasser. */
+export class Routes {
+  private pos: Map<number, MapNode>;
+  private trams = new Map<string, { a: number; pts: { x: number; y: number }[] }>();
+
+  constructor(private map: GameMap) {
+    this.pos = new Map(map.nodes.map((n) => [n.id, n]));
+    for (const { e, pts } of tramTracks(map)) this.trams.set(`${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`, { a: e.a, pts });
+  }
+
+  private edges(from: number, to: number) {
+    return this.map.edges.filter((e) => (e.a === from && e.b === to) || (e.a === to && e.b === from));
+  }
+
+  /**
+   * Womit eine Figur gefahren ist. Ein Schattenticket der Detektive ist die Fähre;
+   * der Schatten selbst nimmt mit seinem Schattenticket am ehesten die Fähre, sonst irgendeine Linie.
+   */
+  kindFor(ticket: MoveTicket | undefined, from: number, to: number): RideKind {
+    const have = new Set(this.edges(from, to).map((e) => e.transport));
+    const wish: Transport | undefined = ticket === 'schatten' ? 'faehre' : ticket;
+    let t: Transport | undefined = wish && have.has(wish) ? wish : undefined;
+    if (!t && ticket === 'schatten') t = (['faehre', 'seilbahn', 'metro', 'tram', 'rad'] as Transport[]).find((x) => have.has(x));
+    if (!t) t = TRANSPORT_ORDER.find((x) => have.has(x));
+    return !t || t === 'rad' ? 'walk' : t;
+  }
+
+  /** Punkte des Weges (y = Höhe über dem Boden). */
+  path(from: number, to: number, kind: RideKind): THREE.Vector3[] {
+    const a = this.pos.get(from);
+    const b = this.pos.get(to);
+    if (!a || !b) return [new THREE.Vector3(), new THREE.Vector3()];
+    if (kind === 'tram') {
+      const t = this.trams.get(`${Math.min(from, to)}-${Math.max(from, to)}`);
+      if (t) {
+        const pts = t.pts.map((p) => new THREE.Vector3(p.x, 0, p.y));
+        if (t.a !== from) pts.reverse();
+        return pts;
+      }
+    }
+    if (kind === 'metro' || kind === 'faehre' || kind === 'seilbahn') {
+      const e = this.edges(from, to).find((x) => x.transport === kind);
+      if (e) {
+        const cv = curveOf(e, this.pos, this.map);
+        const n = 40;
+        const pts = Array.from({ length: n + 1 }, (_, i) => {
+          const q = at(cv, e.a === from ? i / n : 1 - i / n);
+          // Gondel: an der Station hoch zum Seil, am Ziel wieder hinunter
+          const lift = kind === 'seilbahn' ? 19 + (CABLE_Y - 19) * Math.min(1, Math.min(i, n - i) / 6) : 0;
+          return new THREE.Vector3(q.x, lift, q.y);
+        });
+        return pts;
+      }
+    }
+    return this.roadPath(from, to);
+  }
+
+  /** Weg entlang der Straßen (Rad); ohne Straße gerade Linie. */
+  private roadPath(from: number, to: number): THREE.Vector3[] {
+    const a = this.pos.get(from)!;
+    const b = this.pos.get(to)!;
+    const edges = this.edges(from, to).sort((x, y) => TRANSPORT_ORDER.indexOf(x.transport) - TRANSPORT_ORDER.indexOf(y.transport));
+    const e = edges[0];
+    if (!e) return [new THREE.Vector3(a.x, 0, a.y), new THREE.Vector3(b.x, 0, b.y)];
+    const chain = e.via?.length ? [e.a, ...e.via, e.b] : [e.a, e.b];
+    if (e.a !== from) chain.reverse();
+    const pts: THREE.Vector3[] = [];
+    for (let k = 0; k < chain.length - 1; k++) {
+      const p0 = this.pos.get(chain[k])!;
+      const p1 = this.pos.get(chain[k + 1])!;
+      const road = this.map.edges.find((x) => x.transport === 'rad' && ((x.a === p0.id && x.b === p1.id) || (x.a === p1.id && x.b === p0.id)));
+      const seg = road ?? (chain.length === 2 ? e : null);
+      if (seg) {
+        const cv = curveOf(seg, this.pos, this.map);
+        const flip = seg.a !== p0.id;
+        for (let s = 0; s <= 16; s++) {
+          if (k > 0 && s === 0) continue;
+          const q = at(cv, flip ? 1 - s / 16 : s / 16);
+          pts.push(new THREE.Vector3(q.x, 0, q.y));
+        }
+      } else {
+        if (k === 0) pts.push(new THREE.Vector3(p0.x, 0, p0.y));
+        pts.push(new THREE.Vector3(p1.x, 0, p1.y));
+      }
+    }
+    return pts;
+  }
+
+  /** Strecke einer ganzen Linie (alle Halte der Reihe nach) mit der Lage der Halte auf ihr. */
+  line(stops: number[], kind: RideKind): { pts: THREE.Vector3[]; stopAt: number[] } {
+    const pts: THREE.Vector3[] = [];
+    const stopIdx: number[] = [0];
+    for (let i = 0; i < stops.length - 1; i++) {
+      const seg = this.path(stops[i], stops[i + 1], kind);
+      pts.push(...(i === 0 ? seg : seg.slice(1)));
+      stopIdx.push(pts.length - 1);
+    }
+    return { pts, stopAt: stopIdx };
+  }
+}
+
+// ---------- Fahrzeuge ----------
+
+/** Gemeinsame Werkstoffe aller Fahrzeuge (Fenster leuchten nachts). */
+export class VehicleKit {
+  readonly glass = new THREE.MeshBasicMaterial({ color: '#3d4450' });
+  readonly roof = new THREE.MeshLambertMaterial({ color: '#d9d2c4' });
+  readonly dark = new THREE.MeshLambertMaterial({ color: '#3a3632' });
+  readonly white = new THREE.MeshLambertMaterial({ color: '#f3eee2' });
+  readonly tram = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.tram });
+  readonly ferry = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.faehre });
+  readonly cabin = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.seilbahn });
+  /** Metro fährt unter der Stadt: halb durchsichtig, scheint durch alles hindurch */
+  readonly metro = new THREE.MeshBasicMaterial({ color: TRANSPORT_HEX.metro, transparent: true, opacity: 0.88, depthTest: false, depthWrite: false });
+  readonly metroGlass = new THREE.MeshBasicMaterial({ color: '#3a2466', transparent: true, opacity: 0.9, depthTest: false, depthWrite: false });
+  private box = new THREE.BoxGeometry(1, 1, 1);
+  private hull: THREE.ExtrudeGeometry;
+  private night = -1;
+
+  constructor() {
+    // Bootsrumpf: spitzer Bug nach +x, Heck gerade
+    const s = new THREE.Shape();
+    s.moveTo(-13, -4.6);
+    s.lineTo(7, -4.6);
+    s.quadraticCurveTo(13, -3, 15, 0);
+    s.quadraticCurveTo(13, 3, 7, 4.6);
+    s.lineTo(-13, 4.6);
+    s.closePath();
+    this.hull = new THREE.ExtrudeGeometry(s, { depth: 4, bevelEnabled: false });
+    // liegend: Form in der x-z-Ebene, 4 hoch
+    this.hull.rotateX(Math.PI / 2);
+    this.hull.translate(0, 4, 0);
+  }
+
+  /** Nachts leuchten die Fenster warm. */
+  setNight(k: number) {
+    if (Math.abs(k - this.night) < 0.01) return;
+    this.night = k;
+    this.glass.color.set('#3d4450').lerp(new THREE.Color('#ffd27a'), k);
+  }
+
+  private part(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z = 0, shadow = true) {
+    const m = new THREE.Mesh(this.box, mat);
+    m.scale.set(w, h, d);
+    m.position.set(x, y + h / 2, z);
+    m.castShadow = shadow;
+    return m;
+  }
+
+  /** Fahrzeug, Fahrtrichtung +x, Unterkante bei y = 0. `accent`: Farbe der Spielfigur (Dachstreifen). */
+  make(kind: Exclude<RideKind, 'walk'>, accent?: string): THREE.Group {
+    const g = new THREE.Group();
+    const stripe = accent ? new THREE.MeshLambertMaterial({ color: accent }) : null;
+    if (kind === 'tram') {
+      g.add(
+        this.part(this.dark, 23, 1.2, 5.6, 0, 0.3),
+        this.part(this.tram, 24, 6, 6.4, 0, 1.4),
+        this.part(this.glass, 24.2, 2.2, 6.6, 0, 4.2, 0, false),
+        this.part(this.roof, 22.5, 0.9, 5.6, 0, 7.4),
+        this.part(this.dark, 0.6, 4, 0.6, 2, 8.3, 0, false),
+      );
+      if (stripe) g.add(this.part(stripe, 16, 1.1, 4.2, 0, 8.1));
+    } else if (kind === 'metro') {
+      const body = this.part(this.metro, 30, 5.6, 6, 0, 0.6, 0, false);
+      const win = this.part(this.metroGlass, 30.2, 1.6, 6.2, 0, 3.4, 0, false);
+      body.renderOrder = 6;
+      win.renderOrder = 7;
+      g.add(body, win);
+      if (stripe) {
+        const s = this.part(new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.9, depthTest: false }), 18, 1.2, 4, 0, 6.2, 0, false);
+        s.renderOrder = 8;
+        g.add(s);
+      }
+    } else if (kind === 'faehre') {
+      const hull = new THREE.Mesh(this.hull, this.ferry);
+      hull.castShadow = true;
+      g.add(
+        hull,
+        this.part(this.white, 26, 0.6, 9, -1, 4),
+        this.part(this.white, 11, 4.5, 6.4, -3, 4.6),
+        this.part(this.glass, 11.2, 1.6, 6.6, -3, 6.6, 0, false),
+        this.part(this.dark, 1.6, 3, 1.6, -6, 9.1),
+      );
+      if (stripe) g.add(this.part(stripe, 9, 0.8, 5, -3, 9.1));
+    } else {
+      // Gondel hängt am Bügel unter dem Seil (Gruppenursprung = Seilhöhe)
+      g.add(
+        this.part(this.dark, 0.5, 6, 0.5, 0, -6, 0, false),
+        this.part(this.cabin, 8, 6.4, 6.4, 0, -12.4),
+        this.part(this.glass, 8.2, 2.2, 6.6, 0, -9.4, 0, false),
+        this.part(stripe ?? this.roof, 7, 0.8, 5.4, 0, -6),
+      );
+    }
+    return g;
+  }
+
+  dispose() {
+    this.box.dispose();
+    this.hull.dispose();
+    for (const m of [this.glass, this.roof, this.dark, this.white, this.tram, this.ferry, this.cabin, this.metro, this.metroGlass]) m.dispose();
+  }
+}
+
+/** Richtung (x, z) → Drehung um die Hochachse, so dass +x in Fahrtrichtung zeigt. */
+export function headingOf(dx: number, dz: number): number {
+  return Math.atan2(-dz, dx);
+}
+
+// ---------- Hintergrundverkehr ----------
+
+interface Shuttle {
+  obj: THREE.Group;
+  pts: THREE.Vector3[];
+  cum: number[];
+  /** Fahrten von Halt zu Halt (hin und zurück), je mit Start- und Endstrecke */
+  legs: { s0: number; s1: number; t0: number; dur: number; dwell: number }[];
+  cycle: number;
+  offset: number;
+  hang: boolean;
+}
+
+const SPEED: Record<Exclude<RideKind, 'walk'>, number> = { tram: 0.055, metro: 0.11, faehre: 0.035, seilbahn: 0.04 };
+const DWELL: Record<Exclude<RideKind, 'walk'>, number> = { tram: 1600, metro: 1200, faehre: 2600, seilbahn: 1800 };
+
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * Trams, Metros, Fähren und Gondeln, die ihre Linien hin und her abfahren und an jedem Halt kurz warten.
+ * Reine Kulisse – mit dem Spiel haben sie nichts zu tun.
+ */
+export class Traffic {
+  readonly group = new THREE.Group();
+  private shuttles: Shuttle[] = [];
+
+  constructor(map: GameMap, routes: Routes, kit: VehicleKit) {
+    const lines: { kind: Exclude<RideKind, 'walk'>; stops: number[] }[] = (map.lines ?? []).map((l) => ({ kind: l.transport, stops: l.stops }));
+    // Seilbahnen haben meist keine Linie: jede Verbindung ist eine eigene Pendelbahn
+    for (const e of map.edges) if (e.transport === 'seilbahn') lines.push({ kind: 'seilbahn', stops: [e.a, e.b] });
+    lines.forEach((l, li) => {
+      if (l.stops.length < 2) return;
+      const { pts, stopAt } = routes.line(l.stops, l.kind);
+      if (pts.length < 2) return;
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+      const stopS = stopAt.map((i) => cum[i]);
+      // hin: Halt 0 → n, zurück: n → 0
+      const order = [...stopS.keys(), ...[...stopS.keys()].reverse().slice(1)];
+      const legs: Shuttle['legs'] = [];
+      let t = 0;
+      for (let i = 0; i < order.length - 1; i++) {
+        const s0 = stopS[order[i]];
+        const s1 = stopS[order[i + 1]];
+        const dur = Math.max(800, Math.abs(s1 - s0) / SPEED[l.kind]);
+        legs.push({ s0, s1, t0: t, dur, dwell: DWELL[l.kind] });
+        t += dur + DWELL[l.kind];
+      }
+      // lange Tramlinien bekommen zwei Wagen, gegenläufig
+      const count = l.kind === 'tram' && l.stops.length >= 7 ? 2 : 1;
+      for (let c = 0; c < count; c++) {
+        const obj = kit.make(l.kind);
+        this.group.add(obj);
+        this.shuttles.push({ obj, pts, cum, legs, cycle: t, offset: (t * c) / count + li * 3700, hang: l.kind === 'seilbahn' });
+      }
+    });
+  }
+
+  tick(now: number) {
+    for (const s of this.shuttles) {
+      const time = (now + s.offset) % s.cycle;
+      let leg = s.legs[s.legs.length - 1];
+      for (const l of s.legs) {
+        if (time < l.t0 + l.dur + l.dwell) {
+          leg = l;
+          break;
+        }
+      }
+      const k = Math.min(1, Math.max(0, (time - leg.t0) / leg.dur));
+      const dist = leg.s0 + (leg.s1 - leg.s0) * smooth(k);
+      const p = pointAt(s.pts, s.cum, dist);
+      s.obj.position.copy(p.pos);
+      if (!s.hang) s.obj.position.y = 0;
+      const dir = leg.s1 >= leg.s0 ? 1 : -1;
+      s.obj.rotation.y = headingOf(p.dir.x * dir, p.dir.z * dir);
+    }
+  }
+}
+
+/** Punkt und Richtung bei Bogenlänge `s` auf einer Punktfolge. */
+export function pointAt(pts: THREE.Vector3[], cum: number[], s: number): { pos: THREE.Vector3; dir: THREE.Vector3 } {
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < s) i++;
+  const f = Math.min(1, Math.max(0, (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1])));
+  const pos = new THREE.Vector3().lerpVectors(pts[i - 1], pts[i], f);
+  const dir = new THREE.Vector3().subVectors(pts[i], pts[i - 1]).setY(0);
+  if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
+  return { pos, dir: dir.normalize() };
+}

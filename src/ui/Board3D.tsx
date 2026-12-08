@@ -16,6 +16,8 @@ interface Board3DProps {
   selected: number | null;
   route?: number[];
   hour?: number;
+  /** Letzter bekannter Ort des Schattens (für die Auftauch-Szene) */
+  spotlight?: { node: number; key: string; show: boolean } | null;
   /** Umschlag oder Hinweis liegt über dem Spiel */
   paused: boolean;
   children?: React.ReactNode;
@@ -102,6 +104,7 @@ export default function Board3D(props: Board3DProps) {
       hour: props.hour,
       paused: props.paused,
       follow: comfort.follow,
+      spotlight: props.spotlight,
     });
   });
 

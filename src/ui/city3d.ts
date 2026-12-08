@@ -15,7 +15,7 @@ import type { CityBox, CityParts, CityTree } from './cityGenerator';
 import { inkHex, inkify } from './inkStyle';
 import { TRANSPORT_HEX, resolveTransportVars } from './theme';
 import { TransitLayer } from './TransitLayer';
-import { at, curveOf, tramTracks } from './transitGeometry';
+import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
 
 /** Häuser etwas höher als im Schrägbild – als Modell wirkt das stimmiger. */
@@ -277,8 +277,214 @@ function transitMeshes(map: GameMap): THREE.Object3D[] {
   return out;
 }
 
-/** Leuchtturm auf der Mole an der Flussmündung (Nebelhafen). */
-function lighthouse(): THREE.Group {
+
+// ---------- Nachts: Fenster, Laternen, Leuchtturm ----------
+
+/** Glühen um eine Lampe (für Laternen). */
+function glowCanvas(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,230,160,1)');
+  grad.addColorStop(0.3, 'rgba(255,190,90,0.5)');
+  grad.addColorStop(1, 'rgba(255,160,60,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Kleiner Zufall, aber jedes Mal gleich (Fenster sollen nicht bei jedem Laden anders leuchten). */
+const hash = (i: number) => {
+  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+const GLASS_DAY = new THREE.Color('#5a5d62');
+const GLASS_NIGHT = new THREE.Color('#23252c');
+const WARM = ['#ffd98a', '#ffc76a', '#ffe7b0', '#ffb45a'].map((c) => new THREE.Color(c));
+
+interface Windows {
+  mesh: THREE.Mesh;
+  setLight(k: number): void;
+  tick(now: number): void;
+}
+
+/**
+ * Fenster an allen Hauswänden. Am Tag dunkles Glas; in der Dämmerung geht ein Licht nach dem anderen an,
+ * nachts schaltet hier und da jemand das Licht an oder aus – die Stadt lebt.
+ */
+function windowsMesh(boxes: CityBox[]): Windows {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const box of boxes) {
+    const H = box.H * HOUSE_SCALE;
+    const cos = Math.cos(box.ang);
+    const sin = Math.sin(box.ang);
+    const hw = box.w / 2;
+    const hd = box.d / 2;
+    const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+    const rows = Math.max(1, Math.min(4, Math.floor(H / 5)));
+    const cellH = (H - 0.8) / rows;
+    for (let i = 0; i < 4; i++) {
+      const [u0, v0] = corners[i];
+      const [u1, v1] = corners[(i + 1) % 4];
+      const len = Math.hypot(u1 - u0, v1 - v0);
+      const cols = Math.min(8, Math.floor(len / 3.6));
+      if (cols < 1) continue;
+      // nach außen, knapp vor die Wand
+      const nu = (u0 + u1) / 2;
+      const nv = (v0 + v1) / 2;
+      const nl = Math.hypot(nu, nv) || 1;
+      const ou = (nu / nl) * 0.09;
+      const ov = (nv / nl) * 0.09;
+      const ww = Math.min(1.7, (len / cols) * 0.5) / len;
+      const wh = Math.min(2.3, cellH * 0.5);
+      const pt = (s: number, y: number) => {
+        const u = u0 + (u1 - u0) * s + ou;
+        const v = v0 + (v1 - v0) * s + ov;
+        pos.push(box.cx + u * cos - v * sin, y, box.cy + u * sin + v * cos);
+      };
+      for (let r = 0; r < rows; r++) {
+        const yc = 0.8 + cellH * (r + 0.55);
+        for (let c = 0; c < cols; c++) {
+          const sc = (c + 0.5) / cols;
+          const base = pos.length / 3;
+          pt(sc - ww / 2, yc - wh / 2);
+          pt(sc + ww / 2, yc - wh / 2);
+          pt(sc + ww / 2, yc + wh / 2);
+          pt(sc - ww / 2, yc + wh / 2);
+          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+    }
+  }
+  const n = pos.length / 12;
+  const col = new Float32Array(pos.length);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const colors = new THREE.BufferAttribute(col, 3);
+  colors.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('color', colors);
+  geo.setIndex(idx);
+  // Beide Seiten zeichnen: die Reihenfolge der Ecken hängt von der Wandrichtung ab
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+
+  // Je Fenster: ab welcher Dunkelheit dort Licht brennt, ob gerade jemand zu Hause ist, welcher Lampenton
+  const threshold = Float32Array.from({ length: n }, (_, i) => 0.08 + hash(i) * 0.85);
+  const home = Uint8Array.from({ length: n }, (_, i) => (hash(i + 99991) < 0.62 ? 1 : 0));
+  const tone = Uint8Array.from({ length: n }, (_, i) => Math.floor(hash(i + 31337) * WARM.length));
+  let light = -1;
+  let nextFlip = 0;
+  const c = new THREE.Color();
+  const paint = (i: number) => {
+    if (home[i] && light > threshold[i]) c.copy(WARM[tone[i]]);
+    else c.copy(GLASS_DAY).lerp(GLASS_NIGHT, light);
+    for (let k = 0; k < 4; k++) col.set([c.r, c.g, c.b], (i * 4 + k) * 3);
+  };
+
+  return {
+    mesh,
+    setLight(k: number) {
+      if (Math.abs(k - light) < 0.005) return;
+      light = k;
+      for (let i = 0; i < n; i++) paint(i);
+      colors.clearUpdateRanges();
+      colors.needsUpdate = true;
+    },
+    tick(now: number) {
+      if (light < 0.1 || now < nextFlip || !n) return;
+      nextFlip = now + 260;
+      colors.clearUpdateRanges();
+      for (let j = 0; j < 4; j++) {
+        const i = Math.floor(Math.random() * n);
+        // häufiger an als aus, damit nachts gut die Hälfte brennt
+        home[i] = home[i] ? (Math.random() < 0.55 ? 0 : 1) : Math.random() < 0.6 ? 1 : 0;
+        paint(i);
+        colors.addUpdateRange(i * 12, 12);
+      }
+      colors.needsUpdate = true;
+    },
+  };
+}
+
+interface Lamps {
+  objects: THREE.Object3D[];
+  setLight(k: number): void;
+}
+
+/** Straßenlaternen alle paar Dutzend Meter am Straßenrand; nachts glühen sie. */
+function streetLamps(map: GameMap): Lamps {
+  const geo = geoOf(map);
+  const spots: THREE.Vector3[] = [];
+  let side = 1;
+  for (const { cv } of roadCurves(map).values()) {
+    let len = 0;
+    let prev = at(cv, 0);
+    const samples = Array.from({ length: 21 }, (_, i) => at(cv, i / 20));
+    const cum = samples.map((p) => {
+      len += Math.hypot(p.x - prev.x, p.y - prev.y);
+      prev = p;
+      return len;
+    });
+    for (let s = 34; s < len - 20; s += 72) {
+      let i = 1;
+      while (i < cum.length - 1 && cum[i] < s) i++;
+      const a = samples[i - 1];
+      const b = samples[i];
+      const f = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l = Math.hypot(dx, dy) || 1;
+      side = -side;
+      const x = a.x + dx * f + (-dy / l) * 8 * side;
+      const y = a.y + dy * f + (dx / l) * 8 * side;
+      if (geo.inRiver([x, y], 4) || geo.inSea([x, y], 2)) continue;
+      spots.push(new THREE.Vector3(x, 0, y));
+    }
+  }
+  const poleGeo = new THREE.CylinderGeometry(0.35, 0.45, 11, 5);
+  poleGeo.translate(0, 5.5, 0);
+  const headGeo = new THREE.BoxGeometry(2.2, 1.2, 2.2);
+  headGeo.translate(0, 11.4, 0);
+  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: '#3b3732' }), Math.max(1, spots.length));
+  const headMat = new THREE.MeshBasicMaterial({ color: '#6b665e' });
+  const heads = new THREE.InstancedMesh(headGeo, headMat, Math.max(1, spots.length));
+  const m = new THREE.Matrix4();
+  spots.forEach((p, i) => {
+    m.makeTranslation(p.x, 0, p.z);
+    poles.setMatrixAt(i, m);
+    heads.setMatrixAt(i, m);
+  });
+  poles.count = heads.count = spots.length;
+  poles.castShadow = true;
+  const glowGeo = new THREE.BufferGeometry().setFromPoints(spots.map((p) => p.clone().setY(11.4)));
+  const glowMat = new THREE.PointsMaterial({
+    size: 30,
+    map: glowCanvas(),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  });
+  const glow = new THREE.Points(glowGeo, glowMat);
+  glow.visible = false;
+  const off = new THREE.Color('#6b665e');
+  const on = new THREE.Color('#ffe3a0');
+  return {
+    objects: [poles, heads, glow],
+    setLight(k: number) {
+      headMat.color.copy(off).lerp(on, Math.min(1, k * 1.6));
+      glow.visible = k > 0.05;
+      glowMat.opacity = Math.min(1, k * 1.1);
+    },
+  };
+}
+
+/** Leuchtturm auf der Mole an der Flussmündung (Nebelhafen); nachts kreist sein Lichtkegel. */
+function lighthouse(): { group: THREE.Group; setLight(k: number): void; tick(now: number): void } {
   const my = riverCenterY(1400) - riverHalfWidth(1400) - 6;
   const x = coastX(my) - 4 + 58;
   const g = new THREE.Group();
@@ -290,17 +496,50 @@ function lighthouse(): THREE.Group {
     seg.castShadow = true;
     g.add(seg);
   }
-  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 5, 12), new THREE.MeshBasicMaterial({ color: '#ffd76a' }));
+  const lampMat = new THREE.MeshBasicMaterial({ color: '#ffd76a' });
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 5, 12), lampMat);
   lamp.position.y = 44.5;
   const cap = new THREE.Mesh(new THREE.ConeGeometry(4.4, 5, 12), red);
   cap.position.y = 49.5;
-  g.add(lamp, cap);
+  // Lichtkegel: Spitze in der Lampe, öffnet sich nach +x und leicht nach unten
+  const beamGeo = new THREE.ConeGeometry(30, 260, 24, 1, true);
+  beamGeo.translate(0, -130, 0);
+  beamGeo.rotateZ(Math.PI / 2);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: '#fff0c0',
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.rotation.z = -0.1;
+  const pivot = new THREE.Group();
+  pivot.position.y = 44.5;
+  pivot.add(beam);
+  pivot.visible = false;
+  g.add(lamp, cap, pivot);
   g.position.set(x, 0, my);
-  return g;
+  return {
+    group: g,
+    setLight(k: number) {
+      pivot.visible = k > 0.08;
+      beamMat.opacity = 0.16 * Math.min(1, k * 1.3);
+      lampMat.color.set('#d9c690').lerp(new THREE.Color('#fff2c4'), k);
+    },
+    tick(now: number) {
+      if (pivot.visible) pivot.rotation.y = now / 2600;
+    },
+  };
 }
 
 export interface City3D {
   group: THREE.Group;
+  /** 0 = heller Tag … 1 = tiefe Nacht (Fenster, Laternen, Leuchtturm) */
+  setLight(k: number): void;
+  /** In jedem Bild: Lichter, die an- und ausgehen, kreisender Leuchtturm */
+  tick(now: number): void;
   dispose(): void;
 }
 
@@ -334,17 +573,35 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   slab.position.set(map.width / 2, -11, map.height / 2);
   slab.receiveShadow = true;
 
-  group.add(ground, slab, buildingsMesh(parts.boxes), ...treeMeshes(parts.trees), ...transitMeshes(map));
-  if (geoOf(map).id === 'nebelhafen') group.add(lighthouse());
+  const windows = windowsMesh(parts.boxes);
+  const lamps = streetLamps(map);
+  const tower = geoOf(map).id === 'nebelhafen' ? lighthouse() : null;
+  group.add(ground, slab, buildingsMesh(parts.boxes), windows.mesh, ...lamps.objects, ...treeMeshes(parts.trees), ...transitMeshes(map));
+  if (tower) group.add(tower.group);
+  windows.setLight(0);
+  lamps.setLight(0);
+  tower?.setLight(0);
 
   return {
     group,
+    setLight(k: number) {
+      windows.setLight(k);
+      lamps.setLight(k);
+      tower?.setLight(k);
+    },
+    tick(now: number) {
+      windows.tick(now);
+      tower?.tick(now);
+    },
     dispose() {
       group.traverse((o) => {
         const mesh = o as THREE.Mesh;
         mesh.geometry?.dispose();
         const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
-        (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose());
+        (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => {
+          (x as THREE.PointsMaterial).map?.dispose();
+          x.dispose();
+        });
       });
       tex.dispose();
     },

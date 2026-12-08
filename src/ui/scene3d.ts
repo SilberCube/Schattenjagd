@@ -14,7 +14,8 @@ import { buildCity3D } from './city3d';
 import type { City3D } from './city3d';
 import { skyAt } from './daytime';
 import { TRANSPORT_HEX, playerColor } from './theme';
-import { at, curveOf } from './transitGeometry';
+import { Routes, Traffic, VehicleKit, headingOf, pointAt } from './vehicles3d';
+import type { RideKind } from './vehicles3d';
 
 export interface SceneProps {
   view: GameState;
@@ -29,6 +30,11 @@ export interface SceneProps {
   paused: boolean;
   /** Kamera folgt der Figur am Zug (Einstellung „Karte folgt") */
   follow: boolean;
+  /**
+   * Letzter bekannter Ort des Schattens. Ändert sich `key`, ist er neu aufgetaucht: Die Kamera
+   * fährt hin, ein Scheinwerfer erfasst ihn – sobald `show` gilt (also nicht in seiner eigenen Sicht).
+   */
+  spotlight?: { node: number; key: string; show: boolean } | null;
 }
 
 /** Höhe des Haltestellenschilds über dem Boden (auf einem Mast). */
@@ -64,7 +70,16 @@ interface Walk {
   cum: number[];
   start: number;
   dur: number;
+  kind: RideKind;
 }
+
+/** Auftauchen des Schattens: Scheinwerfer auf das Feld, die Gestalt wächst aus dem Boden. */
+interface Spot {
+  node: number;
+  start: number;
+}
+/** Dauer der Auftauch-Szene (ms) nach der Kamerafahrt */
+const SPOT_MS = 3600;
 
 interface Piece {
   group: THREE.Group;
@@ -77,6 +92,10 @@ interface Piece {
   key: string | null;
   walk: Walk | null;
   isGhost: boolean;
+  /** Fahrzeuge, in denen die Figur mitfährt (bei Bedarf gebaut) */
+  rides: Partial<Record<RideKind, THREE.Group>>;
+  /** Nebelschleier unter dem Schemen des Schattens */
+  mist: THREE.Sprite | null;
 }
 
 interface NodeObj {
@@ -187,6 +206,20 @@ function glowTexture(): THREE.CanvasTexture {
   return canvasTexture(c);
 }
 
+/** Weicher Nebelfleck (Schemen des Schattens). */
+function mistTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(70,60,72,0.55)');
+  grad.addColorStop(0.5, 'rgba(90,80,92,0.25)');
+  grad.addColorStop(1, 'rgba(110,100,110,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return canvasTexture(c);
+}
+
 /** Rot-weißes Absperrband (Straßensperre). */
 function stripeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -233,6 +266,16 @@ export class Scene3D {
   private routeKey = '';
   private glowTex = glowTexture();
   private stripeTex = stripeTexture();
+  private mistTex = mistTexture();
+  private routes: Routes;
+  private kit = new VehicleKit();
+  private traffic: Traffic | null = null;
+  /** Scheinwerfer für das Auftauchen des Schattens (immer da, sonst aus – spart Neuübersetzen der Shader) */
+  private spotLight = new THREE.SpotLight('#fff1c8', 0, 420, 0.32, 0.45, 1.2);
+  private spotCone: THREE.Mesh;
+  private showing: Spot | null = null;
+  private pendingSpot: { node: number } | null = null;
+  private spotKey: string | null | undefined = undefined;
   private props: SceneProps | null = null;
   private flight: Flight | null = null;
   private pendingFocus: string | null = null;
@@ -289,6 +332,16 @@ export class Scene3D {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.5;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.blocks);
+    this.routes = new Routes(map);
+    this.scene.add(this.spotLight, this.spotLight.target);
+    const coneGeo = new THREE.CylinderGeometry(4, 34, 170, 32, 1, true);
+    coneGeo.translate(0, 85, 0);
+    this.spotCone = new THREE.Mesh(
+      coneGeo,
+      new THREE.MeshBasicMaterial({ color: '#fff0c4', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    );
+    this.spotCone.visible = false;
+    this.scene.add(this.spotCone);
 
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointerup', this.onUp);
@@ -307,6 +360,8 @@ export class Scene3D {
       }
       this.city = city;
       this.scene.add(city.group);
+      this.traffic = new Traffic(map, this.routes, this.kit);
+      this.scene.add(this.traffic.group);
       this.buildStations();
       if (this.props) this.update(this.props);
     });
@@ -380,9 +435,17 @@ export class Scene3D {
     label.renderOrder = 10;
     const group = new THREE.Group();
     group.add(body, ring, label);
+    let mist: THREE.Sprite | null = null;
+    if (schatten) {
+      mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mistTex, transparent: true, depthWrite: false }));
+      mist.scale.set(54, 30, 1);
+      mist.position.y = 9;
+      mist.visible = false;
+      group.add(mist);
+    }
     group.visible = false;
     this.scene.add(group);
-    return { group, body, solid: [mat], ghost, ring, label, labelText: '', key: null, walk: null, isGhost: false };
+    return { group, body, solid: [mat], ghost, ring, label, labelText: '', key: null, walk: null, isGhost: false, rides: {}, mist };
   }
 
   // ---------- Spielstand übernehmen ----------
@@ -400,7 +463,7 @@ export class Scene3D {
       this.following = null;
       this.overview(true);
       const sp = this.pieces.get(view.players[0].id);
-      if (sp) sp.walk = null;
+      if (sp) this.endWalk(sp);
     }
     this.lastSchatten = p.schatten;
 
@@ -419,6 +482,7 @@ export class Scene3D {
         piece.body.traverse((o) => {
           if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = ghost ? piece!.ghost : piece!.solid[0];
         });
+        if (piece.mist) piece.mist.visible = ghost;
       }
       const text = i === 0 ? (ghost ? '?' : 'S') : String(i);
       const labelKey = `${text}${ghost && p.ghostRound != null ? p.ghostRound : ''}`;
@@ -432,7 +496,7 @@ export class Scene3D {
       if (!key) {
         piece.group.visible = false;
         piece.key = null;
-        piece.walk = null;
+        this.endWalk(piece);
         return;
       }
       const dest = this.spot(view, p, i);
@@ -440,13 +504,18 @@ export class Scene3D {
       piece.key = key;
       piece.group.visible = true;
       if (prev && prev !== key && prev.split('|')[1] === key.split('|')[1]) {
-        // gezogen: die Straße entlang laufen
+        // gezogen: zu Fuß die Straße entlang oder mit dem Fahrzeug, je nach Ticket
         const from = Number(prev.split('|')[0]);
-        const pts = this.pathBetween(from, pl.position);
-        pts[0] = piece.group.position.clone().setY(0);
-        pts[pts.length - 1] = dest;
-        piece.walk = this.walk(pts);
-        if (p.follow && !this.userMoving) this.following = pl.id;
+        const kind = this.routes.kindFor(this.lastTicket(view, i), from, pl.position);
+        const pts = this.routes.path(from, pl.position, kind);
+        if (kind === 'walk' || kind === 'tram') {
+          pts[0] = piece.group.position.clone().setY(0);
+          pts[pts.length - 1] = dest;
+        }
+        this.endWalk(piece);
+        piece.walk = this.walk(pts, kind);
+        this.board(piece, kind, playerColor(i, names), i === 0);
+        if (p.follow && !this.userMoving) this.followWalk(pl.id, pts);
       } else if (prev !== key || !piece.walk) {
         piece.group.position.copy(dest);
       }
@@ -467,6 +536,14 @@ export class Scene3D {
     this.syncRoute(p.route);
     this.applyDaytime(p.hour);
 
+    // Auftauchen des Schattens: neuer Ort → Szene vormerken (beim ersten Blick auf das Spiel nicht)
+    const sk = p.spotlight?.key ?? null;
+    if (sk !== this.spotKey) {
+      if (this.spotKey !== undefined && sk !== null && p.spotlight) this.pendingSpot = { node: p.spotlight.node };
+      this.spotKey = sk;
+    }
+    if (!p.spotlight) this.pendingSpot = null;
+
     // Zu Beginn eines Zuges: Kamera hinter die Figur am Zug
     const focusKey = `${view.round}:${view.turn}:${view.double}:${p.targets.length > 0}`;
     if (p.follow && !p.paused && p.targets.length > 0 && p.activeIndex !== null && this.lastFocus !== focusKey) {
@@ -483,47 +560,67 @@ export class Scene3D {
     return new THREE.Vector3(n.x + (shared ? (i === 0 ? -11 : 11) : 0), 0, n.y);
   }
 
-  /** Weg zwischen zwei Feldern entlang der Verbindung (Straße bevorzugt), sonst gerade Linie. */
-  private pathBetween(from: number, to: number): THREE.Vector3[] {
-    const pos = new Map(this.map.nodes.map((n) => [n.id, n]));
-    const a = pos.get(from);
-    const b = pos.get(to);
-    if (!a || !b) return [new THREE.Vector3(), new THREE.Vector3()];
-    const edges = this.map.edges.filter((e) => (e.a === from && e.b === to) || (e.a === to && e.b === from));
-    const order = ['rad', 'tram', 'faehre', 'metro', 'seilbahn'];
-    edges.sort((x, y) => order.indexOf(x.transport) - order.indexOf(y.transport));
-    const e = edges[0];
-    if (!e) return [new THREE.Vector3(a.x, 0, a.y), new THREE.Vector3(b.x, 0, b.y)];
-    const chain = e.via?.length ? [e.a, ...e.via, e.b] : [e.a, e.b];
-    if (e.a !== from) chain.reverse();
-    const pts: THREE.Vector3[] = [];
-    for (let k = 0; k < chain.length - 1; k++) {
-      const p0 = pos.get(chain[k])!;
-      const p1 = pos.get(chain[k + 1])!;
-      // Straßenkurve des Teilstücks, falls es eine gibt
-      const road = this.map.edges.find((x) => x.transport === 'rad' && ((x.a === p0.id && x.b === p1.id) || (x.a === p1.id && x.b === p0.id)));
-      const seg = road ?? (chain.length === 2 ? e : null);
-      if (seg) {
-        const cv = curveOf(seg, pos, this.map);
-        const flip = seg.a !== p0.id;
-        for (let s = 0; s <= 16; s++) {
-          if (k > 0 && s === 0) continue;
-          const q = at(cv, flip ? 1 - s / 16 : s / 16);
-          pts.push(new THREE.Vector3(q.x, 0, q.y));
-        }
-      } else {
-        if (k === 0) pts.push(new THREE.Vector3(p0.x, 0, p0.y));
-        pts.push(new THREE.Vector3(p1.x, 0, p1.y));
-      }
-    }
-    return pts;
+/** Mit welchem Ticket ist Spieler i zuletzt gefahren? */
+  private lastTicket(view: GameState, i: number) {
+    const own = view.trail?.filter((t) => t.player === i).at(-1);
+    if (own) return own.ticket;
+    return i === 0 ? view.log.at(-1)?.ticket : undefined;
   }
 
-  private walk(pts: THREE.Vector3[]): Walk {
+  private walk(pts: THREE.Vector3[], kind: RideKind): Walk {
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
     const len = cum[cum.length - 1];
-    return { pts, cum, start: performance.now(), dur: Math.min(2600, Math.max(700, len * 4.2)) };
+    // Fahrzeuge brauchen etwas länger (Anfahren, Bremsen), bleiben aber unter drei Sekunden
+    const dur = kind === 'walk' ? Math.min(2600, Math.max(700, len * 4.2)) : Math.min(2800, Math.max(1300, len * 3.4 + 500));
+    return { pts, cum, start: performance.now(), dur, kind };
+  }
+
+  /** Figur steigt ins Fahrzeug: Pöppel ausblenden, Fahrzeug zeigen (mit Dachstreifen in Spielerfarbe). */
+  private board(piece: Piece, kind: RideKind, color: string, schatten: boolean) {
+    if (kind === 'walk') return;
+    let v = piece.rides[kind];
+    if (!v) {
+      v = this.kit.make(kind, schatten ? SCHATTEN_RED : color);
+      piece.rides[kind] = v;
+      piece.group.add(v);
+    }
+    v.visible = true;
+    piece.body.visible = false;
+    piece.ring.visible = false;
+  }
+
+  /** Fahrt vorbei (oder abgebrochen): wieder als Pöppel auf dem Feld. */
+  private endWalk(piece: Piece) {
+    piece.walk = null;
+    piece.body.visible = true;
+    piece.ring.visible = true;
+    piece.body.rotation.y = 0;
+    for (const v of Object.values(piece.rides)) if (v) v.visible = false;
+  }
+
+  /**
+   * Kamera begleitet eine Fahrt. Liegt der Weg größtenteils außerhalb des Bildes (z. B. im
+   * Rückblick), fährt sie stattdessen über die Mitte des Weges, ohne mitzulaufen.
+   */
+  private followWalk(id: string, pts: THREE.Vector3[]) {
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    const seen = dist * Math.tan(((this.camera.fov / 2) * Math.PI) / 180) * Math.min(1, this.camera.aspect);
+    const tgt = this.controls.target;
+    const far = (v: THREE.Vector3) => Math.hypot(v.x - tgt.x, v.z - tgt.z) > seen * 0.8;
+    if (!far(pts[0]) && !far(pts[pts.length - 1])) {
+      this.following = id;
+      return;
+    }
+    const box = new THREE.Box3();
+    for (const v of pts) box.expandByPoint(v.clone().setY(0));
+    const mid = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const need = Math.max(size.x, size.z) * 0.8 + 160;
+    const d = Math.min(900, Math.max(dist, need / Math.tan(((this.camera.fov / 2) * Math.PI) / 180) / 1.6));
+    const off = this.camera.position.clone().sub(tgt).setLength(d);
+    this.following = null;
+    this.fly(mid, mid.clone().add(off), 800);
   }
 
   private syncBlocks(view: GameState) {
@@ -559,7 +656,7 @@ export class Scene3D {
     const pts: THREE.Vector3[] = [];
     route!.forEach((id, i) => {
       if (i === 0) return;
-      const seg = this.pathBetween(route![i - 1], id);
+      const seg = this.routes.path(route![i - 1], id, 'walk');
       pts.push(...(i === 1 ? seg : seg.slice(1)));
     });
     pts.forEach((v) => (v.y = 3));
@@ -582,6 +679,56 @@ export class Scene3D {
     for (const n of this.nodes.values()) {
       n.glow.visible = sky.lamps > 0.05;
       (n.glow.material as THREE.SpriteMaterial).opacity = sky.lamps * 0.85;
+    }
+    this.city?.setLight(sky.lamps);
+    this.kit.setNight(sky.lamps);
+  }
+
+  // ---------- Auftauchen ----------
+
+  private startSpot(node: number) {
+    const n = this.nodes.get(node)?.node;
+    if (!n) return;
+    const here = new THREE.Vector3(n.x, 0, n.y);
+    this.following = null;
+    if (this.top) {
+      this.fly(here, this.above(here, 420), 1100);
+    } else {
+      // aus der aktuellen Blickrichtung, etwas näher und flacher
+      const dir = this.camera.position.clone().sub(this.controls.target).setY(0);
+      if (dir.lengthSq() < 1) dir.set(0, 0, 1);
+      dir.setLength(250);
+      this.fly(here.clone().setY(10), here.clone().add(dir).setY(190), 1100);
+    }
+    this.showing = { node, start: performance.now() + 1100 };
+    this.spotCone.position.set(n.x, 0, n.y);
+    this.spotLight.position.set(n.x + 30, 230, n.y + 20);
+    this.spotLight.target.position.set(n.x, 0, n.y);
+  }
+
+  /** Lichtkegel blendet auf, die Gestalt wächst aus dem Nebel, dann verblasst das Licht. */
+  private animateSpot(now: number) {
+    const s = this.showing!;
+    const t = (now - s.start) / SPOT_MS;
+    const piece = this.props ? this.pieces.get(this.props.view.players[0].id) : undefined;
+    const cone = this.spotCone.material as THREE.MeshBasicMaterial;
+    if (t >= 1) {
+      this.showing = null;
+      this.spotCone.visible = false;
+      this.spotLight.intensity = 0;
+      if (piece) piece.body.scale.setScalar(1.1);
+      return;
+    }
+    const k = Math.max(0, t);
+    // an: 0–15 %, halten, aus: 70–100 %
+    const light = k < 0.15 ? k / 0.15 : k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
+    this.spotCone.visible = t > 0;
+    cone.opacity = 0.2 * light;
+    this.spotLight.intensity = 1100 * light;
+    if (piece) {
+      // wächst zwischen 10 % und 45 % aus dem Boden
+      const grow = Math.min(1, Math.max(0.02, (k - 0.1) / 0.35));
+      piece.body.scale.set(1.1, 1.1 * ease(grow), 1.1);
     }
   }
 
@@ -718,12 +865,14 @@ export class Scene3D {
       if (!w) continue;
       const k = Math.min(1, (now - w.start) / w.dur);
       const s = ease(k) * w.cum[w.cum.length - 1];
-      let i = 1;
-      while (i < w.cum.length - 1 && w.cum[i] < s) i++;
-      const f = (s - w.cum[i - 1]) / Math.max(1e-6, w.cum[i] - w.cum[i - 1]);
+      const at = pointAt(w.pts, w.cum, s);
       const prev = piece.group.position.clone();
-      piece.group.position.lerpVectors(w.pts[i - 1], w.pts[i], Math.min(1, Math.max(0, f)));
-      piece.group.position.y = Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
+      piece.group.position.copy(at.pos);
+      if (w.kind === 'walk') piece.group.position.y = Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
+      else {
+        const v = piece.rides[w.kind];
+        if (v) v.rotation.y = headingOf(at.dir.x, at.dir.z);
+      }
       if (this.following === id && !this.flight) {
         // Kamera fährt mit (gleicher Abstand)
         const d = piece.group.position.clone().setY(0).sub(prev.setY(0));
@@ -731,14 +880,24 @@ export class Scene3D {
         this.camera.position.add(d);
       }
       if (k >= 1) {
-        piece.walk = null;
-        piece.group.position.y = 0;
+        this.endWalk(piece);
+        piece.group.position.copy(w.pts[w.pts.length - 1]).setY(0);
         if (this.following === id) this.following = null;
       } else walking = true;
     }
 
+    this.traffic?.tick(now);
+    this.city?.tick(now);
+
+    // Auftauchen des Schattens: erst wenn alle stehen und niemand gerade die Kamera hält
+    if (this.pendingSpot && !walking && p && !p.paused && p.spotlight?.show && !this.userMoving && !this.showing) {
+      this.startSpot(this.pendingSpot.node);
+      this.pendingSpot = null;
+    }
+    if (this.showing) this.animateSpot(now);
+
     // Neuer Zug: erst wenn alle Figuren stehen
-    if (this.pendingFocus && !walking && p && !p.paused && !this.userMoving) {
+    if (this.pendingFocus && !walking && !this.showing && !(this.pendingSpot && p?.spotlight?.show) && p && !p.paused && !this.userMoving) {
       this.lastFocus = this.pendingFocus;
       this.pendingFocus = null;
       this.focusActive();
@@ -857,6 +1016,7 @@ export class Scene3D {
     canvas.removeEventListener('pointermove', this.onMove);
     this.controls.dispose();
     this.city?.dispose();
+    this.kit.dispose();
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       mesh.geometry?.dispose();
