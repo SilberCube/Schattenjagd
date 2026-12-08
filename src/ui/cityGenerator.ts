@@ -48,8 +48,8 @@ const WALLS = ['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0'];
 const BRICK_WALLS = ['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72'];
 const MODERN_WALLS = ['#dfe3e6', '#d3d8dc', '#e7e9ea'];
 
-type RoofKind = 'pitched' | 'flat' | 'saw';
-interface Roof {
+export type RoofKind = 'pitched' | 'flat' | 'saw';
+export interface Roof {
   kind: RoofKind;
   color: string;
   wall: string;
@@ -136,8 +136,43 @@ function polysOverlap(a: Pt[], b: Pt[]): boolean {
   return true;
 }
 
-export function generateCitySvg(map: GameMap, seed = 20261128): string {
+/** Ein Gebäude für die 3D-Ansicht: Mittelpunkt, Drehung, Grundriss und Höhe in Karteneinheiten. */
+export interface CityBox {
+  cx: number;
+  cy: number;
+  ang: number;
+  w: number;
+  d: number;
+  H: number;
+  roof: Roof;
+}
+
+/** Baum, Nadelbaum oder Felsbrocken für die 3D-Ansicht. */
+export interface CityTree {
+  x: number;
+  y: number;
+  r: number;
+  kind: 'tree' | 'conifer' | 'rock';
+}
+
+/** Was der Generator für die 3D-Ansicht sammelt. */
+export interface CityParts {
+  boxes: CityBox[];
+  trees: CityTree[];
+}
+
+export interface CityOptions {
+  /** Nur der Boden (Wasser, Parks, Plätze) – Häuser und Bäume kommen als 3D-Körper dazu */
+  ground?: boolean;
+  /** Hier landen alle Häuser und Bäume (gleicher Zufall wie im 2D-Bild) */
+  parts?: CityParts;
+}
+
+export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions = {}): string {
   const { width, height } = map;
+  const parts = opts.parts;
+  /** Lage des gerade gezeichneten Hauses (box() bekommt lokale Koordinaten) */
+  let frame = { cx: 0, cy: 0, ang: 0 };
   const geo = geoOf(map);
   const rng = createRng(seed);
   const rand = (a: number, b: number) => a + rng() * (b - a);
@@ -170,10 +205,12 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
     return (Math.hypot(dx, dy) / 6) * 520;
   };
   const rock = (x: number, y: number, s: number) =>
+    (parts?.trees.push({ x, y, r: s, kind: 'rock' }), '') +
     ellipse(x + s * 0.4, y + s * 0.5, s * 1.3, s * 0.8, 'rgba(40,35,25,0.22)') +
     ellipse(x, y, s * 1.3, s * 0.85, '#b4ad9c', ' stroke="#837c6c" stroke-width="0.6"') +
     ellipse(x - s * 0.35, y - s * 0.3, s * 0.6, s * 0.35, '#d0cabd');
   const conifer = (x: number, y: number, r: number) =>
+    (parts?.trees.push({ x, y, r, kind: 'conifer' }), '') +
     ellipse(x + r * 0.6, y + r * 0.55, r * 0.95, r * 0.55, 'rgba(20,40,10,0.25)') +
     polygon([[x, y - r * 2], [x + r, y + r * 0.5], [x - r, y + r * 0.5]], '#2b5f35') +
     polygon([[x, y - r * 2], [x, y + r * 0.5], [x - r, y + r * 0.5]], '#3f7c45');
@@ -183,6 +220,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
       if (h > 0.84 && rng() < ramp(h, 0.84, 0.95)) return rock(x, y, r * 0.8);
       if (rng() < ramp(h, 0.4, 0.62)) return conifer(x, y, r * 0.95);
     }
+    parts?.trees.push({ x, y, r, kind: 'tree' });
     return (
       `<circle cx="${f(x + r * 0.35)}" cy="${f(y + r * 0.45)}" r="${f(r)}" fill="rgba(20,50,10,0.22)"/>` +
       `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${COLORS.treeDark}"/>` +
@@ -202,6 +240,13 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
     const C: Pt = [x + w, y + h];
     const D: Pt = [x, y + h];
     const sh = ([px, py]: Pt, k = 1): Pt => [px + dx * k, py + dy * k];
+    if (parts) {
+      const c = Math.cos(frame.ang);
+      const n = Math.sin(frame.ang);
+      const u = x + w / 2;
+      const v = y + h / 2;
+      parts.boxes.push({ cx: frame.cx + u * c - v * n, cy: frame.cy + u * n + v * c, ang: frame.ang, w, d: h, H, roof });
+    }
     let s = rect(x + dx * 0.9 + 1.6, y + dy * 0.9 + 1.2, w, h, 'rgba(40,35,25,0.18)');
     // sichtbare Seitenwände (die „unteren" Kanten im Weltsystem)
     const faces: [Pt, Pt, number][] = [
@@ -331,10 +376,12 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
     }
     buildingGrid.add(cx, cy, { poly, ext, cx, cy });
     const deg = (ang * 180) / Math.PI;
+    frame = { cx, cy, ang };
     tall.push({
       y: cy,
       svg: `<g transform="translate(${f(cx)} ${f(cy)}) rotate(${deg.toFixed(1)})">${box(-w / 2, -d / 2, w, d, H, roof, Math.sin(ang), Math.cos(ang))}</g>`,
     });
+    frame = { cx: 0, cy: 0, ang: 0 };
     return true;
   };
 
@@ -944,7 +991,8 @@ export function generateCitySvg(map: GameMap, seed = 20261128): string {
   }
 
   // Alles mit Höhe – von hinten (oben) nach vorne (unten)
-  tall.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
+  // (Boden für die 3D-Ansicht: ohne Häuser und Bäume – die stehen dort als Körper)
+  if (!opts.ground) tall.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
 
   // Boote
   const boat = (x: number, y: number, r: number, s = 1) =>

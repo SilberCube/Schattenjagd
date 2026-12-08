@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   applyMove,
   canDeclareDouble,
@@ -32,6 +32,10 @@ import { useGameHour } from './daytime';
 import { useGameSounds, useTurnBuzz } from './useGameSounds';
 import { useWakeLock } from './useWakeLock';
 import { DeskScene } from './DeskScene';
+import { supports3d } from './setupPrefs';
+
+/** Die Modellstadt (Three.js) wird nur geladen, wenn jemand die 3D-Ansicht wählt. */
+const Board3D = lazy(() => import('./Board3D'));
 
 interface GameProps {
   map: GameMap;
@@ -170,6 +174,25 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
       <DeskScene subtle />
       {replay && !running ? (
         <Reconstruction map={map} state={state} onClose={() => setReplay(false)} />
+      ) : setup.view === '3d' && supports3d(map.city) ? (
+        <Suspense fallback={<div className="board board-loading">Modellstadt wird aufgebaut …</div>}>
+          <Board3D
+            map={map}
+            view={view}
+            hour={hour}
+            schatten={schattenDisplay}
+            ghostRound={lastKnownRound}
+            activeIndex={running ? state.turn : null}
+            targets={blockPick ? blockTargets : targets}
+            selected={selected}
+            route={secret ? schattenRoute(state) : undefined}
+            paused={overlay !== null}
+            onTap={onTap}
+          >
+            {running && <MoveTransition view={view} paused={overlay !== null} />}
+            {running && <Extrablatt map={map} view={view} paused={overlay !== null} />}
+          </Board3D>
+        </Suspense>
       ) : (
         <Board
           map={map}

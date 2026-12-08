@@ -14,6 +14,16 @@ export interface SetupPrefs {
   abilityMode: AbilityMode;
   roles: (DetectiveAbility | null)[];
   map: MapChoice;
+  /** Stadtplan (2D) oder Modellstadt (3D) */
+  view: BoardView;
+}
+
+/** Spielansicht: klassischer Stadtplan oder begehbare Modellstadt. */
+export type BoardView = '2d' | '3d';
+
+/** 3D gibt es bisher nur für Nebelhafen (und im Editor gebaute Karten auf Nebelhafen-Grund). */
+export function supports3d(city: CityId | undefined): boolean {
+  return (city ?? 'nebelhafen') === 'nebelhafen';
 }
 
 const KEY = 'schattenjagd.runde';
@@ -26,6 +36,7 @@ export const DEFAULT_PREFS: SetupPrefs = {
   abilityMode: 'aus',
   roles: Array.from({ length: MAX_DETECTIVES }, () => null),
   map: 'nebelhafen',
+  view: '2d',
 };
 
 const str = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? v.slice(0, 16) : fallback);
@@ -48,6 +59,7 @@ export function loadPrefs(): SetupPrefs {
       abilityMode: MODES.includes(raw.abilityMode) ? raw.abilityMode : 'aus',
       roles,
       map: isCityId(raw.map) || raw.map === 'eigene' ? raw.map : DEFAULT_PREFS.map,
+      view: raw.view === '3d' ? '3d' : '2d',
     };
   } catch {
     return DEFAULT_PREFS;

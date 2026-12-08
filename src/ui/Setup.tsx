@@ -11,14 +11,16 @@ import { DeskScene } from './DeskScene';
 import { LogoMark } from './Paper';
 import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
-import { loadPrefs, savePrefs } from './setupPrefs';
-import type { MapChoice } from './setupPrefs';
+import { loadPrefs, savePrefs, supports3d } from './setupPrefs';
+import type { BoardView, MapChoice } from './setupPrefs';
 
 export interface SetupResult {
   schattenName: string;
   detectiveNames: string[];
   /** Spezialfähigkeiten: je Detektiv gewählt oder zufällig (fehlt = aus) */
   abilities?: DetectiveAbility[] | 'random';
+  /** Spielansicht (fehlt = Stadtplan) */
+  view?: BoardView;
 }
 
 interface SetupProps {
@@ -50,6 +52,8 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   const [count, setCount] = useState(prefs.count);
   const [abilityMode, setAbilityMode] = useState<AbilityMode>(prefs.abilityMode);
   const [roles, setRoles] = useState<(DetectiveAbility | null)[]>(prefs.roles);
+  const [view, setView] = useState<BoardView>(prefs.view);
+  const can3d = supports3d(map.city);
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [onlineError, setOnlineError] = useState<string | null>(null);
@@ -58,9 +62,10 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   const colorNames = [schattenName, ...names.slice(0, count)];
 
   const start = () => {
-    savePrefs({ schattenName, names, count, abilityMode, roles, map: mapChoice });
+    savePrefs({ schattenName, names, count, abilityMode, roles, map: mapChoice, view });
     onStart(
       {
+        view: can3d ? view : '2d',
         schattenName: schattenName.trim() || 'Schatten',
         detectiveNames: names.slice(0, count).map((n, i) => n.trim() || `Detektiv ${i + 1}`),
         ...(abilityMode === 'zufall' && { abilities: 'random' as const }),
@@ -128,6 +133,31 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
             )}
           </div>
           <p className="map-blurb">{blurb}</p>
+        </div>
+
+        <div className={mode === 'lokal' ? 'map-choice view-choice' : 'map-choice view-choice off'}>
+          <span className="map-choice-label">Ansicht</span>
+          <div className="map-chips">
+            <button className={view === '2d' || !can3d ? 'chip wide active' : 'chip wide'} onClick={() => setView('2d')}>
+              Stadtplan
+            </button>
+            <button
+              className={view === '3d' && can3d ? 'chip wide active' : 'chip wide'}
+              disabled={!can3d}
+              onClick={() => setView('3d')}
+            >
+              Modellstadt 3D
+            </button>
+          </div>
+          <p className="map-blurb">
+            {mode === 'online'
+              ? 'Online wird vorerst auf dem Stadtplan gespielt.'
+              : !can3d
+                ? `3D gibt es bisher nur für Nebelhafen.`
+                : view === '3d'
+                  ? 'Die Kamera folgt der Figur am Zug · am besten am PC'
+                  : 'Der klassische Stadtplan von oben'}
+          </p>
         </div>
 
         {/* Beide Reiter liegen übereinander: die Karte behält ihre Größe, der Wechsel blendet weich über */}

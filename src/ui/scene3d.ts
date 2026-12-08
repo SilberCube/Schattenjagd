@@ -1,0 +1,771 @@
+/**
+ * Die lebendige 3D-Szene: Modellstadt, Haltestellenschilder, Spielfiguren, Ziele, Kamera.
+ * Rein imperativ (Three.js); Board3D reicht nach jedem Rendern den Spielstand per update() herein.
+ *
+ * Kamera („Variante B"): Zu Beginn jedes Zuges fliegt sie hinter die Figur am Zug, mit Blick auf
+ * die möglichen Ziele; fährt eine Figur, folgt sie ihr. Ziehen, Drehen und Zoomen geht jederzeit.
+ */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { UNKNOWN, activeBlocks } from '../game';
+import type { GameMap, GameState, MapNode } from '../game';
+import type { SchattenDisplay } from './Board';
+import { buildCity3D } from './city3d';
+import type { City3D } from './city3d';
+import { skyAt } from './daytime';
+import { TRANSPORT_COLOR, playerColor } from './theme';
+import { at, curveOf } from './transitGeometry';
+
+export interface SceneProps {
+  view: GameState;
+  schatten: SchattenDisplay;
+  ghostRound?: number | null;
+  activeIndex: number | null;
+  targets: number[];
+  selected: number | null;
+  route?: number[];
+  hour?: number;
+  /** Ein Umschlag/Hinweis liegt über dem Spiel – keine Kamerafahrten */
+  paused: boolean;
+  /** Kamera folgt der Figur am Zug (Einstellung „Karte folgt") */
+  follow: boolean;
+}
+
+/** Höhe des Haltestellenschilds über dem Boden (auf einem Mast). */
+const SIGN_Y = 36;
+const SCHATTEN_RED = '#ff2e4d';
+
+interface Flight {
+  fromT: THREE.Vector3;
+  toT: THREE.Vector3;
+  fromP: THREE.Vector3;
+  toP: THREE.Vector3;
+  start: number;
+  dur: number;
+}
+
+interface Walk {
+  pts: THREE.Vector3[];
+  cum: number[];
+  start: number;
+  dur: number;
+}
+
+interface Piece {
+  group: THREE.Group;
+  body: THREE.Group;
+  solid: THREE.Material[];
+  ghost: THREE.Material;
+  ring: THREE.Mesh;
+  label: THREE.Sprite;
+  labelText: string;
+  key: string | null;
+  walk: Walk | null;
+  isGhost: boolean;
+}
+
+interface NodeObj {
+  node: MapNode;
+  sign: THREE.Sprite;
+  signW: number;
+  signH: number;
+  target: THREE.Mesh;
+  glow: THREE.Sprite;
+}
+
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** Leinwand → Textur (sRGB, mit Mipmaps) */
+function canvasTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Haltestellenschild wie im Stadtplan: emailliertes Nummernschild mit Linienbändern. */
+function signTexture(id: number, types: Set<string>): { tex: THREE.CanvasTexture; w: number; h: number } {
+  const digits = String(id).length;
+  const w = digits === 1 ? 22 : digits === 2 ? 27 : 33;
+  const tram = types.has('tram');
+  const metro = types.has('metro');
+  const band = tram || metro ? 6 : 0;
+  const h = 19 + band;
+  const k = 6;
+  const pad = 2;
+  const c = document.createElement('canvas');
+  c.width = (w + pad * 2) * k;
+  c.height = (h + pad * 2) * k;
+  const g = c.getContext('2d')!;
+  g.scale(k, k);
+  g.translate(pad, pad);
+  const r = 4.5;
+  const plate = () => {
+    g.beginPath();
+    g.roundRect(0, 0, w, h, r);
+  };
+  plate();
+  g.fillStyle = '#fbf2dc';
+  g.fill();
+  g.save();
+  plate();
+  g.clip();
+  if (tram) {
+    g.fillStyle = TRANSPORT_COLOR.tram;
+    g.fillRect(0, h - band, metro ? w / 2 : w, band);
+  }
+  if (metro) {
+    g.fillStyle = TRANSPORT_COLOR.metro;
+    g.fillRect(tram ? w / 2 : 0, h - band, tram ? w / 2 : w, band);
+  }
+  g.restore();
+  plate();
+  g.strokeStyle = '#2d2a26';
+  g.lineWidth = 1.6;
+  g.stroke();
+  g.fillStyle = '#1d1b18';
+  g.font = "800 13.5px 'Trebuchet MS', 'Segoe UI', sans-serif";
+  g.textAlign = 'center';
+  g.fillText(String(id), w / 2, 14);
+  if (types.has('faehre')) {
+    g.beginPath();
+    g.arc(1, 1, 4.8, 0, Math.PI * 2);
+    g.fillStyle = TRANSPORT_COLOR.faehre;
+    g.fill();
+    g.strokeStyle = '#fff';
+    g.lineWidth = 1.2;
+    g.stroke();
+  }
+  return { tex: canvasTexture(c), w: w + pad * 2, h: h + pad * 2 };
+}
+
+/** Runde Plakette mit Nummer (über dem Kopf der Figur). */
+function labelTexture(text: string, fill: string, ink: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.beginPath();
+  g.arc(32, 32, 27, 0, Math.PI * 2);
+  g.fillStyle = fill;
+  g.fill();
+  g.lineWidth = 5;
+  g.strokeStyle = '#14161c';
+  g.stroke();
+  g.fillStyle = ink;
+  g.font = "900 34px 'Trebuchet MS', 'Segoe UI', sans-serif";
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 32, 34);
+  return canvasTexture(c);
+}
+
+function glowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,214,122,1)');
+  grad.addColorStop(0.35, 'rgba(255,179,71,0.45)');
+  grad.addColorStop(1, 'rgba(255,154,46,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return canvasTexture(c);
+}
+
+/** Rot-weißes Absperrband (Straßensperre). */
+function stripeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 16;
+  const g = c.getContext('2d')!;
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = i % 2 ? '#ffffff' : '#c0262f';
+    g.fillRect(i * 16, 0, 16, 16);
+  }
+  const t = canvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.set(4, 1);
+  return t;
+}
+
+/** Spielfigur: gedrechselter Pöppel (Fuß bei y = 0, gut 30 Einheiten hoch). */
+function pawnGeometry(): { body: THREE.LatheGeometry; head: THREE.SphereGeometry } {
+  const profile = [
+    [0, 0], [10, 0], [10.4, 1.6], [10, 3.2], [8.4, 4.4], [6.8, 6.4], [5.2, 11], [4.1, 17],
+    [6.6, 18.2], [6.6, 19.6], [3.6, 20.6], [0, 21],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const head = new THREE.SphereGeometry(6.6, 24, 16);
+  head.translate(0, 26.2, 0);
+  return { body: new THREE.LatheGeometry(profile, 32), head };
+}
+
+export class Scene3D {
+  readonly ready: Promise<void>;
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+  private sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private city: City3D | null = null;
+  private nodes = new Map<number, NodeObj>();
+  private hits: THREE.Object3D[] = [];
+  private pieces = new Map<string, Piece>();
+  private pawn = pawnGeometry();
+  private blocks = new THREE.Group();
+  private blockKey = '';
+  private route: THREE.Mesh | null = null;
+  private routeKey = '';
+  private glowTex = glowTexture();
+  private stripeTex = stripeTexture();
+  private props: SceneProps | null = null;
+  private flight: Flight | null = null;
+  private pendingFocus: string | null = null;
+  private lastFocus: string | null = null;
+  /** Figur, der die Kamera gerade folgt (Spieler-ID) */
+  private following: string | null = null;
+  private userMoving = false;
+  private lastSchatten: SchattenDisplay | null = null;
+  private resize: ResizeObserver;
+  private raycaster = new THREE.Raycaster();
+  private down: { x: number; y: number; t: number } | null = null;
+  private disposed = false;
+
+  constructor(
+    private container: HTMLElement,
+    private map: GameMap,
+    private onTap: (id: number) => void,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    const canvas = this.renderer.domElement;
+    canvas.className = 'board3d-canvas';
+    container.appendChild(canvas);
+
+    this.camera = new THREE.PerspectiveCamera(42, 1, 5, 8000);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.09;
+    this.controls.screenSpacePanning = false;
+    this.controls.minDistance = 45;
+    this.controls.maxDistance = 2600;
+    this.controls.maxPolarAngle = 1.38;
+    this.controls.addEventListener('start', () => {
+      // Wer selbst dreht oder schiebt, übernimmt die Kamera
+      this.userMoving = true;
+      this.flight = null;
+      this.following = null;
+    });
+    this.controls.addEventListener('end', () => (this.userMoving = false));
+    this.overview(true);
+
+    this.hemi = new THREE.HemisphereLight('#fff6e2', '#5a4a36', 1.25);
+    this.sun = new THREE.DirectionalLight('#fff3dc', 2.4);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.6;
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.blocks);
+
+    canvas.addEventListener('pointerdown', this.onDown);
+    canvas.addEventListener('pointerup', this.onUp);
+    canvas.addEventListener('pointermove', this.onMove);
+    this.resize = new ResizeObserver(() => this.fit());
+    this.resize.observe(container);
+    this.fit();
+    this.renderer.setAnimationLoop(this.frame);
+
+    const gl = this.renderer.capabilities;
+    this.ready = buildCity3D(map, gl.maxTextureSize, gl.getMaxAnisotropy()).then((city) => {
+      if (this.disposed) {
+        city.dispose();
+        return;
+      }
+      this.city = city;
+      this.scene.add(city.group);
+      this.buildStations();
+      if (this.props) this.update(this.props);
+    });
+  }
+
+  // ---------- Aufbau ----------
+
+  private buildStations() {
+    const discGeo = new THREE.CylinderGeometry(8, 8.6, 1.4, 24);
+    const poleGeo = new THREE.CylinderGeometry(0.7, 0.7, SIGN_Y - 6, 6);
+    const discMat = new THREE.MeshLambertMaterial({ color: '#efe4c8' });
+    const poleMat = new THREE.MeshLambertMaterial({ color: '#4a4540' });
+    const discs = new THREE.InstancedMesh(discGeo, discMat, this.map.nodes.length);
+    const poles = new THREE.InstancedMesh(poleGeo, poleMat, this.map.nodes.length);
+    discs.receiveShadow = poles.castShadow = true;
+    const m = new THREE.Matrix4();
+    const ringGeo = new THREE.RingGeometry(13, 17.5, 40);
+    ringGeo.rotateX(-Math.PI / 2);
+    const hitGeo = new THREE.CylinderGeometry(15, 15, SIGN_Y + 12, 10);
+    hitGeo.translate(0, (SIGN_Y + 12) / 2, 0);
+    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
+
+    this.map.nodes.forEach((n, i) => {
+      discs.setMatrixAt(i, m.makeTranslation(n.x, 0.7, n.y));
+      // Mast etwas neben der Feldmitte, damit die Figur frei steht
+      poles.setMatrixAt(i, m.makeTranslation(n.x - 10, (SIGN_Y - 6) / 2, n.y - 6));
+      const types = new Set(this.map.adjacency[n.id].map((c) => c.transport));
+      const { tex, w, h } = signTexture(n.id, types);
+      const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+      const signW = w * 0.62;
+      const signH = h * 0.62;
+      sign.scale.set(signW, signH, 1);
+      sign.position.set(n.x - 10, SIGN_Y, n.y - 6);
+      sign.userData.node = n.id;
+      const target = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false }));
+      target.position.set(n.x, 1.6, n.y);
+      target.visible = false;
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      glow.scale.set(80, 80, 1);
+      glow.position.set(n.x, 8, n.y);
+      glow.visible = false;
+      const hit = new THREE.Mesh(hitGeo, hitMat);
+      hit.position.set(n.x, 0, n.y);
+      hit.userData.node = n.id;
+      this.scene.add(sign, target, glow, hit);
+      this.hits.push(hit, sign);
+      this.nodes.set(n.id, { node: n, sign, signW, signH, target, glow });
+    });
+    this.scene.add(discs, poles);
+  }
+
+  private makePiece(index: number, color: string): Piece {
+    const schatten = index === 0;
+    const base = schatten ? '#2a2d36' : color;
+    const mat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.38, metalness: 0.08 });
+    if (schatten) mat.emissive.set('#3a0710');
+    const ghost = new THREE.MeshStandardMaterial({ color: SCHATTEN_RED, transparent: true, opacity: 0.35, roughness: 0.6, depthWrite: false });
+    const body = new THREE.Group();
+    const lathe = new THREE.Mesh(this.pawn.body, mat);
+    const head = new THREE.Mesh(this.pawn.head, mat);
+    lathe.castShadow = head.castShadow = true;
+    body.add(lathe, head);
+    body.scale.setScalar(1.1);
+    const ringGeo = new THREE.RingGeometry(12, 15.5, 40);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: schatten ? SCHATTEN_RED : color, transparent: true, depthWrite: false }));
+    ring.position.y = 1.8;
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false }));
+    label.scale.set(11, 11, 1);
+    label.position.y = 42;
+    label.renderOrder = 10;
+    const group = new THREE.Group();
+    group.add(body, ring, label);
+    group.visible = false;
+    this.scene.add(group);
+    return { group, body, solid: [mat], ghost, ring, label, labelText: '', key: null, walk: null, isGhost: false };
+  }
+
+  // ---------- Spielstand übernehmen ----------
+
+  update(p: SceneProps) {
+    this.props = p;
+    if (!this.city) return;
+    const { view } = p;
+    const names = view.players.map((x) => x.name);
+
+    // Der Schatten verschwindet von der Karte (Umschlag zu): sofort zur Übersicht,
+    // sonst verriete die nächste Kamerafahrt, wo er hingezogen ist.
+    if (this.lastSchatten === 'visible' && p.schatten !== 'visible') {
+      this.flight = null;
+      this.following = null;
+      this.overview(true);
+      const sp = this.pieces.get(view.players[0].id);
+      if (sp) sp.walk = null;
+    }
+    this.lastSchatten = p.schatten;
+
+    // Figuren
+    view.players.forEach((pl, i) => {
+      let piece = this.pieces.get(pl.id);
+      if (!piece) {
+        piece = this.makePiece(i, playerColor(i, names));
+        this.pieces.set(pl.id, piece);
+      }
+      const shown = pl.position !== UNKNOWN && !(i === 0 && p.schatten === 'hidden');
+      const ghost = i === 0 && p.schatten === 'ghost';
+      const key = shown ? `${pl.position}|${ghost ? 'g' : 's'}` : null;
+      if (ghost !== piece.isGhost) {
+        piece.isGhost = ghost;
+        piece.body.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = ghost ? piece!.ghost : piece!.solid[0];
+        });
+      }
+      const text = i === 0 ? (ghost ? '?' : 'S') : String(i);
+      const labelKey = `${text}${ghost && p.ghostRound != null ? p.ghostRound : ''}`;
+      if (labelKey !== piece.labelText) {
+        piece.labelText = labelKey;
+        const mat = piece.label.material as THREE.SpriteMaterial;
+        mat.map?.dispose();
+        mat.map = i === 0 ? labelTexture(text, ghost ? '#fff' : '#14161c', ghost ? SCHATTEN_RED : '#fff') : labelTexture(text, playerColor(i, names), '#14161c');
+        mat.needsUpdate = true;
+      }
+      if (!key) {
+        piece.group.visible = false;
+        piece.key = null;
+        piece.walk = null;
+        return;
+      }
+      const dest = this.spot(view, p, i);
+      const prev = piece.key;
+      piece.key = key;
+      piece.group.visible = true;
+      if (prev && prev !== key && prev.split('|')[1] === key.split('|')[1]) {
+        // gezogen: die Straße entlang laufen
+        const from = Number(prev.split('|')[0]);
+        const pts = this.pathBetween(from, pl.position);
+        pts[0] = piece.group.position.clone().setY(0);
+        pts[pts.length - 1] = dest;
+        piece.walk = this.walk(pts);
+        if (p.follow && !this.userMoving) this.following = pl.id;
+      } else if (prev !== key || !piece.walk) {
+        piece.group.position.copy(dest);
+      }
+    });
+
+    // Ziele und Auswahl
+    const activeColor = p.activeIndex === null ? '#fff' : p.activeIndex === 0 ? SCHATTEN_RED : playerColor(p.activeIndex, names);
+    const targets = new Set(p.targets);
+    for (const [id, n] of this.nodes) {
+      const isTarget = targets.has(id);
+      n.target.visible = isTarget;
+      (n.target.material as THREE.MeshBasicMaterial).color.set(activeColor);
+      const k = p.selected === id ? 1.5 : isTarget ? 1.25 : 1;
+      n.sign.scale.set(n.signW * k, n.signH * k, 1);
+    }
+
+    this.syncBlocks(view);
+    this.syncRoute(p.route);
+    this.applyDaytime(p.hour);
+
+    // Zu Beginn eines Zuges: Kamera hinter die Figur am Zug
+    const focusKey = `${view.round}:${view.turn}:${view.double}:${p.targets.length > 0}`;
+    if (p.follow && !p.paused && p.targets.length > 0 && p.activeIndex !== null && this.lastFocus !== focusKey) {
+      this.pendingFocus = focusKey;
+    }
+  }
+
+  /** Standort einer Figur; teilen sich Schatten und Detektiv ein Feld, stehen sie nebeneinander. */
+  private spot(view: GameState, p: SceneProps, i: number): THREE.Vector3 {
+    const pos = view.players[i].position;
+    const n = this.nodes.get(pos)!.node;
+    const shared =
+      p.schatten !== 'hidden' && view.players.some((o, j) => j !== i && (i === 0 || j === 0) && o.position === pos);
+    return new THREE.Vector3(n.x + (shared ? (i === 0 ? -11 : 11) : 0), 0, n.y);
+  }
+
+  /** Weg zwischen zwei Feldern entlang der Verbindung (Straße bevorzugt), sonst gerade Linie. */
+  private pathBetween(from: number, to: number): THREE.Vector3[] {
+    const pos = new Map(this.map.nodes.map((n) => [n.id, n]));
+    const a = pos.get(from);
+    const b = pos.get(to);
+    if (!a || !b) return [new THREE.Vector3(), new THREE.Vector3()];
+    const edges = this.map.edges.filter((e) => (e.a === from && e.b === to) || (e.a === to && e.b === from));
+    const order = ['rad', 'tram', 'faehre', 'metro', 'seilbahn'];
+    edges.sort((x, y) => order.indexOf(x.transport) - order.indexOf(y.transport));
+    const e = edges[0];
+    if (!e) return [new THREE.Vector3(a.x, 0, a.y), new THREE.Vector3(b.x, 0, b.y)];
+    const chain = e.via?.length ? [e.a, ...e.via, e.b] : [e.a, e.b];
+    if (e.a !== from) chain.reverse();
+    const pts: THREE.Vector3[] = [];
+    for (let k = 0; k < chain.length - 1; k++) {
+      const p0 = pos.get(chain[k])!;
+      const p1 = pos.get(chain[k + 1])!;
+      // Straßenkurve des Teilstücks, falls es eine gibt
+      const road = this.map.edges.find((x) => x.transport === 'rad' && ((x.a === p0.id && x.b === p1.id) || (x.a === p1.id && x.b === p0.id)));
+      const seg = road ?? (chain.length === 2 ? e : null);
+      if (seg) {
+        const cv = curveOf(seg, pos, this.map);
+        const flip = seg.a !== p0.id;
+        for (let s = 0; s <= 16; s++) {
+          if (k > 0 && s === 0) continue;
+          const q = at(cv, flip ? 1 - s / 16 : s / 16);
+          pts.push(new THREE.Vector3(q.x, 0, q.y));
+        }
+      } else {
+        if (k === 0) pts.push(new THREE.Vector3(p0.x, 0, p0.y));
+        pts.push(new THREE.Vector3(p1.x, 0, p1.y));
+      }
+    }
+    return pts;
+  }
+
+  private walk(pts: THREE.Vector3[]): Walk {
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    const len = cum[cum.length - 1];
+    return { pts, cum, start: performance.now(), dur: Math.min(2600, Math.max(700, len * 4.2)) };
+  }
+
+  private syncBlocks(view: GameState) {
+    const ids = activeBlocks(view);
+    const key = ids.join(',');
+    if (key === this.blockKey) return;
+    this.blockKey = key;
+    this.blocks.children.forEach((c) => ((c as THREE.Mesh).geometry as THREE.BufferGeometry).dispose());
+    this.blocks.clear();
+    const mat = new THREE.MeshLambertMaterial({ map: this.stripeTex, side: THREE.DoubleSide });
+    for (const id of ids) {
+      const n = this.nodes.get(id)?.node;
+      if (!n) continue;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 7, 32, 1, true), mat);
+      band.position.set(n.x, 6, n.y);
+      band.castShadow = true;
+      this.blocks.add(band);
+    }
+  }
+
+  /** Geheimer Weg des Schattens (nur in seiner Sicht): rote Röhre knapp über dem Boden. */
+  private syncRoute(route?: number[]) {
+    const key = route && route.length > 1 ? route.join(',') : '';
+    if (key === this.routeKey) return;
+    this.routeKey = key;
+    if (this.route) {
+      this.scene.remove(this.route);
+      this.route.geometry.dispose();
+      (this.route.material as THREE.Material).dispose();
+      this.route = null;
+    }
+    if (!key) return;
+    const pts: THREE.Vector3[] = [];
+    route!.forEach((id, i) => {
+      if (i === 0) return;
+      const seg = this.pathBetween(route![i - 1], id);
+      pts.push(...(i === 1 ? seg : seg.slice(1)));
+    });
+    pts.forEach((v) => (v.y = 3));
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    this.route = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, pts.length * 3, 2.2, 6, false),
+      new THREE.MeshBasicMaterial({ color: SCHATTEN_RED, transparent: true, opacity: 0.75 }),
+    );
+    this.scene.add(this.route);
+  }
+
+  private applyDaytime(hour?: number) {
+    const sky = skyAt(hour ?? 12);
+    const night = sky.tintOpacity / 0.6;
+    const tint = new THREE.Color(sky.tint);
+    this.sun.intensity = 2.4 * (1 - 0.8 * night);
+    this.sun.color.set('#fff3dc').lerp(tint, sky.tintOpacity);
+    this.hemi.intensity = 1.25 * (1 - 0.55 * night);
+    this.hemi.color.set('#fff6e2').lerp(tint, Math.min(1, sky.tintOpacity * 1.4));
+    for (const n of this.nodes.values()) {
+      n.glow.visible = sky.lamps > 0.05;
+      (n.glow.material as THREE.SpriteMaterial).opacity = sky.lamps * 0.85;
+    }
+  }
+
+  // ---------- Kamera ----------
+
+  /** Ganze Stadt schräg von Süden. */
+  overview(instant = false) {
+    const { width, height } = this.map;
+    const t = new THREE.Vector3(width / 2, 0, height / 2 - 40);
+    const d = Math.max(width, height) * 0.95;
+    const pos = new THREE.Vector3(width / 2, d * 0.82, height / 2 + d * 0.62);
+    this.following = null;
+    this.fly(t, pos, instant ? 0 : 1100);
+  }
+
+  /** Hinter die Figur am Zug, Blick auf ihre möglichen Ziele. */
+  focusActive(instant = false) {
+    const p = this.props;
+    if (!p || p.activeIndex === null) return;
+    const pl = p.view.players[p.activeIndex];
+    if (!pl || pl.position === UNKNOWN) return;
+    const piece = this.pieces.get(pl.id);
+    const here = piece?.group.visible ? piece.group.position.clone() : this.spot(p.view, p, p.activeIndex);
+    const targets = p.targets.map((id) => this.nodes.get(id)?.node).filter((n): n is MapNode => !!n);
+    const dir = new THREE.Vector3();
+    let spread = 120;
+    if (targets.length) {
+      const c = new THREE.Vector3();
+      for (const n of targets) {
+        c.add(new THREE.Vector3(n.x, 0, n.y));
+        spread = Math.max(spread, Math.hypot(n.x - here.x, n.y - here.z));
+      }
+      c.divideScalar(targets.length);
+      dir.subVectors(c, here).setY(0);
+    }
+    if (dir.length() < 20) dir.subVectors(this.controls.target, this.camera.position).setY(0);
+    if (dir.length() < 1) dir.set(0, 0, -1);
+    dir.normalize();
+    const look = here.clone().addScaledVector(dir, Math.min(spread * 0.3, 140)).setY(8);
+    const dist = Math.min(800, Math.max(240, spread * 1.5 + 90));
+    const pos = look.clone().addScaledVector(dir, -dist * 0.78).setY(dist * 0.62);
+    this.following = null;
+    this.fly(look, pos, instant ? 0 : 1300);
+  }
+
+  private fly(target: THREE.Vector3, pos: THREE.Vector3, dur: number) {
+    if (dur <= 0) {
+      this.flight = null;
+      this.controls.target.copy(target);
+      this.camera.position.copy(pos);
+      this.controls.update();
+      return;
+    }
+    this.flight = {
+      fromT: this.controls.target.clone(),
+      toT: target,
+      fromP: this.camera.position.clone(),
+      toP: pos,
+      start: performance.now(),
+      dur,
+    };
+  }
+
+  // ---------- Bild für Bild ----------
+
+  private frame = () => {
+    const now = performance.now();
+    const t = now / 1000;
+    const p = this.props;
+
+    // Laufende Figuren
+    let walking = false;
+    for (const [id, piece] of this.pieces) {
+      const w = piece.walk;
+      if (!w) continue;
+      const k = Math.min(1, (now - w.start) / w.dur);
+      const s = ease(k) * w.cum[w.cum.length - 1];
+      let i = 1;
+      while (i < w.cum.length - 1 && w.cum[i] < s) i++;
+      const f = (s - w.cum[i - 1]) / Math.max(1e-6, w.cum[i] - w.cum[i - 1]);
+      const prev = piece.group.position.clone();
+      piece.group.position.lerpVectors(w.pts[i - 1], w.pts[i], Math.min(1, Math.max(0, f)));
+      piece.group.position.y = Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
+      if (this.following === id && !this.flight) {
+        // Kamera fährt mit (gleicher Abstand)
+        const d = piece.group.position.clone().setY(0).sub(prev.setY(0));
+        this.controls.target.add(d);
+        this.camera.position.add(d);
+      }
+      if (k >= 1) {
+        piece.walk = null;
+        piece.group.position.y = 0;
+        if (this.following === id) this.following = null;
+      } else walking = true;
+    }
+
+    // Neuer Zug: erst wenn alle Figuren stehen
+    if (this.pendingFocus && !walking && p && !p.paused && !this.userMoving) {
+      this.lastFocus = this.pendingFocus;
+      this.pendingFocus = null;
+      this.focusActive();
+    }
+
+    if (this.flight) {
+      const f = this.flight;
+      const k = Math.min(1, (now - f.start) / f.dur);
+      const e = ease(k);
+      this.controls.target.lerpVectors(f.fromT, f.toT, e);
+      this.camera.position.lerpVectors(f.fromP, f.toP, e);
+      // in der Mitte der Fahrt etwas anheben – wirkt wie ein Schwenk über die Dächer
+      this.camera.position.y += Math.sin(k * Math.PI) * f.fromP.distanceTo(f.toP) * 0.12;
+      if (k >= 1) this.flight = null;
+    }
+    this.controls.update();
+
+    // Figur am Zug wippt, Ziele pulsieren
+    if (p) {
+      for (const [id, piece] of this.pieces) {
+        const active = p.activeIndex !== null && p.view.players[p.activeIndex]?.id === id;
+        piece.body.position.y = active && !piece.walk ? 1.5 + Math.sin(t * 3) * 1.5 : 0;
+        (piece.ring.material as THREE.MeshBasicMaterial).opacity = piece.isGhost ? 0.45 : active ? 1 : 0.8;
+      }
+      const pulse = 0.55 + 0.45 * Math.sin(t * 4.8);
+      for (const n of this.nodes.values()) {
+        if (n.target.visible) (n.target.material as THREE.MeshBasicMaterial).opacity = n.node.id === p.selected ? 1 : pulse;
+      }
+    }
+
+    // Schatten werfen nur in der Nähe des Blickpunkts (scharf), Ausschnitt wächst mit dem Abstand
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    const half = Math.min(1100, Math.max(160, dist * 0.6));
+    const cam = this.sun.shadow.camera;
+    if (cam.right !== half) {
+      cam.left = -half;
+      cam.right = half;
+      cam.top = half;
+      cam.bottom = -half;
+      cam.near = 10;
+      cam.far = 3000;
+      cam.updateProjectionMatrix();
+    }
+    const tgt = this.controls.target;
+    this.sun.target.position.copy(tgt);
+    this.sun.position.set(tgt.x - 520, 900, tgt.z + 380);
+
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  // ---------- Bedienung ----------
+
+  private pick(ev: PointerEvent): number | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(v, this.camera);
+    const hit = this.raycaster.intersectObjects(this.hits, false)[0];
+    return hit ? (hit.object.userData.node as number) : null;
+  }
+
+  private onDown = (ev: PointerEvent) => {
+    this.down = { x: ev.clientX, y: ev.clientY, t: performance.now() };
+  };
+
+  private onUp = (ev: PointerEvent) => {
+    const d = this.down;
+    this.down = null;
+    if (!d || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 8 || performance.now() - d.t > 600) return;
+    const id = this.pick(ev);
+    if (id !== null) this.onTap(id);
+  };
+
+  private onMove = (ev: PointerEvent) => {
+    if (ev.pointerType !== 'mouse' || ev.buttons) return;
+    const id = this.pick(ev);
+    this.renderer.domElement.style.cursor = id !== null && this.props?.targets.includes(id) ? 'pointer' : '';
+  };
+
+  private fit() {
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.renderer.setAnimationLoop(null);
+    this.resize.disconnect();
+    const canvas = this.renderer.domElement;
+    canvas.removeEventListener('pointerdown', this.onDown);
+    canvas.removeEventListener('pointerup', this.onUp);
+    canvas.removeEventListener('pointermove', this.onMove);
+    this.controls.dispose();
+    this.city?.dispose();
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((m) => {
+        (m as THREE.SpriteMaterial).map?.dispose();
+        m.dispose();
+      });
+    });
+    this.renderer.dispose();
+    canvas.remove();
+  }
+}
