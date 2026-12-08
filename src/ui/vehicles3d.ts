@@ -261,6 +261,31 @@ export function headingOf(dx: number, dz: number): number {
   return Math.atan2(-dz, dx);
 }
 
+/**
+ * Geglättete Fahrtrichtung bei Bogenlänge `s`: von einem Punkt ein Stück zurück zu einem Punkt
+ * ein Stück voraus. So dreht ein Fahrzeug schon vor dem Knick ein und nicht schlagartig darauf.
+ */
+export function headingAlong(pts: THREE.Vector3[], cum: number[], s: number, look: number): number {
+  const a = pointAt(pts, cum, s - look).pos;
+  const b = pointAt(pts, cum, s + look).pos;
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  if (dx * dx + dz * dz < 1e-6) {
+    const d = pointAt(pts, cum, s).dir;
+    return headingOf(d.x, d.z);
+  }
+  return headingOf(dx, dz);
+}
+
+/** Winkel `cur` gedämpft zu `target` nachziehen (kürzester Weg); `dt` und `tau` in ms. */
+export function dampAngle(cur: number, target: number, dt: number, tau: number): number {
+  if (!Number.isFinite(cur)) return target;
+  let d = (target - cur) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return cur + d * (1 - Math.exp(-Math.max(0, dt) / tau));
+}
+
 // ---------- Hintergrundverkehr ----------
 
 interface Shuttle {
@@ -272,10 +297,13 @@ interface Shuttle {
   cycle: number;
   offset: number;
   hang: boolean;
+  /** Blickrichtung (gedämpft nachgezogen) und wie weit voraus geschaut wird */
+  yaw: number;
+  look: number;
 }
 
 /** Karteneinheiten pro ms – gemächlich wie eine Modellbahn */
-const SPEED: Record<Exclude<RideKind, 'walk'>, number> = { tram: 0.018, metro: 0.032, faehre: 0.011, seilbahn: 0.013 };
+const SPEED: Record<Exclude<RideKind, 'walk'>, number> = { tram: 0.014, metro: 0.024, faehre: 0.011, seilbahn: 0.013 };
 const DWELL: Record<Exclude<RideKind, 'walk'>, number> = { tram: 2600, metro: 2000, faehre: 4000, seilbahn: 2800 };
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -332,27 +360,41 @@ export class Traffic {
       for (let c = 0; c < count; c++) {
         const obj = kit.make(l.kind);
         this.group.add(obj);
-        this.shuttles.push({ obj, pts, cum, legs, cycle: t, offset: (t * c) / count + li * 3700, hang: l.kind === 'seilbahn' });
+        const look = l.kind === 'metro' ? 12 : l.kind === 'faehre' ? 10 : l.kind === 'tram' ? 9 : 4;
+        this.shuttles.push({ obj, pts, cum, legs, cycle: t, offset: (t * c) / count + li * 3700, hang: l.kind === 'seilbahn', yaw: NaN, look });
       }
     });
   }
 
+  private last = 0;
+
   tick(now: number) {
+    // Zeit seit dem letzten Bild (gedeckelt, falls der Tab im Hintergrund war)
+    const dt = this.last ? Math.min(120, now - this.last) : 0;
+    this.last = now;
     for (const s of this.shuttles) {
       const time = (now + s.offset) % s.cycle;
-      let leg = s.legs[s.legs.length - 1];
-      for (const l of s.legs) {
+      let li = s.legs.length - 1;
+      for (let i = 0; i < s.legs.length; i++) {
+        const l = s.legs[i];
         if (time < l.t0 + l.dur + l.dwell) {
-          leg = l;
+          li = i;
           break;
         }
       }
+      const leg = s.legs[li];
       const k = Math.min(1, Math.max(0, (time - leg.t0) / leg.dur));
       const dist = leg.s0 + (leg.s1 - leg.s0) * smooth(k);
-      const p = pointAt(s.pts, s.cum, dist);
-      s.obj.position.copy(p.pos);
-      const dir = leg.s1 >= leg.s0 ? 1 : -1;
-      s.obj.rotation.y = headingOf(p.dir.x * dir, p.dir.z * dir);
+      s.obj.position.copy(pointAt(s.pts, s.cum, dist).pos);
+      let dir = leg.s1 >= leg.s0 ? 1 : -1;
+      // An der Endhaltestelle: nach kurzem Halt schon im Stand langsam für die Rückfahrt umdrehen
+      const next = s.legs[(li + 1) % s.legs.length];
+      const nextDir = next.s1 >= next.s0 ? 1 : -1;
+      if (nextDir !== dir && time > leg.t0 + leg.dur + leg.dwell * 0.2) dir = nextDir;
+      const target = headingAlong(s.pts, s.cum, dist, s.look) + (dir < 0 ? Math.PI : 0);
+      // im Stand gemächlich wenden, in der Fahrt die Kurve weich nachziehen
+      s.yaw = dampAngle(s.yaw, target, dt, k >= 1 ? 480 : 240);
+      s.obj.rotation.y = s.yaw;
     }
   }
 }

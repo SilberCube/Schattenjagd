@@ -14,11 +14,11 @@ import { buildCity3D } from './city3d';
 import type { City3D } from './city3d';
 import { skyAt } from './daytime';
 import { TRANSPORT_HEX, playerColor } from './theme';
-import { Routes, Traffic, VehicleKit, headingOf, pointAt } from './vehicles3d';
+import { Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt } from './vehicles3d';
 import type { RideKind } from './vehicles3d';
 import { heightOf } from './terrain3d';
 import { CityLife } from './life3d';
-import { Weather, showerAt } from './weather3d';
+import { Weather, rainPlan } from './weather3d';
 import type { HeightFn } from './terrain3d';
 
 export interface SceneProps {
@@ -75,6 +75,9 @@ interface Walk {
   start: number;
   dur: number;
   kind: RideKind;
+  /** Blickrichtung des Fahrzeugs (gedämpft) und Zeit des letzten Bildes */
+  yaw: number;
+  last: number;
 }
 
 /** Auftauchen des Schattens: Scheinwerfer auf das Feld, die Gestalt wächst aus dem Boden. */
@@ -316,12 +319,6 @@ export class Scene3D {
   private userMoving = false;
   /** Draufsicht (senkrecht von oben, fast ohne Perspektive) */
   private top = false;
-  /** Straßenblick: Kamera auf Augenhöhe der Figur am Zug, Ziehen schaut sich um */
-  private street = false;
-  /** Nach der Anfahrt in den Straßenblick die Kamera „festschrauben" */
-  private streetLock = false;
-  /** Figur, deren Pöppel im Straßenblick ausgeblendet ist (man steht ja in ihr) */
-  private hiddenPiece: Piece | null = null;
   private lastSchatten: SchattenDisplay | null = null;
   /** Spielstand beim letzten update (für das Finale: Wechsel von „läuft" zu „vorbei") */
   private lastStatus: GameState['status'] | null = null;
@@ -416,9 +413,10 @@ export class Scene3D {
       this.scene.add(this.traffic.group);
       this.life = new CityLife(map, this.h, city.chimneys);
       this.scene.add(this.life.group);
-      // Etwa jede fünfte Partie schneit es statt zu regnen; auf der Felsenburg gibt es Gewitter
+      // Ob und wann es regnet, würfelt jede Partie selbst aus; etwa jede fünfte schneit es
+      // statt zu regnen; auf der Felsenburg gibt es Gewitter
       const seed = this.props?.view.startedAt ?? Date.now();
-      this.weather = new Weather(Math.floor(seed / 1000) % 5 === 0, geoOf(map).id === 'felsenburg');
+      this.weather = new Weather(Math.floor(seed / 1000) % 5 === 0, geoOf(map).id === 'felsenburg', rainPlan(seed));
       this.scene.add(this.weather.group);
       this.buildStations();
       if (this.props) this.update(this.props);
@@ -426,6 +424,19 @@ export class Scene3D {
   }
 
   // ---------- Aufbau ----------
+
+  /** Neigung des Geländes an einer Stelle (Normale), für Scheiben und Ringe am Hang. */
+  private normalAt(x: number, z: number): THREE.Vector3 {
+    const e = 4;
+    const dx = this.h(x + e, z) - this.h(x - e, z);
+    const dz = this.h(x, z + e) - this.h(x, z - e);
+    return new THREE.Vector3(-dx, 2 * e, -dz).normalize();
+  }
+
+  /** Drehung, die „oben" auf die Geländenormale legt. */
+  private tilt(x: number, z: number): THREE.Quaternion {
+    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.normalAt(x, z));
+  }
 
   private buildStations() {
     const discGeo = new THREE.CylinderGeometry(8, 8.6, 1.4, 24);
@@ -444,7 +455,8 @@ export class Scene3D {
 
     this.map.nodes.forEach((n, i) => {
       const gy = this.h(n.x, n.y);
-      discs.setMatrixAt(i, m.makeTranslation(n.x, gy + 0.7, n.y));
+      // Scheibe liegt am Hang schräg auf (sonst steckt sie halb im Berg)
+      discs.setMatrixAt(i, m.compose(new THREE.Vector3(n.x, gy + 0.9, n.y), this.tilt(n.x, n.y), new THREE.Vector3(1, 1, 1)));
       // Mast etwas neben der Feldmitte, damit die Figur frei steht
       poles.setMatrixAt(i, m.makeTranslation(n.x - 10, gy + (SIGN_Y - 6) / 2, n.y - 6));
       const types = new Set(this.map.adjacency[n.id].map((c) => c.transport));
@@ -456,7 +468,8 @@ export class Scene3D {
       sign.position.set(n.x - 10, gy + SIGN_Y, n.y - 6);
       sign.userData.node = n.id;
       const target = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false }));
-      target.position.set(n.x, gy + 1.6, n.y);
+      target.position.set(n.x, gy + 2, n.y);
+      target.quaternion.copy(this.tilt(n.x, n.y));
       target.visible = false;
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
       glow.scale.set(80, 80, 1);
@@ -656,7 +669,8 @@ export class Scene3D {
     const len = cum[cum.length - 1];
     // Fahrzeuge fahren gemächlich an und bremsen (gut zwei bis knapp fünf Sekunden)
     const dur = kind === 'walk' ? Math.min(2600, Math.max(700, len * 4.2)) : Math.min(4800, Math.max(2200, len * 8 + 900));
-    return { pts, cum, start: performance.now(), dur, kind };
+    const start = performance.now();
+    return { pts, cum, start, dur, kind, yaw: NaN, last: start };
   }
 
   /** Figur steigt ins Fahrzeug: Pöppel ausblenden, Fahrzeug zeigen (mit Dachstreifen in Spielerfarbe). */
@@ -735,6 +749,7 @@ export class Scene3D {
       const gy = this.h(n.x, n.y);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 7, 32, 1, true), mat);
       band.position.set(n.x, gy + 6, n.y);
+      band.quaternion.copy(this.tilt(n.x, n.y));
       band.castShadow = true;
       this.blocks.add(band);
       // Streifenwagen mit Blaulicht neben der Sperre
@@ -874,7 +889,7 @@ export class Scene3D {
     this.sun.intensity = 2.4 * (1 - 0.8 * night);
     this.sun.color.set('#fff3dc').lerp(tint, sky.tintOpacity);
     // Bei Regen etwas trüber
-    const rain = showerAt(hour ?? 12);
+    const rain = this.weather?.rainAt(hour ?? 12) ?? 0;
     this.weather?.set(rain);
     this.hemiBase = 1.25 * (1 - 0.55 * night) * (1 - 0.18 * rain);
     this.hemi.intensity = this.hemiBase;
@@ -902,7 +917,7 @@ export class Scene3D {
     // Schatten: tagsüber dunkelrotes Glimmen, nachts kräftiger; Detektive: eigene Farbe
     mat.emissive.set(schatten ? '#3a0710' : '#000000').lerp(piece.glowColor, k * (schatten ? 0.35 : 0.55));
     (piece.ghost as THREE.MeshStandardMaterial).emissive.copy(piece.glowColor).multiplyScalar(0.25 + 0.4 * k);
-    piece.halo.visible = k > 0.05 && piece !== this.hiddenPiece;
+    piece.halo.visible = k > 0.05;
     (piece.halo.material as THREE.SpriteMaterial).opacity = Math.min(1, k) * (schatten ? 0.55 : 0.75);
   }
 
@@ -976,7 +991,7 @@ export class Scene3D {
 
   private animateFinale(now: number) {
     const f = this.finale!;
-    if (!f.won || f.start < 0 || this.flight) return;
+    if (!f.won || f.start < 0 || this.flight || this.top) return;
     // Kamera kreist langsam um die Festnahme
     const n = this.nodes.get(f.node)!.node;
     const y = this.h(n.x, n.y);
@@ -1073,12 +1088,6 @@ export class Scene3D {
       c.divideScalar(targets.length);
       dir.subVectors(c, here).setY(0);
     }
-    if (this.street) {
-      // Straßenblick: auf Augenhöhe, Blick zu den möglichen Zielen
-      const look = dir.lengthSq() > 1 ? dir.clone().normalize() : new THREE.Vector3(0, 0, -1);
-      this.streetAt(here, look, pl.id, instant);
-      return;
-    }
     if (this.top) {
       // Draufsicht: Figur und Ziele mittig ins Bild, nicht drehen
       const box = new THREE.Box3().expandByPoint(here.clone().setY(0));
@@ -1110,66 +1119,6 @@ export class Scene3D {
     return new THREE.Vector3(t.x, d, t.z + d * 0.002);
   }
 
-  /** Kamera ins Auge der Figur: kurze Anfahrt, dann nur noch Umsehen (kein Zoomen, kein Schieben). */
-  private streetAt(here: THREE.Vector3, look: THREE.Vector3, id: string, instant: boolean) {
-    // etwa Traufhöhe: man steht zwischen den Häusern, nicht über ihnen
-    const eye = here.clone().setY(here.y + 9);
-    this.following = null;
-    this.unlockStreet();
-    if (this.hiddenPiece) this.showPiece(this.hiddenPiece, true);
-    const piece = this.pieces.get(id) ?? null;
-    if (piece) this.showPiece(piece, false);
-    this.hiddenPiece = piece;
-    this.streetLock = true;
-    // Blickpunkt knapp vor dem Auge: Drehen um ihn ist dann wie Umsehen
-    this.fly(eye.clone().addScaledVector(look, 0.6).setY(eye.y - 0.06), eye, instant ? 0 : 1200);
-  }
-
-  private showPiece(piece: Piece, on: boolean) {
-    piece.body.visible = on && !piece.walk;
-    piece.ring.visible = on;
-    piece.label.visible = on;
-    piece.halo.visible = on && this.dark > 0.05;
-  }
-
-  /** Grenzen für den Straßenblick setzen bzw. wieder lösen. */
-  private lockStreet() {
-    const c = this.controls;
-    c.minDistance = 0.2;
-    c.maxDistance = 1;
-    c.enableZoom = false;
-    c.enablePan = false;
-    c.rotateSpeed = -0.35;
-    c.maxPolarAngle = Math.PI * 0.92;
-  }
-
-  private unlockStreet() {
-    const c = this.controls;
-    c.minDistance = this.top ? 180 / TAN_TOP : 45;
-    c.maxDistance = this.top ? 1400 / TAN_TOP : 2600;
-    c.enableZoom = true;
-    c.enablePan = true;
-    c.rotateSpeed = 1;
-    c.maxPolarAngle = this.top ? 0.01 : 1.38;
-  }
-
-  /** Straßenblick an/aus. */
-  setStreetView(on: boolean) {
-    if (on === this.street) return;
-    this.street = on;
-    if (on) {
-      if (this.top) this.setTopView(false);
-      this.focusActive();
-      return;
-    }
-    this.streetLock = false;
-    this.unlockStreet();
-    if (this.hiddenPiece) this.showPiece(this.hiddenPiece, true);
-    this.hiddenPiece = null;
-    this.focusActive();
-    if (!this.props || this.props.activeIndex === null) this.overview();
-  }
-
   /** Draufsicht an/aus: Kamera fährt senkrecht nach oben bzw. zurück hinter die Figur. */
   setTopView(on: boolean) {
     if (on === this.top) return;
@@ -1196,14 +1145,11 @@ export class Scene3D {
 
   private fly(target: THREE.Vector3, pos: THREE.Vector3, dur: number) {
     const fov = this.top ? FOV_TOP : FOV_3D;
-    // Fahrten brauchen freie Abstände; der Straßenblick wird am Ende wieder festgeschraubt
-    if (this.controls.maxDistance < 2) this.unlockStreet();
     if (dur <= 0) {
       this.flight = null;
       this.controls.target.copy(target);
       this.camera.position.copy(pos);
       this.setFov(fov);
-      if (this.street && this.streetLock) this.lockStreet();
       this.controls.update();
       return;
     }
@@ -1246,7 +1192,14 @@ export class Scene3D {
       if (w.kind === 'walk') piece.group.position.y += Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
       else {
         const v = piece.rides[w.kind];
-        if (v) v.rotation.y = headingOf(at.dir.x, at.dir.z);
+        if (v) {
+          // Richtung voraus geglättet und gedämpft nachgezogen: kein Ruck an Knicken
+          const look = w.kind === 'metro' ? 12 : w.kind === 'seilbahn' ? 4 : 9;
+          const target = headingAlong(w.pts, w.cum, s, look);
+          w.yaw = Number.isFinite(w.yaw) ? dampAngle(w.yaw, target, Math.min(120, now - w.last), 220) : target;
+          w.last = now;
+          v.rotation.y = w.yaw;
+        }
       }
       if (this.following === id && !this.flight) {
         // Kamera fährt mit (gleicher Abstand)
@@ -1266,6 +1219,9 @@ export class Scene3D {
     this.traffic?.tick(now);
     this.life?.tick(now);
     if (this.weather) {
+      // Weit weg gezoomt wäre der Regen nur ein Fleck: dann ausblenden (Blitze bleiben)
+      const dist = this.camera.position.distanceTo(this.controls.target);
+      this.weather.group.visible = dist < 900;
       const flash = this.weather.tick(now, this.controls.target);
       this.hemi.intensity = this.hemiBase + flash * 3.5;
     }
@@ -1309,12 +1265,12 @@ export class Scene3D {
       this.setFov(f.fromF + (f.toF - f.fromF) * e);
       // in der Mitte der Fahrt etwas anheben – wirkt wie ein Schwenk über die Dächer
       if (f.fromF === f.toF) this.camera.position.y += Math.sin(k * Math.PI) * f.fromP.distanceTo(f.toP) * 0.12;
-      if (k >= 1) {
-        this.flight = null;
-        if (this.street && this.streetLock) this.lockStreet();
-      }
+      if (k >= 1) this.flight = null;
     }
     this.controls.update();
+    // Kamera nie unter das Gelände (Berg der Felsenburg, Hügel der Nebelinsel)
+    const ground = this.h(this.camera.position.x, this.camera.position.z) + 14;
+    if (this.camera.position.y < ground) this.camera.position.y = ground;
 
     // Figur am Zug wippt, Ziele pulsieren
     if (p) {
@@ -1322,6 +1278,9 @@ export class Scene3D {
         const active = p.activeIndex !== null && p.view.players[p.activeIndex]?.id === id;
         piece.body.position.y = active && !piece.walk ? 1.5 + Math.sin(t * 3) * 1.5 : 0;
         (piece.ring.material as THREE.MeshBasicMaterial).opacity = piece.isGhost ? 0.45 : active ? 1 : 0.8;
+        // Ring folgt der Neigung des Hangs (gegen die Drehung der Gruppe gerechnet)
+        const gp = piece.group.position;
+        piece.ring.quaternion.copy(piece.group.quaternion).invert().multiply(this.tilt(gp.x, gp.z));
       }
       const pulse = 0.55 + 0.45 * Math.sin(t * 4.8);
       for (const n of this.nodes.values()) {
@@ -1332,7 +1291,7 @@ export class Scene3D {
     // Schatten werfen nur in der Nähe des Blickpunkts (scharf), Ausschnitt wächst mit dem Abstand
     const dist = this.camera.position.distanceTo(this.controls.target);
     // Nah- und Fernebene mitziehen (Draufsicht ist sehr weit weg) – hält die Tiefe genau
-    const near = this.street ? 0.8 : Math.max(4, dist * 0.04);
+    const near = Math.max(4, dist * 0.04);
     if (Math.abs(this.camera.near - near) > near * 0.2) {
       this.camera.near = near;
       this.camera.far = dist * 4 + 4000;
