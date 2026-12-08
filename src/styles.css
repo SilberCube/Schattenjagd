@@ -698,6 +698,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* Modellstadt 3D */
 .board3d { overflow: hidden; }
+.board3d-host { position: absolute; inset: 0; z-index: 0; }
 .board3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 .board-loading {
   position: absolute; inset: 0; display: grid; place-items: center; z-index: 2; pointer-events: none;

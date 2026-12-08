@@ -237,8 +237,9 @@ interface Shuttle {
   hang: boolean;
 }
 
-const SPEED: Record<Exclude<RideKind, 'walk'>, number> = { tram: 0.055, metro: 0.11, faehre: 0.035, seilbahn: 0.04 };
-const DWELL: Record<Exclude<RideKind, 'walk'>, number> = { tram: 1600, metro: 1200, faehre: 2600, seilbahn: 1800 };
+/** Karteneinheiten pro ms – gemächlich wie eine Modellbahn */
+const SPEED: Record<Exclude<RideKind, 'walk'>, number> = { tram: 0.018, metro: 0.032, faehre: 0.011, seilbahn: 0.013 };
+const DWELL: Record<Exclude<RideKind, 'walk'>, number> = { tram: 2600, metro: 2000, faehre: 4000, seilbahn: 2800 };
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -268,7 +269,7 @@ export class Traffic {
       for (let i = 0; i < order.length - 1; i++) {
         const s0 = stopS[order[i]];
         const s1 = stopS[order[i + 1]];
-        const dur = Math.max(800, Math.abs(s1 - s0) / SPEED[l.kind]);
+        const dur = Math.max(2000, Math.abs(s1 - s0) / SPEED[l.kind]);
         legs.push({ s0, s1, t0: t, dur, dwell: DWELL[l.kind] });
         t += dur + DWELL[l.kind];
       }

@@ -134,7 +134,9 @@ export default function Board3D(props: Board3DProps) {
   }
 
   return (
-    <div className="board board3d" ref={host}>
+    <div className="board board3d">
+      {/* Eigene Ebene für die Leinwand: alles Weitere (Knöpfe, Meldungen, Tathergang) liegt darüber */}
+      <div className="board3d-host" ref={host} />
       {!ready && <div className="board-loading">Modellstadt wird aufgebaut …</div>}
       <div className="zoom-controls compact">
         <button onClick={() => scene.current?.focusActive()} aria-label="Zur Figur am Zug" title="Zur Figur am Zug">

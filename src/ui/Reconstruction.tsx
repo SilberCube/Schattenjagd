@@ -7,8 +7,8 @@ import { playerColor } from './theme';
 
 const STEP_MS = 1300;
 /** In der Modellstadt fahren die Figuren sichtbar – dort dauert ein Zug länger, ein Auftauchen noch länger. */
-const STEP_MS_3D = 2900;
-const REVEAL_MS_3D = 5400;
+const STEP_MS_3D = 5200;
+const REVEAL_MS_3D = 7000;
 
 const Board3D = lazy(() => import('./Board3D'));
 

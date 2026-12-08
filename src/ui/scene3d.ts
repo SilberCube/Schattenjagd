@@ -571,8 +571,8 @@ export class Scene3D {
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
     const len = cum[cum.length - 1];
-    // Fahrzeuge brauchen etwas länger (Anfahren, Bremsen), bleiben aber unter drei Sekunden
-    const dur = kind === 'walk' ? Math.min(2600, Math.max(700, len * 4.2)) : Math.min(2800, Math.max(1300, len * 3.4 + 500));
+    // Fahrzeuge fahren gemächlich an und bremsen (gut zwei bis knapp fünf Sekunden)
+    const dur = kind === 'walk' ? Math.min(2600, Math.max(700, len * 4.2)) : Math.min(4800, Math.max(2200, len * 8 + 900));
     return { pts, cum, start: performance.now(), dur, kind };
   }
 
@@ -864,7 +864,8 @@ export class Scene3D {
       const w = piece.walk;
       if (!w) continue;
       const k = Math.min(1, (now - w.start) / w.dur);
-      const s = ease(k) * w.cum[w.cum.length - 1];
+      // Fahrzeuge: sanftes Anfahren und Bremsen, ohne Spurt in der Mitte
+      const s = (w.kind === 'walk' ? ease(k) : k * k * (3 - 2 * k)) * w.cum[w.cum.length - 1];
       const at = pointAt(w.pts, w.cum, s);
       const prev = piece.group.position.clone();
       piece.group.position.copy(at.pos);
