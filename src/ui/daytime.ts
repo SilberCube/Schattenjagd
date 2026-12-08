@@ -49,18 +49,21 @@ export interface Sky {
   lamps: number;
 }
 
-/** Stützpunkte über den Tag: [Stunde, Farbe, Deckkraft, Laternen] */
+/**
+ * Stützpunkte über den Tag: [Stunde, Farbe, Deckkraft, Laternen].
+ * Eine kurze Sommernacht: lange hell, dunkel nur etwa von 22:30 bis 3 Uhr.
+ */
 const KEYS: [number, string, number, number][] = [
-  [0, '#13204a', 0.6, 1], // Nacht
-  [4, '#13204a', 0.6, 1],
-  [5.2, '#4f4a8c', 0.42, 0.6], // erstes Licht
-  [6.4, '#ffb08a', 0.2, 0.1], // Morgengrauen
-  [8, '#ffffff', 0, 0], // Tag
-  [17, '#ffffff', 0, 0],
-  [18.5, '#ff8a3d', 0.22, 0.15], // Abenddämmerung
-  [20, '#5a4a9a', 0.42, 0.65], // blaue Stunde
-  [21.5, '#13204a', 0.6, 1], // Nacht
-  [24, '#13204a', 0.6, 1],
+  [0, '#13204a', 0.55, 1], // Nacht
+  [3, '#13204a', 0.55, 1],
+  [3.8, '#4f4a8c', 0.4, 0.6], // erstes Licht
+  [4.8, '#ffb08a', 0.2, 0.1], // Morgengrauen
+  [6, '#ffffff', 0, 0], // Tag
+  [19.5, '#ffffff', 0, 0],
+  [20.5, '#ff8a3d', 0.22, 0.15], // Abendrot
+  [21.6, '#5a4a9a', 0.42, 0.65], // blaue Stunde
+  [22.5, '#13204a', 0.55, 1], // Nacht
+  [24, '#13204a', 0.55, 1],
 ];
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

@@ -98,6 +98,10 @@ interface Piece {
   rides: Partial<Record<RideKind, THREE.Group>>;
   /** Nebelschleier unter dem Schemen des Schattens */
   mist: THREE.Sprite | null;
+  /** Lichthof in Spielerfarbe – nachts sieht man die Figur so von Weitem */
+  halo: THREE.Sprite;
+  /** Grundfarbe für das Leuchten bei Nacht */
+  glowColor: THREE.Color;
 }
 
 interface NodeObj {
@@ -222,6 +226,20 @@ function mistTexture(): THREE.CanvasTexture {
   return canvasTexture(c);
 }
 
+/** Weißer Lichthof (wird in Spielerfarbe eingefärbt). */
+function haloTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.4, 'rgba(255,255,255,0.35)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return canvasTexture(c);
+}
+
 /** Rot-weißes Absperrband (Straßensperre). */
 function stripeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -269,6 +287,9 @@ export class Scene3D {
   private glowTex = glowTexture();
   private stripeTex = stripeTexture();
   private mistTex = mistTexture();
+  private haloTex = haloTexture();
+  /** Wie dunkel es gerade ist (Laternenstärke 0–1) */
+  private dark = 0;
   private routes: Routes;
   /** Geländehöhe (Nebelhafen flach, Nebelinsel und Felsenburg mit Hügeln bzw. Berg) */
   private h: HeightFn;
@@ -449,9 +470,19 @@ export class Scene3D {
       mist.visible = false;
       group.add(mist);
     }
+    const glowColor = new THREE.Color(schatten ? SCHATTEN_RED : color);
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.haloTex, color: glowColor, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    halo.scale.set(70, 70, 1);
+    halo.position.y = 16;
+    halo.visible = false;
+    group.add(halo);
     group.visible = false;
     this.scene.add(group);
-    return { group, body, solid: [mat], ghost, ring, label, labelText: '', key: null, walk: null, isGhost: false, rides: {}, mist };
+    const piece: Piece = { group, body, solid: [mat], ghost, ring, label, labelText: '', key: null, walk: null, isGhost: false, rides: {}, mist, halo, glowColor };
+    this.nightPiece(piece);
+    return piece;
   }
 
   // ---------- Spielstand übernehmen ----------
@@ -690,6 +721,20 @@ export class Scene3D {
     }
     this.city?.setLight(sky.lamps);
     this.kit.setNight(sky.lamps);
+    this.dark = sky.lamps;
+    for (const piece of this.pieces.values()) this.nightPiece(piece);
+  }
+
+  /** Nachts leuchtet die Figur von innen in ihrer Farbe und hat einen Lichthof. */
+  private nightPiece(piece: Piece) {
+    const k = this.dark;
+    const mat = piece.solid[0] as THREE.MeshStandardMaterial;
+    const schatten = piece.mist !== null;
+    // Schatten: tagsüber dunkelrotes Glimmen, nachts kräftiger; Detektive: eigene Farbe
+    mat.emissive.set(schatten ? '#3a0710' : '#000000').lerp(piece.glowColor, k * (schatten ? 0.35 : 0.55));
+    (piece.ghost as THREE.MeshStandardMaterial).emissive.copy(piece.glowColor).multiplyScalar(0.25 + 0.4 * k);
+    piece.halo.visible = k > 0.05;
+    (piece.halo.material as THREE.SpriteMaterial).opacity = Math.min(1, k) * (schatten ? 0.55 : 0.75);
   }
 
   // ---------- Auftauchen ----------
