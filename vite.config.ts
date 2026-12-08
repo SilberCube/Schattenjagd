@@ -26,6 +26,8 @@ function serviceWorker(): Plugin {
       const pub = listFiles('public').map((p) => relative('public', p).replaceAll('\\', '/'));
       const files = ['./', ...[...built, ...pub].filter((f) => !f.endsWith('.map')).map((f) => `./${f}`)];
       const hash = createHash('sha256');
+      // Fassung des Service Workers selbst (bei Änderungen am Code unten erhöhen → neuer Speicher)
+      hash.update('sw-2');
       for (const f of built.sort()) {
         const item = bundle[f];
         hash.update(f);
@@ -39,8 +41,35 @@ function serviceWorker(): Plugin {
 const CACHE = 'schattenjagd-${version}';
 const FILES = ${JSON.stringify(files)};
 
+// Direkt nach einem Deploy liefert Cloudflare für kurze Zeit noch teils alte Dateien aus (alte
+// Startseite, oder eine HTML-Seite statt einer neuen CSS-/JS-Datei). So etwas darf nicht in den
+// Speicher – sonst bleibt die Seite leer, bis zum nächsten Deploy. Dann lieber die Installation
+// abbrechen: die bisherige Fassung bleibt aktiv, beim nächsten Aufruf wird es erneut versucht.
+async function install() {
+  const cache = await caches.open(CACHE);
+  try {
+    for (const f of FILES) {
+      const res = await fetch(f, { cache: 'reload' });
+      if (!res.ok) throw new Error('fehlt: ' + f);
+      const type = res.headers.get('content-type') || '';
+      if (f === './') {
+        const html = await res.clone().text();
+        for (const m of html.matchAll(/(?:src|href)="(\\.\\/assets\\/[^"]+)"/g)) {
+          if (!FILES.includes(m[1])) throw new Error('alte Startseite: ' + m[1]);
+        }
+      } else if (type.includes('text/html')) {
+        throw new Error('HTML statt Datei: ' + f);
+      }
+      await cache.put(f, res);
+    }
+  } catch (err) {
+    await caches.delete(CACHE);
+    throw err;
+  }
+}
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(install().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
