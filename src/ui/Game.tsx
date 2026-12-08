@@ -66,6 +66,14 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
   useEffect(() => setBlockPick(false), [state.turn, state.round]);
 
   const running = state.status === 'running';
+  const three = setup.view === '3d' && supports3d(map.city);
+  /** In der Modellstadt läuft erst die Schlussszene, dann kommt die Zeitung */
+  const [finaleDone, setFinaleDone] = useState(false);
+  useEffect(() => {
+    if (running || !three) return;
+    const t = setTimeout(() => setFinaleDone(true), 6500);
+    return () => clearTimeout(t);
+  }, [running, three]);
   useGameSounds(state);
   useTurnBuzz(state, true);
   const hour = useGameHour(state);
@@ -88,7 +96,7 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
 
   const overlay: 'end' | 'toSchatten' | 'handBack' | 'quit' | null = confirmQuit
     ? 'quit'
-    : !running && !endOverlayClosed
+    : !running && !endOverlayClosed && (finaleDone || !three)
       ? 'end'
       : schattenTurn && !unlocked
         ? 'toSchatten'

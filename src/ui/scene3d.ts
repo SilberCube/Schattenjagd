@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { UNKNOWN, activeBlocks } from '../game';
+import { UNKNOWN, activeBlocks, geoOf } from '../game';
 import type { GameMap, GameState, MapNode } from '../game';
 import type { SchattenDisplay } from './Board';
 import { buildCity3D } from './city3d';
@@ -17,6 +17,8 @@ import { TRANSPORT_HEX, playerColor } from './theme';
 import { Routes, Traffic, VehicleKit, headingOf, pointAt } from './vehicles3d';
 import type { RideKind } from './vehicles3d';
 import { heightOf } from './terrain3d';
+import { CityLife } from './life3d';
+import { Weather, showerAt } from './weather3d';
 import type { HeightFn } from './terrain3d';
 
 export interface SceneProps {
@@ -295,6 +297,10 @@ export class Scene3D {
   private h: HeightFn;
   private kit = new VehicleKit();
   private traffic: Traffic | null = null;
+  private life: CityLife | null = null;
+  private weather: Weather | null = null;
+  /** Grundhelligkeit des Himmelslichts (ohne Blitz) */
+  private hemiBase = 1.25;
   /** Scheinwerfer für das Auftauchen des Schattens (immer da, sonst aus – spart Neuübersetzen der Shader) */
   private spotLight = new THREE.SpotLight('#fff1c8', 0, 420, 0.32, 0.45, 1.2);
   private spotCone: THREE.Mesh;
@@ -310,7 +316,25 @@ export class Scene3D {
   private userMoving = false;
   /** Draufsicht (senkrecht von oben, fast ohne Perspektive) */
   private top = false;
+  /** Straßenblick: Kamera auf Augenhöhe der Figur am Zug, Ziehen schaut sich um */
+  private street = false;
+  /** Nach der Anfahrt in den Straßenblick die Kamera „festschrauben" */
+  private streetLock = false;
+  /** Figur, deren Pöppel im Straßenblick ausgeblendet ist (man steht ja in ihr) */
+  private hiddenPiece: Piece | null = null;
   private lastSchatten: SchattenDisplay | null = null;
+  /** Spielstand beim letzten update (für das Finale: Wechsel von „läuft" zu „vorbei") */
+  private lastStatus: GameState['status'] | null = null;
+  /** Schlussszene: Kamera kreist um die Festnahme bzw. folgt dem Schatten auf der Flucht */
+  private finale: { node: number; won: boolean; start: number } | null = null;
+  /** Blaulichter bei der Festnahme und an Straßensperren */
+  private sirens: THREE.Sprite[] = [];
+  /** Kurze Einlagen der Fähigkeiten (Spürhund, Ortung) – laufen ab und verschwinden */
+  private effects: { obj: THREE.Object3D; start: number; dur: number; tick: (k: number) => void }[] = [];
+  /** Wie viele Fähigkeits-Meldungen schon gezeigt wurden (null = noch nicht hingeschaut) */
+  private notesSeen: number | null = null;
+  /** Spieler, denen die Hafenpolizei gerade ein Boot stellt */
+  private police = new Set<string>();
   private resize: ResizeObserver;
   private raycaster = new THREE.Raycaster();
   private down: { x: number; y: number; t: number } | null = null;
@@ -344,6 +368,8 @@ export class Scene3D {
       this.userMoving = true;
       this.flight = null;
       this.following = null;
+      // Finale: wer selbst dreht, beendet nur die Kreisfahrt der Kamera
+      if (this.finale) this.finale.start = -1;
     });
     this.controls.addEventListener('end', () => (this.userMoving = false));
     this.overview(true);
@@ -388,6 +414,12 @@ export class Scene3D {
       this.scene.add(city.group);
       this.traffic = new Traffic(map, this.routes, this.kit);
       this.scene.add(this.traffic.group);
+      this.life = new CityLife(map, this.h, city.chimneys);
+      this.scene.add(this.life.group);
+      // Etwa jede fünfte Partie schneit es statt zu regnen; auf der Felsenburg gibt es Gewitter
+      const seed = this.props?.view.startedAt ?? Date.now();
+      this.weather = new Weather(Math.floor(seed / 1000) % 5 === 0, geoOf(map).id === 'felsenburg');
+      this.scene.add(this.weather.group);
       this.buildStations();
       if (this.props) this.update(this.props);
     });
@@ -504,6 +536,17 @@ export class Scene3D {
     }
     this.lastSchatten = p.schatten;
 
+    // Spielende: Schlussszene (nur wenn das Ende gerade eben passiert ist)
+    if (this.lastStatus === 'running' && view.status !== 'running' && !this.finale) {
+      this.startFinale(view, view.status === 'detectives_won');
+    }
+    this.lastStatus = view.status;
+    if (this.finale) {
+      // Figuren gehören jetzt der Schlussszene
+      this.applyDaytime(this.finale.won ? p.hour : 20.4);
+      return;
+    }
+
     // Figuren
     view.players.forEach((pl, i) => {
       let piece = this.pieces.get(pl.id);
@@ -552,7 +595,7 @@ export class Scene3D {
         }
         this.endWalk(piece);
         piece.walk = this.walk(pts, kind);
-        this.board(piece, kind, playerColor(i, names), i === 0);
+        this.board(piece, kind, playerColor(i, names), i === 0, pl.id);
         if (p.follow && !this.userMoving) this.followWalk(pl.id, pts);
       } else if (prev !== key || !piece.walk) {
         piece.group.position.copy(dest);
@@ -571,6 +614,7 @@ export class Scene3D {
     }
 
     this.syncBlocks(view);
+    this.syncAbilities(view);
     this.syncRoute(p.route);
     this.applyDaytime(p.hour);
 
@@ -616,8 +660,18 @@ export class Scene3D {
   }
 
   /** Figur steigt ins Fahrzeug: Pöppel ausblenden, Fahrzeug zeigen (mit Dachstreifen in Spielerfarbe). */
-  private board(piece: Piece, kind: RideKind, color: string, schatten: boolean) {
+  private board(piece: Piece, kind: RideKind, color: string, schatten: boolean, playerId?: string) {
     if (kind === 'walk') return;
+    if (kind === 'faehre' && playerId && this.police.delete(playerId)) {
+      // Boot der Hafenpolizei: eigenes Fahrzeug in Blau mit Blaulicht
+      const boat = this.kit.make('faehre', '#1d3f9e');
+      const siren = this.siren('#3b6bff', 0);
+      siren.position.set(-3, 13, 0);
+      boat.add(siren);
+      piece.rides.faehre?.removeFromParent();
+      piece.rides.faehre = boat;
+      piece.group.add(boat);
+    }
     let v = piece.rides[kind];
     if (!v) {
       v = this.kit.make(kind, schatten ? SCHATTEN_RED : color);
@@ -667,17 +721,123 @@ export class Scene3D {
     const key = ids.join(',');
     if (key === this.blockKey) return;
     this.blockKey = key;
-    this.blocks.children.forEach((c) => ((c as THREE.Mesh).geometry as THREE.BufferGeometry).dispose());
+    const old = new Set<THREE.Object3D>();
+    this.blocks.traverse((c) => {
+      old.add(c);
+      (c as THREE.Mesh).geometry?.dispose();
+    });
+    this.sirens = this.sirens.filter((sp) => !old.has(sp));
     this.blocks.clear();
     const mat = new THREE.MeshLambertMaterial({ map: this.stripeTex, side: THREE.DoubleSide });
     for (const id of ids) {
       const n = this.nodes.get(id)?.node;
       if (!n) continue;
+      const gy = this.h(n.x, n.y);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 7, 32, 1, true), mat);
-      band.position.set(n.x, this.h(n.x, n.y) + 6, n.y);
+      band.position.set(n.x, gy + 6, n.y);
       band.castShadow = true;
       this.blocks.add(band);
+      // Streifenwagen mit Blaulicht neben der Sperre
+      const car = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(15, 4.5, 7.5), new THREE.MeshLambertMaterial({ color: '#f2f2ee' }));
+      body.position.y = 3.2;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.4, 7.7), new THREE.MeshLambertMaterial({ color: '#1d3f9e' }));
+      stripe.position.y = 3.4;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(8, 3.4, 6.8), new THREE.MeshLambertMaterial({ color: '#3d4450' }));
+      cabin.position.set(-1, 7, 0);
+      body.castShadow = cabin.castShadow = true;
+      car.add(body, stripe, cabin);
+      for (const k of [0, 1]) {
+        const light = this.siren(k ? '#3b6bff' : '#ff2b3b', k * Math.PI + id);
+        light.position.set(-1 + (k ? 1.6 : -1.6), 10.4, 0);
+        light.scale.set(16, 16, 1);
+        car.add(light);
+      }
+      car.position.set(n.x + 30, this.h(n.x + 30, n.y + 6) , n.y + 6);
+      car.rotation.y = 0.5;
+      this.blocks.add(car);
     }
+  }
+
+  /** Blinkendes Licht (rot oder blau); blinkt im Takt, solange es in der Szene hängt. */
+  private siren(color: string, phase: number): THREE.Sprite {
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.haloTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    sp.scale.set(22, 22, 1);
+    sp.userData.phase = phase;
+    this.sirens.push(sp);
+    return sp;
+  }
+
+  /** Neue Meldungen der Fähigkeiten in Szene setzen (nicht beim ersten Blick auf das Spiel). */
+  private syncAbilities(view: GameState) {
+    const notes = view.abilities?.notes ?? [];
+    const seen = this.notesSeen;
+    this.notesSeen = notes.length;
+    if (seen === null || notes.length <= seen) return;
+    for (const note of notes.slice(seen)) {
+      const pl = view.players[note.player];
+      if (!pl) continue;
+      if (note.ability === 'hafen') this.police.add(pl.id);
+      if (note.ability === 'witterung') this.sniff(pl.id);
+      if (note.ability === 'ortung') {
+        const d = geoOf(this.map).districts.find((x) => !!x.at && note.text.includes(x.at));
+        if (d) this.beacon(d.cx, d.cy);
+      }
+    }
+  }
+
+  /** Spürhund dreht eine Runde um den Detektiv und schnüffelt. */
+  private sniff(id: string) {
+    const piece = this.pieces.get(id);
+    if (!piece) return;
+    const dog = new THREE.Group();
+    const fur = new THREE.MeshLambertMaterial({ color: '#7a5233' });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(7, 3.4, 3), fur);
+    body.position.y = 4;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 2.6), fur);
+    head.position.set(4.6, 6, 0);
+    const legs = new THREE.Mesh(new THREE.BoxGeometry(6, 2.6, 2.4), new THREE.MeshLambertMaterial({ color: '#4a3220' }));
+    legs.position.y = 1.3;
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(3, 0.8, 0.8), fur);
+    tail.position.set(-4.6, 6, 0);
+    tail.rotation.z = 0.6;
+    body.castShadow = head.castShadow = true;
+    dog.add(body, head, legs, tail);
+    this.scene.add(dog);
+    this.effects.push({
+      obj: dog,
+      start: performance.now(),
+      dur: 5200,
+      tick: (k) => {
+        const c = piece.group.position;
+        const a = k * Math.PI * 4;
+        const x = c.x + Math.cos(a) * 24;
+        const z = c.z + Math.sin(a) * 24;
+        dog.position.set(x, this.h(x, z) + Math.abs(Math.sin(k * 60)) * 1.2, z);
+        dog.rotation.y = -a - Math.PI;
+        tail.rotation.y = Math.sin(k * 90) * 0.6;
+      },
+    });
+  }
+
+  /** Ortung: Lichtsäule über dem Viertel, in dem der Schatten steckt. */
+  private beacon(x: number, z: number) {
+    const geo = new THREE.CylinderGeometry(150, 150, 140, 48, 1, true);
+    geo.translate(0, 70, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: '#ffc861', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const col = new THREE.Mesh(geo, mat);
+    col.position.set(x, this.h(x, z) - 10, z);
+    this.scene.add(col);
+    this.effects.push({
+      obj: col,
+      start: performance.now(),
+      dur: 6000,
+      tick: (k) => {
+        mat.opacity = 0.16 * Math.sin(Math.PI * k) * (0.75 + 0.25 * Math.sin(k * 40));
+      },
+    });
   }
 
   /** Geheimer Weg des Schattens (nur in seiner Sicht): rote Röhre knapp über dem Boden. */
@@ -713,7 +873,15 @@ export class Scene3D {
     const tint = new THREE.Color(sky.tint);
     this.sun.intensity = 2.4 * (1 - 0.8 * night);
     this.sun.color.set('#fff3dc').lerp(tint, sky.tintOpacity);
-    this.hemi.intensity = 1.25 * (1 - 0.55 * night);
+    // Bei Regen etwas trüber
+    const rain = showerAt(hour ?? 12);
+    this.weather?.set(rain);
+    this.hemiBase = 1.25 * (1 - 0.55 * night) * (1 - 0.18 * rain);
+    this.hemi.intensity = this.hemiBase;
+    this.sun.intensity *= 1 - 0.55 * rain;
+    const ground = this.city?.group.getObjectByName('ground') as THREE.Mesh | undefined;
+    // nasse Straßen: Boden etwas dunkler und kühler
+    if (ground) (ground.material as THREE.MeshLambertMaterial).color.setRGB(1 - 0.16 * (this.weather?.wet ?? 0), 1 - 0.13 * (this.weather?.wet ?? 0), 1 - 0.06 * (this.weather?.wet ?? 0));
     this.hemi.color.set('#fff6e2').lerp(tint, Math.min(1, sky.tintOpacity * 1.4));
     for (const n of this.nodes.values()) {
       n.glow.visible = sky.lamps > 0.05;
@@ -722,6 +890,7 @@ export class Scene3D {
     this.city?.setLight(sky.lamps);
     this.kit.setNight(sky.lamps);
     this.dark = sky.lamps;
+    this.life?.setDark(sky.lamps);
     for (const piece of this.pieces.values()) this.nightPiece(piece);
   }
 
@@ -733,8 +902,87 @@ export class Scene3D {
     // Schatten: tagsüber dunkelrotes Glimmen, nachts kräftiger; Detektive: eigene Farbe
     mat.emissive.set(schatten ? '#3a0710' : '#000000').lerp(piece.glowColor, k * (schatten ? 0.35 : 0.55));
     (piece.ghost as THREE.MeshStandardMaterial).emissive.copy(piece.glowColor).multiplyScalar(0.25 + 0.4 * k);
-    piece.halo.visible = k > 0.05;
+    piece.halo.visible = k > 0.05 && piece !== this.hiddenPiece;
     (piece.halo.material as THREE.SpriteMaterial).opacity = Math.min(1, k) * (schatten ? 0.55 : 0.75);
+  }
+
+  // ---------- Finale ----------
+
+  private startFinale(view: GameState, won: boolean) {
+    const node = view.players[0].position;
+    const n = this.nodes.get(node)?.node;
+    if (!n) return;
+    this.finale = { node, won, start: performance.now() };
+    this.flight = null;
+    this.following = null;
+    this.pendingFocus = null;
+    this.pendingSpot = null;
+    const here = new THREE.Vector3(n.x, this.h(n.x, n.y), n.y);
+    if (won) {
+      // Detektive kreisen den Schatten ein, Blaulichter blinken
+      const dets = view.players.slice(1);
+      dets.forEach((pl, j) => {
+        const piece = this.pieces.get(pl.id);
+        if (!piece) return;
+        const a = (j / dets.length) * Math.PI * 2 + 0.4;
+        const x = n.x + Math.cos(a) * 30;
+        const z = n.y + Math.sin(a) * 30;
+        const to = new THREE.Vector3(x, this.h(x, z), z);
+        const from = piece.group.position.clone();
+        piece.group.visible = true;
+        this.endWalk(piece);
+        piece.walk = this.walk([from, from.clone().lerp(to, 0.5).setY(Math.max(from.y, to.y)), to], 'walk');
+        piece.walk.dur = 2200;
+        for (const k of [0, 1]) {
+          const siren = new THREE.Sprite(
+            new THREE.SpriteMaterial({ map: this.haloTex, color: k ? '#3b6bff' : '#ff2b3b', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+          );
+          siren.scale.set(34, 34, 1);
+          siren.position.set(x + (k ? 5 : -5), to.y + 24, z);
+          siren.userData.phase = j * 0.7 + k * Math.PI;
+          this.sirens.push(siren);
+          this.scene.add(siren);
+        }
+      });
+      const sp = this.pieces.get(view.players[0].id);
+      if (sp) {
+        this.endWalk(sp);
+        sp.group.position.copy(here);
+        sp.group.visible = true;
+      }
+      this.startSpot(node);
+      this.showing!.start = performance.now() + 400;
+    } else {
+      // Der Schatten entkommt: mit Fähre, Gondel, Metro oder Tram davon – sonst zu Fuß
+      const sp = this.pieces.get(view.players[0].id);
+      const conns = this.map.adjacency[node] ?? [];
+      const order = ['faehre', 'seilbahn', 'tram', 'metro', 'rad'];
+      const pick = [...conns].sort((a, b) => order.indexOf(a.transport) - order.indexOf(b.transport))[0];
+      if (sp && pick) {
+        const kind: RideKind = pick.transport === 'rad' ? 'walk' : pick.transport;
+        const pts = this.routes.path(node, pick.to, kind);
+        this.endWalk(sp);
+        sp.group.visible = true;
+        sp.walk = this.walk(pts, kind);
+        sp.walk.dur = 6500;
+        this.board(sp, kind, SCHATTEN_RED, true);
+        sp.label.visible = false;
+        this.following = view.players[0].id;
+      }
+      const dir = this.camera.position.clone().sub(this.controls.target).setY(0).setLength(230);
+      this.fly(here.clone().setY(here.y + 8), here.clone().add(dir).setY(here.y + 170), 900);
+    }
+  }
+
+  private animateFinale(now: number) {
+    const f = this.finale!;
+    if (!f.won || f.start < 0 || this.flight) return;
+    // Kamera kreist langsam um die Festnahme
+    const n = this.nodes.get(f.node)!.node;
+    const y = this.h(n.x, n.y);
+    const a = (now - f.start) / 4200;
+    this.controls.target.set(n.x, y + 10, n.y);
+    this.camera.position.set(n.x + Math.cos(a) * 210, y + 150, n.y + Math.sin(a) * 210);
   }
 
   // ---------- Auftauchen ----------
@@ -825,6 +1073,12 @@ export class Scene3D {
       c.divideScalar(targets.length);
       dir.subVectors(c, here).setY(0);
     }
+    if (this.street) {
+      // Straßenblick: auf Augenhöhe, Blick zu den möglichen Zielen
+      const look = dir.lengthSq() > 1 ? dir.clone().normalize() : new THREE.Vector3(0, 0, -1);
+      this.streetAt(here, look, pl.id, instant);
+      return;
+    }
     if (this.top) {
       // Draufsicht: Figur und Ziele mittig ins Bild, nicht drehen
       const box = new THREE.Box3().expandByPoint(here.clone().setY(0));
@@ -856,6 +1110,66 @@ export class Scene3D {
     return new THREE.Vector3(t.x, d, t.z + d * 0.002);
   }
 
+  /** Kamera ins Auge der Figur: kurze Anfahrt, dann nur noch Umsehen (kein Zoomen, kein Schieben). */
+  private streetAt(here: THREE.Vector3, look: THREE.Vector3, id: string, instant: boolean) {
+    // etwa Traufhöhe: man steht zwischen den Häusern, nicht über ihnen
+    const eye = here.clone().setY(here.y + 9);
+    this.following = null;
+    this.unlockStreet();
+    if (this.hiddenPiece) this.showPiece(this.hiddenPiece, true);
+    const piece = this.pieces.get(id) ?? null;
+    if (piece) this.showPiece(piece, false);
+    this.hiddenPiece = piece;
+    this.streetLock = true;
+    // Blickpunkt knapp vor dem Auge: Drehen um ihn ist dann wie Umsehen
+    this.fly(eye.clone().addScaledVector(look, 0.6).setY(eye.y - 0.06), eye, instant ? 0 : 1200);
+  }
+
+  private showPiece(piece: Piece, on: boolean) {
+    piece.body.visible = on && !piece.walk;
+    piece.ring.visible = on;
+    piece.label.visible = on;
+    piece.halo.visible = on && this.dark > 0.05;
+  }
+
+  /** Grenzen für den Straßenblick setzen bzw. wieder lösen. */
+  private lockStreet() {
+    const c = this.controls;
+    c.minDistance = 0.2;
+    c.maxDistance = 1;
+    c.enableZoom = false;
+    c.enablePan = false;
+    c.rotateSpeed = -0.35;
+    c.maxPolarAngle = Math.PI * 0.92;
+  }
+
+  private unlockStreet() {
+    const c = this.controls;
+    c.minDistance = this.top ? 180 / TAN_TOP : 45;
+    c.maxDistance = this.top ? 1400 / TAN_TOP : 2600;
+    c.enableZoom = true;
+    c.enablePan = true;
+    c.rotateSpeed = 1;
+    c.maxPolarAngle = this.top ? 0.01 : 1.38;
+  }
+
+  /** Straßenblick an/aus. */
+  setStreetView(on: boolean) {
+    if (on === this.street) return;
+    this.street = on;
+    if (on) {
+      if (this.top) this.setTopView(false);
+      this.focusActive();
+      return;
+    }
+    this.streetLock = false;
+    this.unlockStreet();
+    if (this.hiddenPiece) this.showPiece(this.hiddenPiece, true);
+    this.hiddenPiece = null;
+    this.focusActive();
+    if (!this.props || this.props.activeIndex === null) this.overview();
+  }
+
   /** Draufsicht an/aus: Kamera fährt senkrecht nach oben bzw. zurück hinter die Figur. */
   setTopView(on: boolean) {
     if (on === this.top) return;
@@ -882,11 +1196,14 @@ export class Scene3D {
 
   private fly(target: THREE.Vector3, pos: THREE.Vector3, dur: number) {
     const fov = this.top ? FOV_TOP : FOV_3D;
+    // Fahrten brauchen freie Abstände; der Straßenblick wird am Ende wieder festgeschraubt
+    if (this.controls.maxDistance < 2) this.unlockStreet();
     if (dur <= 0) {
       this.flight = null;
       this.controls.target.copy(target);
       this.camera.position.copy(pos);
       this.setFov(fov);
+      if (this.street && this.streetLock) this.lockStreet();
       this.controls.update();
       return;
     }
@@ -947,6 +1264,11 @@ export class Scene3D {
     }
 
     this.traffic?.tick(now);
+    this.life?.tick(now);
+    if (this.weather) {
+      const flash = this.weather.tick(now, this.controls.target);
+      this.hemi.intensity = this.hemiBase + flash * 3.5;
+    }
     this.city?.tick(now);
 
     // Auftauchen des Schattens: erst wenn alle stehen und niemand gerade die Kamera hält
@@ -955,6 +1277,20 @@ export class Scene3D {
       this.pendingSpot = null;
     }
     if (this.showing) this.animateSpot(now);
+    if (this.finale) this.animateFinale(now);
+    for (const sp of this.sirens) {
+      (sp.material as THREE.SpriteMaterial).opacity = 0.35 + 0.65 * Math.max(0, Math.sin(now / 110 + sp.userData.phase));
+    }
+    this.effects = this.effects.filter((e) => {
+      const k = (now - e.start) / e.dur;
+      if (k >= 1) {
+        this.scene.remove(e.obj);
+        e.obj.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+        return false;
+      }
+      e.tick(Math.max(0, k));
+      return true;
+    });
 
     // Neuer Zug: erst wenn alle Figuren stehen
     if (this.pendingFocus && !walking && !this.showing && !(this.pendingSpot && p?.spotlight?.show) && p && !p.paused && !this.userMoving) {
@@ -973,7 +1309,10 @@ export class Scene3D {
       this.setFov(f.fromF + (f.toF - f.fromF) * e);
       // in der Mitte der Fahrt etwas anheben – wirkt wie ein Schwenk über die Dächer
       if (f.fromF === f.toF) this.camera.position.y += Math.sin(k * Math.PI) * f.fromP.distanceTo(f.toP) * 0.12;
-      if (k >= 1) this.flight = null;
+      if (k >= 1) {
+        this.flight = null;
+        if (this.street && this.streetLock) this.lockStreet();
+      }
     }
     this.controls.update();
 
@@ -993,7 +1332,7 @@ export class Scene3D {
     // Schatten werfen nur in der Nähe des Blickpunkts (scharf), Ausschnitt wächst mit dem Abstand
     const dist = this.camera.position.distanceTo(this.controls.target);
     // Nah- und Fernebene mitziehen (Draufsicht ist sehr weit weg) – hält die Tiefe genau
-    const near = Math.max(4, dist * 0.04);
+    const near = this.street ? 0.8 : Math.max(4, dist * 0.04);
     if (Math.abs(this.camera.near - near) > near * 0.2) {
       this.camera.near = near;
       this.camera.far = dist * 4 + 4000;

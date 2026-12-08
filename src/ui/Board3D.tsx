@@ -112,6 +112,12 @@ export default function Board3D(props: Board3DProps) {
     if (ready) scene.current?.setTopView(top);
   }, [top, ready]);
 
+  /** Straßenblick: auf Augenhöhe der Figur am Zug (gilt nur für diese Partie) */
+  const [street, setStreet] = useState(false);
+  useEffect(() => {
+    if (ready) scene.current?.setStreetView(street);
+  }, [street, ready]);
+
   if (failed) {
     return (
       <Board
@@ -143,8 +149,23 @@ export default function Board3D(props: Board3DProps) {
           <Icon d="M10 2v3 M10 15v3 M2 10h3 M15 10h3 M10 6.5a3.5 3.5 0 1 0 0.01 0" />
         </button>
         <button
+          className={street ? 'on' : undefined}
+          onClick={() => {
+            if (!street && top) toggleTop();
+            setStreet(!street);
+          }}
+          aria-pressed={street}
+          aria-label="Straßenblick"
+          title={street ? 'Zurück aus dem Straßenblick' : 'Straßenblick (auf Augenhöhe der Figur, Ziehen schaut sich um)'}
+        >
+          <Icon d="M10 3.5a2 2 0 1 0 0.01 0 M10 7.5v5.5 M10 13l-3 4.5 M10 13l3 4.5 M6 10h8" />
+        </button>
+        <button
           className={top ? 'on' : undefined}
-          onClick={toggleTop}
+          onClick={() => {
+            if (!top && street) setStreet(false);
+            toggleTop();
+          }}
           aria-pressed={top}
           aria-label="Draufsicht"
           title={top ? 'Zurück zur 3D-Ansicht' : 'Draufsicht (von oben wie der Stadtplan)'}

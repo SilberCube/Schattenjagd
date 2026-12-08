@@ -635,6 +635,15 @@ function castle(map: GameMap, hf: HeightFn): THREE.Group | null {
     c.rotation.y = Math.PI / 4;
     c.position.set(cx + wx * 0.25, base + keepH + 8 - 3, cy - wz * 0.2);
     add(c);
+    // Fahne auf dem Bergfried, weht im Wind (siehe tick)
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 18, 6), new THREE.MeshLambertMaterial({ color: '#3a3632' }));
+    pole.position.set(cx + wx * 0.25, base + keepH + 21, cy - wz * 0.2);
+    const clothGeo = new THREE.PlaneGeometry(12, 7, 8, 1);
+    clothGeo.translate(6, 0, 0);
+    const flag = new THREE.Mesh(clothGeo, new THREE.MeshLambertMaterial({ color: '#b3262f', side: THREE.DoubleSide }));
+    flag.position.set(cx + wx * 0.25, base + keepH + 26, cy - wz * 0.2);
+    g.add(pole, flag);
+    g.userData.flag = flag;
   }
   return g;
 }
@@ -664,6 +673,8 @@ export interface City3D {
   group: THREE.Group;
   /** Geländehöhe an einer Kartenstelle */
   height: HeightFn;
+  /** Schornsteine (Dachspitzen einiger Häuser) für den Rauch */
+  chimneys: THREE.Vector3[];
   /** 0 = heller Tag … 1 = tiefe Nacht (Fenster, Laternen, Leuchtturm) */
   setLight(k: number): void;
   /** In jedem Bild: Lichter, die an- und ausgehen, kreisender Leuchtturm */
@@ -724,9 +735,21 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   lamps.setLight(0);
   tower?.setLight(0);
 
+  // Jedes zwölfte Haus mit Satteldach raucht
+  const chimneys = parts.boxes
+    .filter((b, i) => b.roof.kind === 'pitched' && i % 12 === 0)
+    .slice(0, 40)
+    .map((b) => {
+      const { top } = footing(b, hf);
+      return new THREE.Vector3(b.cx, top + b.H * HOUSE_SCALE + Math.min(b.w, b.d) * 0.42 + 1, b.cy);
+    });
+  const flag = fort?.userData.flag as THREE.Mesh | undefined;
+  const flagBase = flag ? Float32Array.from(flag.geometry.attributes.position.array) : null;
+
   return {
     group,
     height: hf,
+    chimneys,
     setLight(k: number) {
       windows.setLight(k);
       lamps.setLight(k);
@@ -735,6 +758,15 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     tick(now: number) {
       windows.tick(now);
       tower?.tick(now);
+      if (flag && flagBase) {
+        // Welle läuft vom Mast zum Ende der Fahne
+        const p = flag.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const x = flagBase[i * 3];
+          p.setZ(i, Math.sin(x * 0.55 - now / 180) * x * 0.12);
+        }
+        p.needsUpdate = true;
+      }
     },
     dispose() {
       group.traverse((o) => {
