@@ -13,7 +13,10 @@ import { CityLabels } from './CityLayer';
 import { COLORS, generateCitySvg } from './cityGenerator';
 import type { CityBox, CityParts, CityTree } from './cityGenerator';
 import { inkHex, inkify } from './inkStyle';
+import { TRANSPORT_HEX, resolveTransportVars } from './theme';
 import { TransitLayer } from './TransitLayer';
+import { at, curveOf, tramTracks } from './transitGeometry';
+import type { P } from './transitGeometry';
 
 /** Häuser etwas höher als im Schrägbild – als Modell wirkt das stimmiger. */
 export const HOUSE_SCALE = 1.7;
@@ -42,14 +45,15 @@ async function groundCanvas(map: GameMap, scale: number, parts: CityParts): Prom
   const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
   inkify(px);
   ctx.putImageData(px, 0, 0);
-  const overlay = renderToStaticMarkup(
+  // Linienfarben sind CSS-Variablen – im Bild gibt es die nicht, also feste Werte einsetzen
+  const overlay = resolveTransportVars(renderToStaticMarkup(
     createElement(
       'svg',
       { xmlns: 'http://www.w3.org/2000/svg', width: map.width, height: map.height, viewBox: `0 0 ${map.width} ${map.height}` },
       createElement(TransitLayer, { map }),
       createElement(CityLabels, { map }),
     ),
-  );
+  ));
   ctx.drawImage(await loadSvg(overlay), 0, 0, canvas.width, canvas.height);
   return canvas;
 }
@@ -182,6 +186,97 @@ function treeMeshes(trees: CityTree[]): THREE.Object3D[] {
   ];
 }
 
+/**
+ * Flaches Band entlang einer Punktfolge (Kartenkoordinaten), `y` über dem Boden.
+ * `dash`: [Strich, Lücke] in Karteneinheiten für gestrichelte Linien.
+ */
+function ribbon(lines: P[][], width: number, y: number, dash?: [number, number]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const quad = (a: P, b: P) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / len) * (width / 2);
+    const ny = (dx / len) * (width / 2);
+    // nach oben zeigende Dreiecke (gegen den Uhrzeigersinn von oben gesehen)
+    pos.push(a.x - nx, y, a.y - ny, b.x + nx, y, b.y + ny, b.x - nx, y, b.y - ny);
+    pos.push(a.x - nx, y, a.y - ny, a.x + nx, y, a.y + ny, b.x + nx, y, b.y + ny);
+  };
+  for (const pts of lines) {
+    if (!dash) {
+      for (let i = 0; i < pts.length - 1; i++) quad(pts[i], pts[i + 1]);
+      // runde Gelenke sparen wir uns: kleine Überlappung an jedem Punkt
+      continue;
+    }
+    // gestrichelt: entlang der Bogenlänge Stücke ausschneiden
+    const [on, off] = dash;
+    let s = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      let t = 0;
+      while (t < len) {
+        const phase = s % (on + off);
+        const step = Math.min(len - t, phase < on ? on - phase : on + off - phase);
+        if (phase < on) {
+          const p = (u: number): P => ({ x: a.x + ((b.x - a.x) * u) / len, y: a.y + ((b.y - a.y) * u) / len });
+          quad(p(t), p(t + step));
+        }
+        t += step;
+        s += step;
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Tram, Metro und Fähre als farbige Bänder über dem Boden – im Stadtbild allein gehen die
+ * dünnen Linien von der Seite gesehen unter. Die Metro fährt unter der Stadt: sie scheint
+ * durch die Häuser hindurch (halb durchsichtig, immer sichtbar).
+ */
+function transitMeshes(map: GameMap): THREE.Object3D[] {
+  const pos = new Map(map.nodes.map((n) => [n.id, n]));
+  const sample = (t: 'metro' | 'faehre' | 'seilbahn') =>
+    map.edges
+      .filter((e) => e.transport === t)
+      .map((e) => {
+        const cv = curveOf(e, pos, map);
+        return Array.from({ length: 33 }, (_, i) => at(cv, i / 32));
+      });
+  const edge = '#f8f0db';
+  const out: THREE.Object3D[] = [];
+  const add = (g: THREE.BufferGeometry, color: string, opts: THREE.MeshBasicMaterialParameters = {}, order = 0) => {
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, ...opts }));
+    m.renderOrder = order;
+    out.push(m);
+  };
+  const tram = tramTracks(map).map((t) => t.pts);
+  if (tram.length) {
+    add(ribbon(tram, 6.2, 0.9), edge, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    add(ribbon(tram, 3.8, 1.1), TRANSPORT_HEX.tram, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  }
+  const metro = sample('metro');
+  if (metro.length) {
+    const xray = { transparent: true, depthTest: false, depthWrite: false };
+    add(ribbon(metro, 9, 1.2), edge, { ...xray, opacity: 0.35 }, 3);
+    add(ribbon(metro, 5.5, 1.3), TRANSPORT_HEX.metro, { ...xray, opacity: 0.7 }, 4);
+    add(ribbon(metro, 1.6, 1.4, [6, 7]), '#e6d6ff', { ...xray, opacity: 0.9 }, 5);
+  }
+  const ferry = sample('faehre');
+  if (ferry.length) {
+    add(ribbon(ferry, 5.6, 1.0, [9, 7]), edge, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    add(ribbon(ferry, 3.6, 1.2, [9, 7]), TRANSPORT_HEX.faehre, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  }
+  const cable = sample('seilbahn');
+  if (cable.length) add(ribbon(cable, 3.2, 1.2), TRANSPORT_HEX.seilbahn);
+  return out;
+}
+
 /** Leuchtturm auf der Mole an der Flussmündung (Nebelhafen). */
 function lighthouse(): THREE.Group {
   const my = riverCenterY(1400) - riverHalfWidth(1400) - 6;
@@ -235,10 +330,11 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     new THREE.BoxGeometry(map.width + 24, 18, map.height + 24),
     new THREE.MeshLambertMaterial({ color: '#6f5a40' }),
   );
-  slab.position.set(map.width / 2, -9.05, map.height / 2);
+  // Oberseite deutlich unter dem Boden – sonst flimmern Boden und Sockel bei großem Abstand ineinander
+  slab.position.set(map.width / 2, -11, map.height / 2);
   slab.receiveShadow = true;
 
-  group.add(ground, slab, buildingsMesh(parts.boxes), ...treeMeshes(parts.trees));
+  group.add(ground, slab, buildingsMesh(parts.boxes), ...treeMeshes(parts.trees), ...transitMeshes(map));
   if (geoOf(map).id === 'nebelhafen') group.add(lighthouse());
 
   return {

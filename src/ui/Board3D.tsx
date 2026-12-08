@@ -22,6 +22,8 @@ interface Board3DProps {
   onTap: (nodeId: number) => void;
 }
 
+const TOP_KEY = 'schattenjagd.draufsicht';
+
 /** Kann dieses Gerät WebGL? Sonst wird auf dem Stadtplan gespielt. */
 function webglAvailable(): boolean {
   try {
@@ -48,6 +50,23 @@ export default function Board3D(props: Board3DProps) {
   const comfort = useComfortSettings();
   const fullscreen = useFullscreen();
   const [canFullscreen] = useState(fullscreenAvailable);
+  /** Draufsicht (senkrecht von oben, wirkt wie der Stadtplan) – wird auf dem Gerät gemerkt */
+  const [top, setTop] = useState(() => {
+    try {
+      return localStorage.getItem(TOP_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleTop = () => {
+    const next = !top;
+    setTop(next);
+    try {
+      localStorage.setItem(TOP_KEY, next ? '1' : '0');
+    } catch {
+      // ohne Speicher eben nur für diese Partie
+    }
+  };
 
   useEffect(() => {
     if (failed || !host.current) return;
@@ -86,6 +105,10 @@ export default function Board3D(props: Board3DProps) {
     });
   });
 
+  useEffect(() => {
+    if (ready) scene.current?.setTopView(top);
+  }, [top, ready]);
+
   if (failed) {
     return (
       <Board
@@ -113,6 +136,15 @@ export default function Board3D(props: Board3DProps) {
       <div className="zoom-controls compact">
         <button onClick={() => scene.current?.focusActive()} aria-label="Zur Figur am Zug" title="Zur Figur am Zug">
           <Icon d="M10 2v3 M10 15v3 M2 10h3 M15 10h3 M10 6.5a3.5 3.5 0 1 0 0.01 0" />
+        </button>
+        <button
+          className={top ? 'on' : undefined}
+          onClick={toggleTop}
+          aria-pressed={top}
+          aria-label="Draufsicht"
+          title={top ? 'Zurück zur 3D-Ansicht' : 'Draufsicht (von oben wie der Stadtplan)'}
+        >
+          <Icon d={top ? 'M3 15 L10 11 L17 15 L10 19 Z M3 9 L10 5 L17 9 L10 13 Z' : 'M3 3 H17 V17 H3 Z M3 10 H17 M10 3 V17'} />
         </button>
         <button onClick={() => scene.current?.overview()} aria-label="Ganze Stadt" title="Ganze Stadt">
           <Icon d="M2 15 L7 11 L11 13 L18 6 M2 18 H18" />

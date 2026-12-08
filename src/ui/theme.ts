@@ -26,6 +26,23 @@ export const TRANSPORT_COLOR: Record<Transport, string> = {
   faehre: 'var(--faehre)',
 };
 
+/**
+ * Dieselben Farben als feste Werte – für Bilder und 3D, wo es keine CSS-Variablen gibt
+ * (müssen zu --rad, --tram … in styles.css passen).
+ */
+export const TRANSPORT_HEX: Record<Transport, string> = {
+  rad: '#3ecf6e',
+  tram: '#f5a623',
+  metro: '#a66cff',
+  seilbahn: '#e23a6e',
+  faehre: '#0b8796',
+};
+
+/** Ersetzt var(--tram) usw. in fertigem SVG-Text durch die festen Farben. */
+export function resolveTransportVars(svg: string): string {
+  return svg.replace(/var\(--(rad|tram|metro|seilbahn|faehre)\)/g, (_, t: Transport) => TRANSPORT_HEX[t]);
+}
+
 /** Fahrscheine, mit denen man in dieser Partie ziehen kann (ohne Metro in Felsenburg, ohne Seilbahn anderswo). */
 export function moveTicketsOf(rules: Rules): MoveTicket[] {
   const has = (t: MoveTicket) => rules.detectiveTickets[t] > 0 || rules.schattenTickets[t] > 0;

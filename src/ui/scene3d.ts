@@ -13,7 +13,7 @@ import type { SchattenDisplay } from './Board';
 import { buildCity3D } from './city3d';
 import type { City3D } from './city3d';
 import { skyAt } from './daytime';
-import { TRANSPORT_COLOR, playerColor } from './theme';
+import { TRANSPORT_HEX, playerColor } from './theme';
 import { at, curveOf } from './transitGeometry';
 
 export interface SceneProps {
@@ -40,9 +40,24 @@ interface Flight {
   toT: THREE.Vector3;
   fromP: THREE.Vector3;
   toP: THREE.Vector3;
+  fromF: number;
+  toF: number;
   start: number;
   dur: number;
 }
+
+/** Sonne: Richtung vom Blickpunkt aus (Südwesten, gut 50° hoch) und die Achsen der Schattenkarte. */
+const SUN_OFFSET = new THREE.Vector3(-520, 900, 380);
+const LIGHT_DIR = SUN_OFFSET.clone().normalize();
+const LIGHT_RIGHT = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), LIGHT_DIR).normalize();
+const LIGHT_UP = new THREE.Vector3().crossVectors(LIGHT_DIR, LIGHT_RIGHT).normalize();
+/** Stufen, in denen der Schattenausschnitt wächst oder schrumpft. */
+const SHADOW_STEP = 1.25;
+
+/** Bildwinkel schräg von oben bzw. in der Draufsicht (eng → kaum Perspektive, wirkt wie der Stadtplan). */
+const FOV_3D = 42;
+const FOV_TOP = 10;
+const TAN_TOP = Math.tan(((FOV_TOP / 2) * Math.PI) / 180);
 
 interface Walk {
   pts: THREE.Vector3[];
@@ -111,11 +126,11 @@ function signTexture(id: number, types: Set<string>): { tex: THREE.CanvasTexture
   plate();
   g.clip();
   if (tram) {
-    g.fillStyle = TRANSPORT_COLOR.tram;
+    g.fillStyle = TRANSPORT_HEX.tram;
     g.fillRect(0, h - band, metro ? w / 2 : w, band);
   }
   if (metro) {
-    g.fillStyle = TRANSPORT_COLOR.metro;
+    g.fillStyle = TRANSPORT_HEX.metro;
     g.fillRect(tram ? w / 2 : 0, h - band, tram ? w / 2 : w, band);
   }
   g.restore();
@@ -130,7 +145,7 @@ function signTexture(id: number, types: Set<string>): { tex: THREE.CanvasTexture
   if (types.has('faehre')) {
     g.beginPath();
     g.arc(1, 1, 4.8, 0, Math.PI * 2);
-    g.fillStyle = TRANSPORT_COLOR.faehre;
+    g.fillStyle = TRANSPORT_HEX.faehre;
     g.fill();
     g.strokeStyle = '#fff';
     g.lineWidth = 1.2;
@@ -225,6 +240,8 @@ export class Scene3D {
   /** Figur, der die Kamera gerade folgt (Spieler-ID) */
   private following: string | null = null;
   private userMoving = false;
+  /** Draufsicht (senkrecht von oben, fast ohne Perspektive) */
+  private top = false;
   private lastSchatten: SchattenDisplay | null = null;
   private resize: ResizeObserver;
   private raycaster = new THREE.Raycaster();
@@ -246,10 +263,10 @@ export class Scene3D {
     canvas.className = 'board3d-canvas';
     container.appendChild(canvas);
 
-    this.camera = new THREE.PerspectiveCamera(42, 1, 5, 8000);
+    this.camera = new THREE.PerspectiveCamera(FOV_3D, 1, 5, 8000);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.09;
+    this.controls.dampingFactor = 0.14;
     this.controls.screenSpacePanning = false;
     this.controls.minDistance = 45;
     this.controls.maxDistance = 2600;
@@ -266,9 +283,11 @@ export class Scene3D {
     this.hemi = new THREE.HemisphereLight('#fff6e2', '#5a4a36', 1.25);
     this.sun = new THREE.DirectionalLight('#fff3dc', 2.4);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.6;
+    // Am PC schärfere Schatten (4096), auf schwächeren Geräten 2048
+    const shadowSize = this.renderer.capabilities.maxTextureSize >= 8192 ? 4096 : 2048;
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.5;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.blocks);
 
     canvas.addEventListener('pointerdown', this.onDown);
@@ -278,6 +297,7 @@ export class Scene3D {
     this.resize.observe(container);
     this.fit();
     this.renderer.setAnimationLoop(this.frame);
+    // Nur im Entwicklungsserver: Szene für die Fehlersuche im Browser erreichbar
 
     const gl = this.renderer.capabilities;
     this.ready = buildCity3D(map, gl.maxTextureSize, gl.getMaxAnisotropy()).then((city) => {
@@ -570,6 +590,13 @@ export class Scene3D {
   /** Ganze Stadt schräg von Süden. */
   overview(instant = false) {
     const { width, height } = this.map;
+    this.following = null;
+    if (this.top) {
+      const t = new THREE.Vector3(width / 2, 0, height / 2);
+      const visible = Math.max(height, width / this.camera.aspect) * 1.06;
+      this.fly(t, this.above(t, visible), instant ? 0 : 1100);
+      return;
+    }
     const t = new THREE.Vector3(width / 2, 0, height / 2 - 40);
     const d = Math.max(width, height) * 0.95;
     const pos = new THREE.Vector3(width / 2, d * 0.82, height / 2 + d * 0.62);
@@ -597,6 +624,17 @@ export class Scene3D {
       c.divideScalar(targets.length);
       dir.subVectors(c, here).setY(0);
     }
+    if (this.top) {
+      // Draufsicht: Figur und Ziele mittig ins Bild, nicht drehen
+      const box = new THREE.Box3().expandByPoint(here.clone().setY(0));
+      for (const n of targets) box.expandByPoint(new THREE.Vector3(n.x, 0, n.y));
+      const size = box.getSize(new THREE.Vector3());
+      const visible = Math.max(320, size.z * 1.5 + 140, (size.x * 1.5 + 140) / this.camera.aspect);
+      const center = box.getCenter(new THREE.Vector3());
+      this.following = null;
+      this.fly(center, this.above(center, visible), instant ? 0 : 1100);
+      return;
+    }
     if (dir.length() < 20) dir.subVectors(this.controls.target, this.camera.position).setY(0);
     if (dir.length() < 1) dir.set(0, 0, -1);
     dir.normalize();
@@ -607,11 +645,44 @@ export class Scene3D {
     this.fly(look, pos, instant ? 0 : 1300);
   }
 
+  /** Kameraposition senkrecht über `t`, so dass `visible` Karteneinheiten (Höhe) ins Bild passen. */
+  private above(t: THREE.Vector3, visible: number): THREE.Vector3 {
+    const d = visible / 2 / TAN_TOP;
+    // winziger Versatz nach Süden: Norden bleibt oben wie auf dem Stadtplan
+    return new THREE.Vector3(t.x, d, t.z + d * 0.002);
+  }
+
+  /** Draufsicht an/aus: Kamera fährt senkrecht nach oben bzw. zurück hinter die Figur. */
+  setTopView(on: boolean) {
+    if (on === this.top) return;
+    const c = this.controls;
+    const visibleNow = 2 * this.camera.position.distanceTo(c.target) * Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
+    this.top = on;
+    c.enableRotate = !on;
+    c.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    c.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    c.minDistance = on ? 180 / TAN_TOP : 45;
+    c.maxDistance = on ? 1400 / TAN_TOP : 2600;
+    c.maxPolarAngle = on ? 0.01 : 1.38;
+    this.following = null;
+    if (!this.props) return;
+    if (on) {
+      const t = c.target.clone().setY(0);
+      this.fly(t, this.above(t, Math.min(2000, Math.max(360, visibleNow))), 1000);
+    } else if (this.props.activeIndex !== null && this.props.targets.length) {
+      this.focusActive();
+    } else {
+      this.overview();
+    }
+  }
+
   private fly(target: THREE.Vector3, pos: THREE.Vector3, dur: number) {
+    const fov = this.top ? FOV_TOP : FOV_3D;
     if (dur <= 0) {
       this.flight = null;
       this.controls.target.copy(target);
       this.camera.position.copy(pos);
+      this.setFov(fov);
       this.controls.update();
       return;
     }
@@ -620,9 +691,17 @@ export class Scene3D {
       toT: target,
       fromP: this.camera.position.clone(),
       toP: pos,
+      fromF: this.camera.fov,
+      toF: fov,
       start: performance.now(),
       dur,
     };
+  }
+
+  private setFov(fov: number) {
+    if (this.camera.fov === fov) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
   }
 
   // ---------- Bild für Bild ----------
@@ -671,8 +750,10 @@ export class Scene3D {
       const e = ease(k);
       this.controls.target.lerpVectors(f.fromT, f.toT, e);
       this.camera.position.lerpVectors(f.fromP, f.toP, e);
+      // Bildwinkel gleitend ändern (Wechsel zur Draufsicht wie ein langsames Heranzoomen)
+      this.setFov(f.fromF + (f.toF - f.fromF) * e);
       // in der Mitte der Fahrt etwas anheben – wirkt wie ein Schwenk über die Dächer
-      this.camera.position.y += Math.sin(k * Math.PI) * f.fromP.distanceTo(f.toP) * 0.12;
+      if (f.fromF === f.toF) this.camera.position.y += Math.sin(k * Math.PI) * f.fromP.distanceTo(f.toP) * 0.12;
       if (k >= 1) this.flight = null;
     }
     this.controls.update();
@@ -692,7 +773,19 @@ export class Scene3D {
 
     // Schatten werfen nur in der Nähe des Blickpunkts (scharf), Ausschnitt wächst mit dem Abstand
     const dist = this.camera.position.distanceTo(this.controls.target);
-    const half = Math.min(1100, Math.max(160, dist * 0.6));
+    // Nah- und Fernebene mitziehen (Draufsicht ist sehr weit weg) – hält die Tiefe genau
+    const near = Math.max(4, dist * 0.04);
+    if (Math.abs(this.camera.near - near) > near * 0.2) {
+      this.camera.near = near;
+      this.camera.far = dist * 4 + 4000;
+      this.camera.updateProjectionMatrix();
+    }
+    // sichtbarer Ausschnitt am Blickpunkt (halbe Breite)
+    const seen = dist * Math.tan(((this.camera.fov / 2) * Math.PI) / 180) * this.camera.aspect;
+    // Schattenausschnitt nur in festen Stufen ändern (je ×1,25): ändert er sich in jedem Bild ein
+    // wenig (beim Ausrollen der Kamera), „schwimmen" die Schattenkanten und bilden Streifen.
+    const want = Math.min(1100, Math.max(160, seen * 1.3));
+    const half = Math.min(1100, 160 * SHADOW_STEP ** Math.ceil(Math.log(want / 160) / Math.log(SHADOW_STEP)));
     const cam = this.sun.shadow.camera;
     if (cam.right !== half) {
       cam.left = -half;
@@ -703,9 +796,17 @@ export class Scene3D {
       cam.far = 3000;
       cam.updateProjectionMatrix();
     }
-    const tgt = this.controls.target;
-    this.sun.target.position.copy(tgt);
-    this.sun.position.set(tgt.x - 520, 900, tgt.z + 380);
+    // Mittelpunkt auf das Raster der Schattenkarte einrasten (im Lichtraum): so liegen die
+    // Schatten-Pixel immer an derselben Stelle der Stadt, egal wie die Kamera gleitet.
+    const texel = (2 * half) / this.sun.shadow.mapSize.x;
+    const c = this.controls.target.clone().setY(0);
+    const r = c.dot(LIGHT_RIGHT);
+    const u = c.dot(LIGHT_UP);
+    c.addScaledVector(LIGHT_RIGHT, Math.round(r / texel) * texel - r);
+    c.addScaledVector(LIGHT_UP, Math.round(u / texel) * texel - u);
+    this.sun.target.position.copy(c);
+    this.sun.position.copy(c).add(SUN_OFFSET);
+    this.sun.shadow.normalBias = texel * 0.9;
 
     this.renderer.render(this.scene, this.camera);
   };

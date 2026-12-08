@@ -3,6 +3,33 @@ import type { Edge, GameMap, MapNode, Transport } from '../game';
 
 export type P = { x: number; y: number };
 
+/** Abstand nebeneinanderliegender Tramspuren auf einer Straße. */
+const TRAM_LANE = 4.2;
+
+/**
+ * Alle Tramverbindungen als Spur entlang der Straßen. Teilen sich mehrere Linien einen
+ * Straßenabschnitt, liegen ihre Spuren nebeneinander (für Stadtplan und Modellstadt gleich).
+ */
+export function tramTracks(map: GameMap, roads = roadCurves(map)): { e: Edge; pts: P[] }[] {
+  const tramEdges = map.edges.filter((e) => e.transport === 'tram');
+  const lanes = new Map<string, Edge[]>();
+  for (const e of tramEdges) {
+    const path = [e.a, ...(e.via ?? []), e.b];
+    for (let i = 0; i < path.length - 1; i++) {
+      const k = pairKey(path[i], path[i + 1]);
+      lanes.set(k, [...(lanes.get(k) ?? []), e]);
+    }
+  }
+  return tramEdges.map((e) => ({
+    e,
+    pts: tramPolyline(e, roads, (a, b) => {
+      const list = lanes.get(pairKey(a, b)) ?? [e];
+      const i = list.indexOf(e);
+      return (i - (list.length - 1) / 2) * TRAM_LANE;
+    }),
+  }));
+}
+
 /**
  * Bézierkurve: Start a, Kontrollpunkt c, Ende b (quadratisch).
  * Mit c2 kubisch (S-Kurve) – nur für Metro/Fähre, wenn ein einfacher Bogen nicht reicht.

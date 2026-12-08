@@ -4,7 +4,7 @@ import type { CityGeo, Edge, GameMap } from '../game';
 import { streetNames } from './cityDecor';
 import { inkHex } from './inkStyle';
 import { TRANSPORT_COLOR } from './theme';
-import { at, curveOf, curvePath, pairKey, roadCurves, tramPolyline } from './transitGeometry';
+import { at, curveOf, curvePath, pairKey, roadCurves, tramTracks } from './transitGeometry';
 import type { Curve, P } from './transitGeometry';
 
 const d = curvePath;
@@ -20,9 +20,6 @@ function bridgePath(cv: Curve, geo: CityGeo): string | null {
   if (pts.length < 2) return null;
   return poly(pts);
 }
-
-/** Abstand nebeneinanderliegender Tramspuren auf einer Straße. */
-const TRAM_LANE = 4.2;
 
 /**
  * Verkehrsnetz über dem Stadtplan:
@@ -51,24 +48,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
   const bridges = rad.map(({ cv }) => bridgePath(cv, geo)).filter((p): p is string => p !== null);
   const key = (e: Edge) => `${e.a}-${e.b}-${e.transport}`;
 
-  // Tram: welche Linien nutzen welchen Straßenabschnitt? → Spur je Linie
-  const tramEdges = map.edges.filter((e) => e.transport === 'tram');
-  const lanes = new Map<string, Edge[]>();
-  for (const e of tramEdges) {
-    const path = [e.a, ...(e.via ?? []), e.b];
-    for (let i = 0; i < path.length - 1; i++) {
-      const k = pairKey(path[i], path[i + 1]);
-      lanes.set(k, [...(lanes.get(k) ?? []), e]);
-    }
-  }
-  const trams = tramEdges.map((e) => ({
-    e,
-    pts: tramPolyline(e, roads, (a, b) => {
-      const list = lanes.get(pairKey(a, b)) ?? [e];
-      const i = list.indexOf(e);
-      return (i - (list.length - 1) / 2) * TRAM_LANE;
-    }),
-  }));
+  const trams = tramTracks(map, roads);
 
   const names = streetNames(map);
 
