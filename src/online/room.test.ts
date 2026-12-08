@@ -139,3 +139,23 @@ describe('Spielraum mit Spezialfähigkeiten', () => {
     expect(r.game!.abilities).toBeUndefined();
   });
 });
+
+describe('Spielraum – Randfälle', () => {
+  it('weniger und wieder mehr Detektive: keine Fähigkeit doppelt beim Start', () => {
+    let r = createRoom('ABCD', HOST, 'Nebelhafen', MAP);
+    r = send(r, HOST, { t: 'abilities', on: true, random: false }, { t: 'count', detectives: 3 }, { t: 'role', seat: 3, role: 'sprint' });
+    r = send(r, HOST, { t: 'count', detectives: 2 }, { t: 'role', seat: 2, role: 'sprint' }, { t: 'count', detectives: 3 });
+    r = send(r, HOST, { t: 'claim', seat: 1 }, { t: 'claim', seat: 2 }, { t: 'claim', seat: 3 });
+    r = send(r, PHONE, { t: 'claim', seat: 0 });
+    r = send(r, HOST, { t: 'start' });
+    const roles = r.game!.abilities!.roles.slice(1);
+    expect(new Set(roles).size).toBe(3);
+  });
+
+  it('kaputte Nachrichten ergeben eine verständliche Meldung', () => {
+    const r = createRoom('ABCD', HOST, 'Nebelhafen', MAP);
+    expect(() => handleMessage(r, HOST, null as unknown as ClientMessage)).toThrow(RoomError);
+    const named = handleMessage(r, HOST, { t: 'claim', seat: 1, name: 42 as unknown as string });
+    expect(named.names[1]).toBe('Detektiv 1');
+  });
+});

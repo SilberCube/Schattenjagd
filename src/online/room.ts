@@ -49,8 +49,8 @@ const MAX_HISTORY = 20;
 const MAX_NAME = 16;
 
 const defaultName = (seat: number) => (seat === 0 ? 'Schatten' : `Detektiv ${seat}`);
-const cleanName = (name: string | undefined, seat: number) =>
-  (name ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, MAX_NAME) || defaultName(seat);
+const cleanName = (name: unknown, seat: number) =>
+  (typeof name === 'string' ? name : '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, MAX_NAME) || defaultName(seat);
 
 export function createRoom(code: string, hostToken: string, mapName: string, map: MapData, now = Date.now()): Room {
   const detectiveCount = 3;
@@ -106,6 +106,7 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
   const fail = (m: string): never => {
     throw new RoomError(m);
   };
+  if (!msg || typeof msg !== 'object') fail('Unbekannte Nachricht.');
   const r: Room = structuredClone(room);
   r.updatedAt = now;
   const mine = seatsOf(r, token);
@@ -145,6 +146,8 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
       if (!Number.isInteger(n) || n < MIN_DETECTIVES || n > MAX_DETECTIVES) fail('Ungültige Anzahl.');
       r.detectiveCount = n;
       for (const s of Object.keys(r.holders).map(Number)) if (s > n) delete r.holders[s];
+      // Rollen weggefallener Plätze vergessen – sonst gäbe es beim Wiederhinzufügen eine Fähigkeit doppelt
+      if (r.abilities) r.abilities.roles = r.abilities.roles.map((x, i) => (i > n ? null : x));
       return r;
     }
     case 'abilities': {
@@ -170,13 +173,18 @@ export function handleMessage(room: Room, token: string, msg: ClientMessage, now
       if (!host) fail('Nur wer den Raum eröffnet hat, kann starten.');
       if (r.phase !== 'lobby') fail('Das Spiel läuft schon.');
       for (let s = 0; s <= r.detectiveCount; s++) if (!r.holders[s]) fail(`Platz „${r.names[s]}" ist noch frei.`);
-      r.game = createGame(roomMap(r), {
-        schattenName: r.names[0],
-        detectiveNames: r.names.slice(1, r.detectiveCount + 1),
-        seed: now,
-        startedAt: now,
-        abilities: startAbilities(r),
-      });
+      try {
+        r.game = createGame(roomMap(r), {
+          schattenName: r.names[0],
+          detectiveNames: r.names.slice(1, r.detectiveCount + 1),
+          seed: now,
+          startedAt: now,
+          abilities: startAbilities(r),
+        });
+      } catch (e) {
+        // z. B. zu wenige Startfelder auf der Karte: verständliche Meldung statt „Interner Fehler"
+        fail((e as Error).message);
+      }
       r.history = [];
       r.phase = 'game';
       return r;

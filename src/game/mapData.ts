@@ -108,6 +108,7 @@ export function parseMapData(raw: unknown): MapData {
     for (const [k, v] of Object.entries(r.anchors as Record<string, unknown>)) if (isInt(v) && ids.has(v)) anchors[k] = v;
   }
   if (!isIntArr(r.schattenStarts) || !isIntArr(r.detectiveStarts)) fail('Startfelder fehlen');
+  if (!(r.schattenStarts as number[]).length || !(r.detectiveStarts as number[]).length) fail('Startfelder fehlen');
   (r.schattenStarts as number[]).forEach(known);
   (r.detectiveStarts as number[]).forEach(known);
   if (r.city !== undefined && !isCityId(r.city)) fail('unbekannte Stadt');

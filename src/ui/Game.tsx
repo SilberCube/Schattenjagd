@@ -181,8 +181,8 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
     <div className="game">
       <DeskScene subtle />
       {replay && !running ? (
-        <Reconstruction map={map} state={state} three={setup.view === '3d' && supports3d(map.city)} onClose={() => setReplay(false)} />
-      ) : setup.view === '3d' && supports3d(map.city) ? (
+        <Reconstruction map={map} state={state} three={three} onClose={() => setReplay(false)} />
+      ) : three ? (
         <Suspense fallback={<div className="board board-loading">Modellstadt wird aufgebaut …</div>}>
           <Board3D
             map={map}

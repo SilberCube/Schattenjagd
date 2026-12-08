@@ -41,12 +41,6 @@ export function rainPlan(seed: number): Shower[] {
   }));
 }
 
-/** Wetter einer Partie als Funktion: Kartenstunde → Niederschlag 0–1 (Seed z. B. view.startedAt). */
-export function showerFor(seed: number): (hour: number) => number {
-  const plan = rainPlan(seed);
-  return (hour) => showerAt(hour, plan);
-}
-
 /** Niederschlag 0–1 zur Kartenstunde nach dem Wetterplan der Partie. */
 export function showerAt(hour: number, plan: Shower[]): number {
   const h = ((hour % 24) + 24) % 24;
@@ -126,7 +120,10 @@ export class Weather {
     this.flakes.visible = on && this.snow;
     if (!on) return 0;
     const shown = Math.floor(COUNT * this.amount);
+    // weit herausgezoomt ausgeblendet: Tropfen nicht bewegen, nur Blitze weiterrechnen
+    const move = this.group.visible;
     if (this.snow) {
+      if (!move) return 0;
       const a = this.flakes.geometry.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < COUNT; i++) {
         const fall = (this.base[i * 3 + 1] - now * 0.02) % TOP;
@@ -143,7 +140,7 @@ export class Weather {
       return 0;
     }
     const a = this.drops.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < COUNT; i++) {
+    for (let i = 0; move && i < COUNT; i++) {
       const fall = (this.base[i * 3 + 1] - now * 0.45) % TOP;
       const y = fall < 0 ? fall + TOP : fall;
       const x = center.x + this.base[i * 3];
@@ -153,7 +150,7 @@ export class Weather {
       a.setXYZ(i * 2, x, yy, z);
       a.setXYZ(i * 2 + 1, x + 1.2, yy + 9, z + 0.6);
     }
-    a.needsUpdate = true;
+    a.needsUpdate = move;
     (this.drops.material as THREE.LineBasicMaterial).opacity = 0.5 * Math.min(1, this.amount * 1.5);
 
     // Gewitter: alle paar Sekunden ein Blitz, doppelt flackernd

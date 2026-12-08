@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateNebelhafen } from './generator';
+import { parseMapData } from './mapData';
 import { inRiver } from './geography';
 import type { Pt } from './geography';
 import { draftFromData, validateDraft } from './editor';
@@ -138,5 +139,14 @@ describe('Karte Nebelhafen', () => {
   it('hat alle vier Verkehrsmittel', () => {
     const types = new Set(map.edges.map((e) => e.transport));
     expect([...types].sort()).toEqual(['faehre', 'metro', 'rad', 'tram']);
+  });
+});
+
+describe('Kartenprüfung', () => {
+  it('lehnt Karten ohne Startfelder ab', () => {
+    const data = generateNebelhafen();
+    expect(() => parseMapData({ ...data, schattenStarts: [] })).toThrow(/Startfelder/);
+    expect(() => parseMapData({ ...data, detectiveStarts: [] })).toThrow(/Startfelder/);
+    expect(parseMapData(data).nodes.length).toBe(data.nodes.length);
   });
 });

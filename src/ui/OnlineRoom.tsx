@@ -351,11 +351,13 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   const isSchattenDevice = mySeats.includes(0);
   const secret = isSchattenDevice || !running;
 
-  // Zug kam vom Server zurück (oder jemand anderes ist dran) → Auswahl aufheben
+  // Zug kam vom Server zurück (oder jemand anderes ist dran) → Auswahl aufheben.
+  // Die Position zählt mit: beim Sprint bleibt derselbe Detektiv am Zug.
+  const activePos = view.players[view.turn]?.position;
   useEffect(() => {
     setSelected(null);
     setBlockPick(false);
-  }, [view.turn, view.round, view.double]);
+  }, [view.turn, view.round, view.double, activePos]);
   // Kurzes Vibrieren, wenn dieses Gerät an die Reihe kommt
   useTurnBuzz(view, myTurn);
   // Neues Spiel (Revanche) → Endbildschirm wieder zeigen

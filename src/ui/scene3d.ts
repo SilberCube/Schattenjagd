@@ -739,6 +739,8 @@ export class Scene3D {
     this.blocks.traverse((c) => {
       old.add(c);
       (c as THREE.Mesh).geometry?.dispose();
+      // Materialien auch freigeben (die Texturen gehören der Szene und bleiben)
+      ((c as THREE.Mesh).material as THREE.Material | undefined)?.dispose();
     });
     this.sirens = this.sirens.filter((sp) => !old.has(sp));
     this.blocks.clear();
@@ -1241,7 +1243,10 @@ export class Scene3D {
       const k = (now - e.start) / e.dur;
       if (k >= 1) {
         this.scene.remove(e.obj);
-        e.obj.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+        e.obj.traverse((o) => {
+          (o as THREE.Mesh).geometry?.dispose();
+          ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose();
+        });
         return false;
       }
       e.tick(Math.max(0, k));

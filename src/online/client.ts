@@ -164,6 +164,8 @@ export function useRoom(code: string): RoomConnection {
           } catch {
             // Server nicht erreichbar – später nochmal
           }
+          // Während des Nachfragens schon neu verbunden (App wieder im Vordergrund)? Dann keine zweite Verbindung.
+          if (!alive || wsRef.current !== ws) return;
         }
         retry++;
         const delay = Math.min(1000 * 2 ** Math.min(retry, 4), 15000);
