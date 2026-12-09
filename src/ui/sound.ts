@@ -293,7 +293,42 @@ export function playTicket(ticket: MoveTicket, vol = 1, delay = 0) {
 
 // ---------- Hafen-Atmosphäre ----------
 
-let ambience: { stop: () => void } | null = null;
+/**
+ * Mischung der Stadtgeräusche (je 0–1). Im Stadtplan: nur Wellen am Kai. In der Modellstadt
+ * setzt die Szene die Mischung nach dem, was die Kamera gerade zeigt (Wasser, Berg, Abstand).
+ */
+export interface CityMix {
+  waves: number;
+  wind: number;
+  gulls: number;
+}
+const HARBOUR: CityMix = { waves: 1, wind: 0, gulls: 0 };
+let mix: CityMix = HARBOUR;
+
+let ambience: { stop: () => void; apply: (m: CityMix) => void } | null = null;
+
+/** Stadtgeräusche nach Kameraposition mischen (null = zurück zur Hafen-Atmosphäre des Stadtplans). */
+export function setCityMix(next: CityMix | null) {
+  mix = next ?? HARBOUR;
+  ambience?.apply(mix);
+}
+
+/** Leises Bimmeln einer Straßenbahn in der Nähe – hell und kurz, anders als der Tram-Fahrschein. */
+export function cityBell(vol: number) {
+  if (!settings.atmo || !ambience || vol < 0.03) return;
+  const c = audio();
+  if (!c || c.state !== 'running') return;
+  try {
+    const out = bus(c, Math.min(0.35, vol));
+    const t = c.currentTime + 0.02;
+    for (const d of [0, 0.16]) {
+      tone(c, 1568, t + d, 0.5, { vol: 0.12, dest: out });
+      tone(c, 2349, t + d, 0.3, { vol: 0.04, dest: out });
+    }
+  } catch {
+    // Ton ist Beiwerk
+  }
+}
 
 function updateAmbience() {
   const want = settings.atmo;
@@ -312,8 +347,8 @@ function updateAmbience() {
   }
 }
 
-/** Leises Wellenrauschen am Kai, ab und zu ein fernes Nebelhorn. */
-function startAmbience(c: AudioContext): { stop: () => void } {
+/** Leises Wellenrauschen am Kai, ab und zu ein fernes Nebelhorn; in der Modellstadt auch Wind und Möwen. */
+function startAmbience(c: AudioContext): { stop: () => void; apply: (m: CityMix) => void } {
   const out = c.createGain();
   out.gain.setValueAtTime(0.0001, c.currentTime);
   out.gain.exponentialRampToValueAtTime(0.5, c.currentTime + 3);
@@ -341,9 +376,62 @@ function startAmbience(c: AudioContext): { stop: () => void } {
   lfo.frequency.value = 0.13;
   lfoGain.gain.value = 0.07;
   lfo.connect(lfoGain).connect(waves.gain);
-  src.connect(lp).connect(waves).connect(out);
+  // eigener Regler davor: die Szene blendet die Wellen je nach Nähe zum Wasser
+  const wavesMix = c.createGain();
+  src.connect(lp).connect(waves).connect(wavesMix).connect(out);
   src.start();
   lfo.start();
+
+  // Wind am Berg: helleres Rauschen, das langsam an- und abschwillt
+  const windSrc = c.createBufferSource();
+  windSrc.buffer = noiseBuf;
+  windSrc.loop = true;
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 520;
+  bp.Q.value = 0.6;
+  const windGain = c.createGain();
+  windGain.gain.value = 0.05;
+  const gust = c.createOscillator();
+  const gustDepth = c.createGain();
+  gust.frequency.value = 0.07;
+  gustDepth.gain.value = 0.035;
+  gust.connect(gustDepth).connect(windGain.gain);
+  const sweep = c.createOscillator();
+  const sweepDepth = c.createGain();
+  sweep.frequency.value = 0.05;
+  sweepDepth.gain.value = 180;
+  sweep.connect(sweepDepth).connect(bp.frequency);
+  const windMix = c.createGain();
+  windSrc.connect(bp).connect(windGain).connect(windMix).connect(out);
+  windSrc.start();
+  gust.start();
+  sweep.start();
+
+  const apply = (m: CityMix) => {
+    const now = c.currentTime;
+    wavesMix.gain.setTargetAtTime(m.waves, now, 0.8);
+    windMix.gain.setTargetAtTime(m.wind, now, 0.8);
+  };
+  apply(mix);
+
+  // Möwen: ab und zu zwei, drei Rufe, wenn die Kamera am Wasser ist
+  let gullTimer: ReturnType<typeof setTimeout>;
+  const gull = () => {
+    if (mix.gulls > 0.05 && Math.random() < mix.gulls) {
+      const g = bus(c, 0.1 * mix.gulls);
+      const t = c.currentTime + 0.05;
+      const calls = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < calls; i++) {
+        const at = t + i * 0.32;
+        const f = 1150 + Math.random() * 250;
+        tone(c, f, at, 0.26, { type: 'triangle', vol: 0.18, attack: 0.02, freqEnd: f * 0.62, dest: g });
+        tone(c, f * 2.02, at, 0.18, { vol: 0.03, attack: 0.02, freqEnd: f * 1.3, dest: g });
+      }
+    }
+    gullTimer = setTimeout(gull, 3500 + Math.random() * 6000);
+  };
+  gullTimer = setTimeout(gull, 2500);
 
   let timer: ReturnType<typeof setTimeout>;
   const horn = () => {
@@ -353,12 +441,17 @@ function startAmbience(c: AudioContext): { stop: () => void } {
   timer = setTimeout(horn, 12000);
 
   return {
+    apply,
     stop() {
       clearTimeout(timer);
+      clearTimeout(gullTimer);
       out.gain.setTargetAtTime(0.0001, c.currentTime, 0.6);
       setTimeout(() => {
         src.stop();
         lfo.stop();
+        windSrc.stop();
+        gust.stop();
+        sweep.stop();
         out.disconnect();
       }, 2500);
     },

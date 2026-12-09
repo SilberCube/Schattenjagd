@@ -20,11 +20,30 @@ interface Board3DProps {
   spotlight?: { node: number; key: string; show: boolean } | null;
   /** Umschlag oder Hinweis liegt über dem Spiel */
   paused: boolean;
+  /** Tatortfoto aus der Schlussszene */
+  onPhoto?: (dataUrl: string) => void;
   children?: React.ReactNode;
   onTap: (nodeId: number) => void;
 }
 
 const TOP_KEY = 'schattenjagd.draufsicht';
+const MINI_KEY = 'schattenjagd.miniatur';
+
+/** Auf dem Gerät gemerkter Schalter (an = '1'). */
+function stored(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+function store(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    // ohne Speicher eben nur für diese Partie
+  }
+}
 
 /** Kann dieses Gerät WebGL? Sonst wird auf dem Stadtplan gespielt. */
 function webglAvailable(): boolean {
@@ -47,27 +66,24 @@ export default function Board3D(props: Board3DProps) {
   const scene = useRef<Scene3D | null>(null);
   const tap = useRef(props.onTap);
   tap.current = props.onTap;
+  const photo = useRef(props.onPhoto);
+  photo.current = props.onPhoto;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(() => !webglAvailable());
   const comfort = useComfortSettings();
   const fullscreen = useFullscreen();
   const [canFullscreen] = useState(fullscreenAvailable);
   /** Draufsicht (senkrecht von oben, wirkt wie der Stadtplan) – wird auf dem Gerät gemerkt */
-  const [top, setTop] = useState(() => {
-    try {
-      return localStorage.getItem(TOP_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [top, setTop] = useState(() => stored(TOP_KEY));
   const toggleTop = () => {
-    const next = !top;
-    setTop(next);
-    try {
-      localStorage.setItem(TOP_KEY, next ? '1' : '0');
-    } catch {
-      // ohne Speicher eben nur für diese Partie
-    }
+    setTop(!top);
+    store(TOP_KEY, !top);
+  };
+  /** Miniatur-Look: Ränder weich wie auf einem Modellbahn-Foto – wird auf dem Gerät gemerkt */
+  const [mini, setMini] = useState(() => stored(MINI_KEY));
+  const toggleMini = () => {
+    setMini(!mini);
+    store(MINI_KEY, !mini);
   };
 
   useEffect(() => {
@@ -80,6 +96,7 @@ export default function Board3D(props: Board3DProps) {
       return;
     }
     scene.current = s;
+    s.onPhoto = (url) => photo.current?.(url);
     setReady(false);
     s.ready.then(
       () => setReady(true),
@@ -111,6 +128,10 @@ export default function Board3D(props: Board3DProps) {
   useEffect(() => {
     if (ready) scene.current?.setTopView(top);
   }, [top, ready]);
+
+  useEffect(() => {
+    if (ready) scene.current?.setMiniature(mini);
+  }, [mini, ready]);
 
   if (failed) {
     return (
@@ -150,6 +171,15 @@ export default function Board3D(props: Board3DProps) {
           title={top ? 'Zurück zur 3D-Ansicht' : 'Draufsicht (von oben wie der Stadtplan)'}
         >
           <Icon d={top ? 'M3 15 L10 11 L17 15 L10 19 Z M3 9 L10 5 L17 9 L10 13 Z' : 'M3 3 H17 V17 H3 Z M3 10 H17 M10 3 V17'} />
+        </button>
+        <button
+          className={mini ? 'on' : undefined}
+          onClick={toggleMini}
+          aria-pressed={mini}
+          aria-label="Miniatur-Look"
+          title={mini ? 'Miniatur-Look (an) – Ränder weich wie bei einer Modellbahn' : 'Miniatur-Look (aus)'}
+        >
+          <Icon d="M2 5 H18 M2 15 H18 M10 7 a3 3 0 1 0 0.01 0" />
         </button>
         <button onClick={() => scene.current?.overview()} aria-label="Ganze Stadt" title="Ganze Stadt">
           <Icon d="M2 15 L7 11 L11 13 L18 6 M2 18 H18" />

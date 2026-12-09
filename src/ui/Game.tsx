@@ -36,6 +36,7 @@ import { supports3d } from './setupPrefs';
 
 /** Die Modellstadt (Three.js) wird nur geladen, wenn jemand die 3D-Ansicht wählt. */
 const Board3D = lazy(() => import('./Board3D'));
+const CrimePhoto = lazy(() => import('./CrimePhoto'));
 
 interface GameProps {
   map: GameMap;
@@ -69,6 +70,15 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
   const three = setup.view === '3d' && supports3d(map.city);
   /** In der Modellstadt läuft erst die Schlussszene, dann kommt die Zeitung */
   const [finaleDone, setFinaleDone] = useState(false);
+  /** Tatortfoto aus der Schlussszene der Modellstadt */
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [showPhoto, setShowPhoto] = useState(false);
+  useEffect(() => {
+    if (running) {
+      setPhoto(null);
+      setShowPhoto(false);
+    }
+  }, [running]);
   useEffect(() => {
     if (running || !three) return;
     const t = setTimeout(() => setFinaleDone(true), 6500);
@@ -197,6 +207,7 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
             spotlight={lastKnown === null ? null : { node: lastKnown, key: String(lastKnownRound), show: schattenDisplay === 'ghost' }}
             paused={overlay !== null}
             onTap={onTap}
+            onPhoto={setPhoto}
           >
             {running && <MoveTransition view={view} paused={overlay !== null} />}
             {running && <Extrablatt map={map} view={view} paused={overlay !== null} />}
@@ -324,6 +335,11 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
                 <button className="ghost-btn" onClick={() => setCaseFile(true)}>
                   Zahlen zum Fall
                 </button>
+                {photo && (
+                  <button className="ghost-btn" onClick={() => setShowPhoto(true)}>
+                    Tatortfoto
+                  </button>
+                )}
                 {onRematch ? (
                   <>
                     <button className="primary" onClick={() => onRematch(false)}>
@@ -354,6 +370,11 @@ export function Game({ map, setup, saved, onExit, onRematch }: GameProps) {
       )}
 
       {caseFile && !running && <CaseFile map={map} state={state} onClose={() => setCaseFile(false)} />}
+      {showPhoto && photo && !running && (
+        <Suspense fallback={null}>
+          <CrimePhoto map={map} state={state} photo={photo} onClose={() => setShowPhoto(false)} />
+        </Suspense>
+      )}
 
       {overlay === 'quit' && (
         <div className="overlay">

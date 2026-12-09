@@ -65,6 +65,8 @@ export class CityLife {
   private sc = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
   private dark = 0;
+  /** Anteil der Passanten und Radler, die unterwegs sind (Grafikstufe) */
+  density = 1;
 
   constructor(map: GameMap, private h: HeightFn, chimneys: THREE.Vector3[]) {
     const roads = [...roadCurves(map).values()];
@@ -211,7 +213,7 @@ export class CityLife {
       }
       mesh.instanceMatrix.needsUpdate = true;
     };
-    const share = 1 - 0.75 * this.dark;
+    const share = (1 - 0.75 * this.dark) * this.density;
     move(this.walkers, this.people, share, 320);
     move(this.riders, this.bikes, share, 380);
 

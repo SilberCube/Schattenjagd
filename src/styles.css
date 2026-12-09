@@ -706,3 +706,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .board3d .zoom-controls { z-index: 3; }
 .board3d .zoom-controls button.on { background: var(--ink); color: var(--paper-3); }
+
+/* Tatortfoto (Polaroid nach der Schlussszene der Modellstadt) */
+.polaroid-wrap { display: flex; flex-direction: column; align-items: center; gap: 18px; max-width: min(92vw, 520px); }
+.polaroid { margin: 0; background: #f7f3ea; padding: 18px 18px 0; box-shadow: 0 14px 40px rgba(0,0,0,0.45); transform: rotate(-2deg); width: 100%; }
+.polaroid img { display: block; width: 100%; height: auto; max-height: 58vh; object-fit: cover; border: 1px solid rgba(0,0,0,0.18); }
+.polaroid figcaption { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 6px 20px; text-align: center; color: #2b2622; }
+.polaroid figcaption span { font-size: 19px; }
+.polaroid figcaption small { font-size: 13px; color: #6b6158; }
+.polaroid-wrap .overlay-buttons { justify-content: center; }
+.polaroid-wrap .ghost-btn { background: var(--paper-3); }

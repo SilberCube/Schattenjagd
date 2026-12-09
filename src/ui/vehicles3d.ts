@@ -300,6 +300,10 @@ interface Shuttle {
   /** Blickrichtung (gedämpft nachgezogen) und wie weit voraus geschaut wird */
   yaw: number;
   look: number;
+  /** Straßenbahn (bimmelt beim Einfahren) */
+  tram: boolean;
+  /** Stand im letzten Bild an einer Haltestelle? */
+  dwelling: boolean;
 }
 
 /** Karteneinheiten pro ms – gemächlich wie eine Modellbahn */
@@ -361,12 +365,21 @@ export class Traffic {
         const obj = kit.make(l.kind);
         this.group.add(obj);
         const look = l.kind === 'metro' ? 12 : l.kind === 'faehre' ? 10 : l.kind === 'tram' ? 9 : 4;
-        this.shuttles.push({ obj, pts, cum, legs, cycle: t, offset: (t * c) / count + li * 3700, hang: l.kind === 'seilbahn', yaw: NaN, look });
+        this.shuttles.push({ obj, pts, cum, legs, cycle: t, offset: (t * c) / count + li * 3700, hang: l.kind === 'seilbahn', yaw: NaN, look, tram: l.kind === 'tram', dwelling: true });
       }
     });
   }
 
   private last = 0;
+  /** Wo seit dem letzten Abholen eine Straßenbahn an einer Haltestelle eingefahren ist */
+  private bells: THREE.Vector3[] = [];
+
+  /** Einfahrten seit dem letzten Aufruf (für das leise Bimmeln in der Nähe der Kamera). */
+  takeBells(): THREE.Vector3[] {
+    const b = this.bells;
+    this.bells = [];
+    return b;
+  }
 
   tick(now: number) {
     // Zeit seit dem letzten Bild (gedeckelt, falls der Tab im Hintergrund war)
@@ -386,6 +399,8 @@ export class Traffic {
       const k = Math.min(1, Math.max(0, (time - leg.t0) / leg.dur));
       const dist = leg.s0 + (leg.s1 - leg.s0) * smooth(k);
       s.obj.position.copy(pointAt(s.pts, s.cum, dist).pos);
+      if (s.tram && k >= 1 && !s.dwelling && this.bells.length < 8) this.bells.push(s.obj.position.clone());
+      s.dwelling = k >= 1;
       let dir = leg.s1 >= leg.s0 ? 1 : -1;
       // An der Endhaltestelle: nach kurzem Halt schon im Stand langsam für die Rückfahrt umdrehen
       const next = s.legs[(li + 1) % s.legs.length];

@@ -6,6 +6,7 @@
  * die möglichen Ziele; fährt eine Figur, folgt sie ihr. Ziehen, Drehen und Zoomen geht jederzeit.
  */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { UNKNOWN, activeBlocks, geoOf } from '../game';
 import type { GameMap, GameState, MapNode } from '../game';
@@ -18,6 +19,12 @@ import { Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt } from '.
 import type { RideKind } from './vehicles3d';
 import { heightOf } from './terrain3d';
 import { CityLife } from './life3d';
+import { accentColor, figureFor, figureGeometries, hatColor } from './figures3d';
+import { marketLights, snowifyCity } from './snow3d';
+import { TiltShift } from './tiltshift3d';
+import { cityBell, setCityMix } from './sound';
+import { QualityGovernor } from './quality3d';
+import type { Quality } from './quality3d';
 import { Weather, rainPlan } from './weather3d';
 import type { HeightFn } from './terrain3d';
 
@@ -293,16 +300,6 @@ function stripeTexture(): THREE.CanvasTexture {
 }
 
 /** Spielfigur: gedrechselter Pöppel (Fuß bei y = 0, gut 30 Einheiten hoch). */
-function pawnGeometry(): { body: THREE.LatheGeometry; head: THREE.SphereGeometry } {
-  const profile = [
-    [0, 0], [10, 0], [10.4, 1.6], [10, 3.2], [8.4, 4.4], [6.8, 6.4], [5.2, 11], [4.1, 17],
-    [6.6, 18.2], [6.6, 19.6], [3.6, 20.6], [0, 21],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const head = new THREE.SphereGeometry(6.6, 24, 16);
-  head.translate(0, 26.2, 0);
-  return { body: new THREE.LatheGeometry(profile, 32), head };
-}
-
 export class Scene3D {
   readonly ready: Promise<void>;
   private renderer: THREE.WebGLRenderer;
@@ -315,7 +312,7 @@ export class Scene3D {
   private nodes = new Map<number, NodeObj>();
   private hits: THREE.Object3D[] = [];
   private pieces = new Map<string, Piece>();
-  private pawn = pawnGeometry();
+  private figures = figureGeometries();
   private blocks = new THREE.Group();
   private blockKey = '';
   private route: THREE.Mesh | null = null;
@@ -333,6 +330,24 @@ export class Scene3D {
   private traffic: Traffic | null = null;
   private life: CityLife | null = null;
   private weather: Weather | null = null;
+  /** Winterpartie: liegender Schnee (0–1, wächst während es schneit) und Lichterketten */
+  private snowCover = { value: 0 };
+  private winterLights: ReturnType<typeof marketLights> = null;
+  /** Zeitpunkt des letzten Bildes (für Zeitschritte) */
+  private lastNow = 0;
+  /** Miniatur-Look (Tilt-Shift) gewünscht; gebaut erst beim ersten Einschalten */
+  private miniature = false;
+  /** Automatische Grafikstufe gegen Ruckeln */
+  private quality = new QualityGovernor();
+  private fullShadow = 2048;
+  /** Tatortfoto der Schlussszene (einmal je Partie) */
+  onPhoto: ((dataUrl: string) => void) | null = null;
+  private photoTaken = false;
+  /** Beginn der Schlussszene (bleibt, auch wenn jemand die Kamera selbst dreht) */
+  private finaleBegan = 0;
+  /** Wann die Stadtgeräusche zuletzt nachgemischt wurden */
+  private lastMix = 0;
+  private tiltShift: TiltShift | null = null;
   /** Grundhelligkeit des Himmelslichts (ohne Blitz) */
   private hemiBase = 1.25;
   /** Scheinwerfer für das Auftauchen des Schattens (immer da, sonst aus – spart Neuübersetzen der Shader) */
@@ -410,6 +425,7 @@ export class Scene3D {
     // Am PC schärfere Schatten (4096), auf schwächeren Geräten 2048
     const shadowSize = this.renderer.capabilities.maxTextureSize >= 8192 ? 4096 : 2048;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
+    this.fullShadow = shadowSize;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.5;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.blocks);
@@ -433,6 +449,7 @@ export class Scene3D {
     this.fit();
     this.renderer.setAnimationLoop(this.frame);
     // Nur im Entwicklungsserver: Szene für die Fehlersuche im Browser erreichbar
+    if (import.meta.env.DEV) (window as unknown as { __szene?: Scene3D }).__szene = this;
 
     const gl = this.renderer.capabilities;
     this.ready = buildCity3D(map, gl.maxTextureSize, gl.getMaxAnisotropy()).then((city) => {
@@ -446,11 +463,19 @@ export class Scene3D {
       this.scene.add(this.traffic.group);
       this.life = new CityLife(map, this.h, city.chimneys);
       this.scene.add(this.life.group);
+      this.applyQuality(this.quality.level);
       // Ob und wann es regnet, würfelt jede Partie selbst aus; etwa jede fünfte schneit es
       // statt zu regnen; auf der Felsenburg gibt es Gewitter
       const seed = this.props?.view.startedAt ?? Date.now();
-      this.weather = new Weather(Math.floor(seed / 1000) % 5 === 0, geoOf(map).id === 'felsenburg', rainPlan(seed));
+      // Entwicklungsserver: ?winter erzwingt eine Winterpartie mit Schnee (zum Ausprobieren)
+      const winter = Math.floor(seed / 1000) % 5 === 0 || (import.meta.env.DEV && location.search.includes('winter'));
+      this.weather = new Weather(winter, geoOf(map).id === 'felsenburg', rainPlan(seed));
       this.scene.add(this.weather.group);
+      if (this.weather.winter) {
+        snowifyCity(city.group, this.snowCover);
+        this.winterLights = marketLights(map, this.h);
+        if (this.winterLights) this.scene.add(this.winterLights.group);
+      }
       this.buildStations();
       if (this.props) this.update(this.props);
     });
@@ -519,25 +544,50 @@ export class Scene3D {
     this.scene.add(discs, poles);
   }
 
+  /** Weiches Studiolicht für die Spiegelungen im Lack der Figuren (einmal gebaut, geteilt) */
+  private envTex: THREE.Texture | null = null;
+  private figureEnv(): THREE.Texture {
+    if (!this.envTex) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
+    return this.envTex;
+  }
+
   private makePiece(index: number, color: string): Piece {
     const schatten = index === 0;
     const base = schatten ? '#2a2d36' : color;
-    const mat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.38, metalness: 0.08 });
+    // Holzfigur: matt lackiert; Hut (und Gürtel) in dunklerem Ton
+    // Lackschicht: klare Glanzlichter über der Farbe, gespiegelt wird ein weiches Studiolicht
+    const env = this.figureEnv();
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: base, roughness: 0.5, metalness: 0.04, clearcoat: 0.7, clearcoatRoughness: 0.18, envMap: env, envMapIntensity: 0.09, side: THREE.DoubleSide,
+    });
     if (schatten) mat.emissive.set('#3a0710');
+    // Hut wie Filz: matt, mit weichem Schimmer an den Rändern
+    const hatMat = new THREE.MeshPhysicalMaterial({
+      color: hatColor(color, schatten), roughness: 0.78, metalness: 0, sheen: 1, sheenRoughness: 0.45, sheenColor: hatColor(color, schatten).clone().lerp(new THREE.Color('#ffffff'), 0.25), envMap: env, envMapIntensity: 0.05, side: THREE.DoubleSide,
+    });
+    const accentMat = new THREE.MeshPhysicalMaterial({
+      color: accentColor(color, schatten), roughness: 0.45, metalness: 0.02, clearcoat: 0.4, clearcoatRoughness: 0.3, envMap: env, envMapIntensity: 0.08, side: THREE.DoubleSide,
+    });
     const ghost = new THREE.MeshStandardMaterial({ color: SCHATTEN_RED, transparent: true, opacity: 0.35, roughness: 0.6, depthWrite: false });
     const body = new THREE.Group();
-    const lathe = new THREE.Mesh(this.pawn.body, mat);
-    const head = new THREE.Mesh(this.pawn.head, mat);
-    lathe.castShadow = head.castShadow = true;
-    body.add(lathe, head);
-    body.scale.setScalar(1.1);
+    for (const part of figureFor(this.figures, index)) {
+      const m = new THREE.Mesh(part.geo, part.part === 'hat' ? hatMat : part.part === 'accent' ? accentMat : mat);
+      m.userData.solid = m.material;
+      m.castShadow = true;
+      body.add(m);
+    }
+    body.scale.setScalar(1.08);
     const ringGeo = new THREE.RingGeometry(12, 15.5, 40);
     ringGeo.rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: schatten ? SCHATTEN_RED : color, transparent: true, depthWrite: false }));
     ring.position.y = 1.8;
     const label = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false }));
     label.scale.set(11, 11, 1);
-    label.position.y = 42;
+    label.position.y = 44;
     label.renderOrder = 10;
     const group = new THREE.Group();
     group.add(body, ring, label);
@@ -607,7 +657,7 @@ export class Scene3D {
       if (ghost !== piece.isGhost) {
         piece.isGhost = ghost;
         piece.body.traverse((o) => {
-          if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = ghost ? piece!.ghost : piece!.solid[0];
+          if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = ghost ? piece!.ghost : (o.userData.solid ?? piece!.solid[0]);
         });
         if (piece.mist) piece.mist.visible = ghost;
       }
@@ -939,6 +989,7 @@ export class Scene3D {
       (n.glow.material as THREE.SpriteMaterial).opacity = sky.lamps * 0.85;
     }
     this.city?.setLight(sky.lamps);
+    this.winterLights?.setLight(sky.lamps);
     this.kit.setNight(sky.lamps);
     this.dark = sky.lamps;
     this.life?.setDark(sky.lamps);
@@ -964,6 +1015,7 @@ export class Scene3D {
     const n = this.nodes.get(node)?.node;
     if (!n) return;
     this.finale = { node, won, start: performance.now() };
+    this.finaleBegan = performance.now();
     this.flight = null;
     this.following = null;
     this.pendingFocus = null;
@@ -1259,6 +1311,14 @@ export class Scene3D {
     const now = performance.now();
     const t = now / 1000;
     const p = this.props;
+    const raw = this.lastNow ? now - this.lastNow : 0;
+    const dt = Math.min(250, raw);
+    this.lastNow = now;
+    const q = this.quality.frame(now, raw, document.hidden);
+    if (q !== null) this.applyQuality(q);
+    // Schnee bleibt liegen: bei vollem Schneefall nach etwa 45 Sekunden alles weiß
+    if (this.weather?.winter) this.snowCover.value = Math.min(1, this.snowCover.value + (this.weather.snowing * dt) / 45000);
+    this.winterLights?.tick(now);
 
     // Laufende Figuren
     let walking = false;
@@ -1299,6 +1359,7 @@ export class Scene3D {
     }
 
     this.traffic?.tick(now);
+    this.mixCitySound(now);
     this.life?.tick(now);
     if (this.weather) {
       // Weit weg gezoomt wäre der Regen nur ein Fleck: dann ausblenden (Blitze bleiben)
@@ -1414,8 +1475,102 @@ export class Scene3D {
     this.sun.position.copy(c).add(SUN_OFFSET);
     this.sun.shadow.normalBias = texel * 0.9;
 
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
+    this.takePhoto(now);
   };
+
+  /**
+   * Tatortfoto: gut vier Sekunden nach Beginn der Schlussszene ein Bild aus der Mitte schneiden
+   * (direkt nach dem Zeichnen, solange das Bild noch im Puffer liegt).
+   */
+  private takePhoto(now: number) {
+    const f = this.finale;
+    if (!f || this.photoTaken || !this.onPhoto) return;
+    if (now - this.finaleBegan < 4500) return;
+    this.photoTaken = true;
+    try {
+      const src = this.renderer.domElement;
+      const side = Math.min(src.width, src.height * 1.15);
+      const out = Math.min(900, Math.round(side));
+      const c = document.createElement('canvas');
+      c.width = out;
+      c.height = Math.round(out / 1.15);
+      const sh = side / 1.15;
+      c.getContext('2d')!.drawImage(src, (src.width - side) / 2, (src.height - sh) / 2, side, sh, 0, 0, c.width, c.height);
+      this.onPhoto(c.toDataURL('image/jpeg', 0.9));
+    } catch {
+      // ohne Foto geht es auch
+    }
+  }
+
+  /**
+   * Stadtgeräusche nach dem, was die Kamera zeigt: Wellen und Möwen am Wasser, Wind am Berg,
+   * leises Bimmeln einfahrender Straßenbahnen in der Nähe. Weit herausgezoomt alles leiser.
+   */
+  private mixCitySound(now: number) {
+    const bells = this.traffic?.takeBells() ?? [];
+    if (now - this.lastMix < 300 && !bells.length) return;
+    const c = this.controls.target;
+    const dist = this.camera.position.distanceTo(c);
+    const near = Math.min(1, Math.max(0.2, (1500 - dist) / 1100));
+    if (bells.length) {
+      for (const b of bells) {
+        const d = Math.hypot(b.x - c.x, b.z - c.z);
+        if (d < 260 && dist < 1000) cityBell((1 - d / 260) * near * 0.6);
+      }
+    }
+    if (now - this.lastMix < 300) return;
+    this.lastMix = now;
+    // Wasser im Umkreis: Anteil der Stichproben auf See oder Fluss
+    const geo = geoOf(this.map);
+    let water = 0;
+    const R = 200;
+    const samples = 16;
+    for (let i = 0; i < samples; i++) {
+      const a = (i / samples) * Math.PI * 2;
+      const r = i % 2 ? R : R * 0.5;
+      const pt: [number, number] = [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r];
+      if (geo.inSea(pt) || geo.inRiver(pt)) water++;
+    }
+    const wet = Math.min(1, (water / samples) * 2.2);
+    // Höhe über dem Ufer (Felsenburg: Berg bis gut 200)
+    const high = Math.min(1, Math.max(0, this.h(c.x, c.z) / 160));
+    setCityMix({
+      waves: Math.max(0.08, wet) * near,
+      wind: Math.max(high, 0.1 * (1 - near)) * (0.4 + 0.6 * near),
+      gulls: wet * near * (1 - this.dark),
+    });
+  }
+
+  /** Grafikstufe umsetzen: Auflösung, Sonnenschatten, Passanten (siehe quality3d.ts). */
+  private applyQuality(q: Quality) {
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(Math.min(dpr, q === 2 ? 2 : q === 1 ? 1.5 : 1));
+    this.fit();
+    const size = q === 2 ? this.fullShadow : 1024;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.sun.castShadow = q > 0;
+    if (this.life) this.life.density = q === 2 ? 1 : q === 1 ? 0.5 : 0.25;
+  }
+
+  /** Ein Bild zeichnen – mit Miniatur-Look nur in der Schrägansicht (von oben soll alles lesbar sein). */
+  private draw() {
+    if (this.miniature && !this.top && this.quality.level > 0) {
+      this.tiltShift ??= new TiltShift(this.renderer, this.scene, this.camera);
+      this.tiltShift.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  /** Miniatur-Look an/aus (Ränder oben und unten weich wie bei einem Modellbahn-Foto). */
+  setMiniature(on: boolean) {
+    this.miniature = on;
+  }
 
   // ---------- Bedienung ----------
 
@@ -1451,6 +1606,7 @@ export class Scene3D {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.tiltShift?.setSize(this.renderer);
   }
 
   dispose() {
@@ -1462,6 +1618,9 @@ export class Scene3D {
     canvas.removeEventListener('pointerup', this.onUp);
     canvas.removeEventListener('pointermove', this.onMove);
     this.controls.dispose();
+    this.tiltShift?.dispose();
+    this.envTex?.dispose();
+    setCityMix(null);
     this.city?.dispose();
     this.kit.dispose();
     this.scene.traverse((o) => {

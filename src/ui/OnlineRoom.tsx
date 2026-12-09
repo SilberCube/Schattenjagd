@@ -35,6 +35,7 @@ import type { BoardView } from './setupPrefs';
 
 /** Die Modellstadt (Three.js) wird nur geladen, wenn dieses Gerät die 3D-Ansicht wählt. */
 const Board3D = lazy(() => import('./Board3D'));
+const CrimePhoto = lazy(() => import('./CrimePhoto'));
 import { useWakeLock } from './useWakeLock';
 
 interface OnlineRoomProps {
@@ -393,6 +394,15 @@ function OnlineGame({
   const running = view.status === 'running';
   /** In der Modellstadt läuft erst die Schlussszene, dann kommt die Zeitung */
   const [finaleDone, setFinaleDone] = useState(false);
+  /** Tatortfoto aus der Schlussszene der Modellstadt */
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [showPhoto, setShowPhoto] = useState(false);
+  useEffect(() => {
+    if (running) {
+      setPhoto(null);
+      setShowPhoto(false);
+    }
+  }, [running]);
   useEffect(() => {
     if (running || !three) {
       setFinaleDone(false);
@@ -482,6 +492,7 @@ function OnlineGame({
             spotlight={lastKnown === null ? null : { node: lastKnown, key: String(lastKnownRound), show: schattenDisplay === 'ghost' }}
             paused={confirmLeave}
             onTap={onTap}
+            onPhoto={setPhoto}
           >
             {running && <MoveTransition view={view} />}
             {running && <Extrablatt map={map} view={view} />}
@@ -577,6 +588,11 @@ function OnlineGame({
                 <button className="ghost-btn" onClick={() => setCaseFile(true)}>
                   Zahlen zum Fall
                 </button>
+                {photo && (
+                  <button className="ghost-btn" onClick={() => setShowPhoto(true)}>
+                    Tatortfoto
+                  </button>
+                )}
                 {room.host ? (
                   <button className="primary" onClick={() => send({ t: 'lobby' })}>
                     Revanche
@@ -596,6 +612,11 @@ function OnlineGame({
       )}
 
       {caseFile && !running && <CaseFile map={map} state={view} onClose={() => setCaseFile(false)} />}
+      {showPhoto && photo && !running && (
+        <Suspense fallback={null}>
+          <CrimePhoto map={map} state={view} photo={photo} onClose={() => setShowPhoto(false)} />
+        </Suspense>
+      )}
 
       {confirmLeave && (
         <div className="overlay">

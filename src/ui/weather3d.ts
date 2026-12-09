@@ -110,6 +110,16 @@ export class Weather {
     return this.snow ? 0 : this.amount;
   }
 
+  /** Schneit es in dieser Partie (statt zu regnen)? */
+  get winter(): boolean {
+    return this.snow;
+  }
+
+  /** Wie stark es gerade schneit (0 = gar nicht). */
+  get snowing(): number {
+    return this.snow ? this.amount : 0;
+  }
+
   /**
    * Jedes Bild: Tropfen bzw. Flocken um den Blickpunkt fallen lassen.
    * Gibt die Stärke eines Blitzes zurück (0–1), damit die Szene kurz aufhellen kann.
