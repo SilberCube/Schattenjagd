@@ -36,8 +36,50 @@ async function loadSvg(svg: string): Promise<HTMLImageElement> {
   }
 }
 
+/** Auflösung der Bodenmaske: ein Bildpunkt je so vielen Karteneinheiten */
+const MASK_STEP = 2;
+
+/**
+ * Bodenmaske aus dem noch bunten Stadtbild: Rot = Wasser (See, Fluss, Meer, Brunnen),
+ * Grün = gepflasterter Boden (Plätze, Gehwege, Höfe – alles Papierfarbene, kein Gras).
+ */
+function groundMask(px: ImageData, map: GameMap): HTMLCanvasElement {
+  const mw = Math.ceil(map.width / MASK_STEP);
+  const mh = Math.ceil(map.height / MASK_STEP);
+  const out = document.createElement('canvas');
+  out.width = mw;
+  out.height = mh;
+  const mctx = out.getContext('2d')!;
+  const img = mctx.createImageData(mw, mh);
+  const { data, width, height } = px;
+  // vier Stichproben je Maskenpunkt, das glättet die Ränder
+  const offs = [0.25, 0.75];
+  for (let y = 0; y < mh; y++) {
+    for (let x = 0; x < mw; x++) {
+      let wet = 0;
+      let paved = 0;
+      for (const oy of offs) {
+        for (const ox of offs) {
+          const sx = Math.min(width - 1, Math.floor(((x + ox) / mw) * width));
+          const sy = Math.min(height - 1, Math.floor(((y + oy) / mh) * height));
+          const i = (sy * width + sx) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          if (b > r + 60 && b > 150 && g > r) wet++;
+          else if (Math.max(r, g, b) - Math.min(r, g, b) < 30 && Math.max(r, g, b) > 180) paved++;
+        }
+      }
+      const o = (y * mw + x) * 4;
+      img.data[o] = wet * 63.75;
+      img.data[o + 1] = paved * 63.75;
+      img.data[o + 3] = 255;
+    }
+  }
+  mctx.putImageData(img, 0, 0);
+  return out;
+}
+
 /** Boden als Bild: Stadtbild ohne Häuser in Tusche, darüber Straßen, Linien und Beschriftungen. */
-async function groundCanvas(map: GameMap, scale: number, parts: CityParts): Promise<HTMLCanvasElement> {
+async function groundCanvas(map: GameMap, scale: number, parts: CityParts): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement }> {
   const svg = generateCitySvg(map, undefined, { ground: true, parts });
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(map.width * scale);
@@ -45,6 +87,7 @@ async function groundCanvas(map: GameMap, scale: number, parts: CityParts): Prom
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(await loadSvg(svg), 0, 0, canvas.width, canvas.height);
   const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const mask = groundMask(px, map);
   inkify(px);
   ctx.putImageData(px, 0, 0);
   // Linienfarben sind CSS-Variablen – im Bild gibt es die nicht, also feste Werte einsetzen
@@ -57,7 +100,71 @@ async function groundCanvas(map: GameMap, scale: number, parts: CityParts): Prom
     ),
   ));
   ctx.drawImage(await loadSvg(overlay), 0, 0, canvas.width, canvas.height);
-  return canvas;
+  return { canvas, mask };
+}
+
+/** Zeit und Tageslicht für den Boden-Shader (Wellen, Glitzern). */
+interface GroundUniforms {
+  uTime: { value: number };
+  uDay: { value: number };
+  uGroundMask: { value: THREE.Texture };
+}
+
+/**
+ * Boden lebendiger machen, ohne das Stadtbild zu ändern: Wasser bewegt sich leicht und glitzert
+ * in der Sonne, gepflasterte Flächen bekommen aus der Nähe Fugen und einzelne Steine (aus der
+ * Ferne blendet das Muster aus, damit nichts flimmert).
+ */
+function groundDetail(mat: THREE.MeshLambertMaterial, u: GroundUniforms) {
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCityXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCityXZ = transformed.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vCityXZ;\nuniform sampler2D uGroundMask;\nuniform float uTime;\nuniform float uDay;',
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+vec4 gMask = texture2D(uGroundMask, vMapUv);
+// Pflaster: versetzte Reihen, Fugen etwas dunkler, jeder Stein leicht anders
+vec2 cp = vCityXZ * vec2(0.62, 0.9);
+cp.x += mod(floor(cp.y), 2.0) * 0.5;
+vec2 cf = fract(cp);
+vec2 ce = min(cf, 1.0 - cf);
+float seam = 1.0 - smoothstep(0.04, 0.13, min(ce.x, ce.y));
+float stone = fract(sin(dot(floor(cp), vec2(12.9898, 78.233))) * 43758.5453);
+float near = 1.0 - smoothstep(0.2, 0.5, length(fwidth(cp)));
+diffuseColor.rgb *= 1.0 - gMask.g * near * (seam * 0.15 + stone * 0.06);
+// Wasser: langsame Dünung, hell und dunkel im Wechsel
+float swell = sin(dot(vCityXZ, vec2(0.09, 0.05)) + uTime * 1.1) + sin(dot(vCityXZ, vec2(-0.06, 0.11)) + uTime * 0.8)
+  + 0.5 * sin(dot(vCityXZ, vec2(0.21, 0.17)) - uTime * 1.7);
+float ripple = sin(dot(vCityXZ, vec2(0.55, 0.32)) - uTime * 2.3) * sin(dot(vCityXZ, vec2(-0.27, 0.61)) + uTime * 1.9);
+diffuseColor.rgb *= 1.0 + gMask.r * (0.09 * swell + 0.05 * ripple);`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `// Wasser spiegelt zum Horizont hin den Himmel (flacher Blick = mehr Spiegelung)
+float facing = abs(dot(normalize(vViewPosition), normal));
+float fres = pow(1.0 - facing, 3.0);
+// (nur ein kühler Hauch, das Wasser muss als Wasser erkennbar bleiben)
+outgoingLight += gMask.r * fres * 0.16 * vec3(0.7, 0.82, 0.95) * (0.2 + 0.8 * uDay);
+// Glitzern auf dem Wasser: kleine helle Funken, tagsüber kräftig, nachts nur ein Schimmer
+float g1 = sin(dot(vCityXZ, vec2(0.93, 0.27)) + uTime * 2.6) * sin(dot(vCityXZ, vec2(-0.33, 1.02)) - uTime * 2.1);
+float g2 = sin(dot(vCityXZ, vec2(0.58, -0.72)) - uTime * 1.6 + swell);
+// nur in wandernden Flecken, sonst wirken die Funken wie ein Raster
+float glintPatch = sin(dot(vCityXZ, vec2(0.071, 0.043)) + uTime * 0.5) * sin(dot(vCityXZ, vec2(-0.052, 0.067)) - uTime * 0.4);
+float glint = pow(max(0.0, g1) * max(0.0, g2), 8.0) * smoothstep(0.05, 0.5, glintPatch);
+float glintNear = 1.0 - smoothstep(0.3, 0.8, length(fwidth(vCityXZ)));
+outgoingLight += gMask.r * glint * glintNear * (0.55 * uDay + 0.05) * vec3(1.0, 0.97, 0.9);
+#include <opaque_fragment>`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'ground-detail';
+  mat.needsUpdate = true;
 }
 
 type V3 = [number, number, number];
@@ -69,13 +176,18 @@ class Builder {
   private c = new THREE.Color();
 
   tri(a: V3, b: V3, c: V3, color: string, out: V3) {
+    this.triC(a, b, c, color, color, color, out);
+  }
+
+  /** Dreieck mit eigener Farbe je Ecke (für Verläufe, z. B. dunklere Hausfüße). */
+  triC(a: V3, b: V3, c: V3, ca: string, cb: string, cc: string, out: V3) {
     // Normale (b-a)×(c-a) muss in Richtung `out` zeigen, sonst Reihenfolge tauschen
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const pts = nx * out[0] + ny * out[1] + nz * out[2] >= 0 ? [a, b, c] : [a, c, b];
-    this.c.set(color);
-    for (const p of pts) {
+    const pts: [V3, string][] = nx * out[0] + ny * out[1] + nz * out[2] >= 0 ? [[a, ca], [b, cb], [c, cc]] : [[a, ca], [c, cc], [b, cb]];
+    for (const [p, col] of pts) {
+      this.c.set(col);
       this.pos.push(p[0], p[1], p[2]);
       this.col.push(this.c.r, this.c.g, this.c.b);
     }
@@ -84,6 +196,12 @@ class Builder {
   quad(a: V3, b: V3, c: V3, d: V3, color: string, out: V3) {
     this.tri(a, b, c, color, out);
     this.tri(a, c, d, color, out);
+  }
+
+  /** Viereck mit Verlauf: a, b unten in `low`, c, d oben in `high`. */
+  quadV(a: V3, b: V3, c: V3, d: V3, low: string, high: string, out: V3) {
+    this.triC(a, b, c, low, low, high, out);
+    this.triC(a, c, d, low, high, high, out);
   }
 
   mesh(material: THREE.Material): THREE.Mesh {
@@ -118,52 +236,139 @@ function footing(box: CityBox, hf: HeightFn): { top: number; low: number } {
   return { top, low };
 }
 
-function buildingsMesh(boxes: CityBox[], hf: HeightFn): THREE.Mesh {
+/** Stockwerke eines Hauses (wie bei den Fenstern): Anzahl und Höhe je Geschoss. */
+export function storeys(H: number): { rows: number; cellH: number } {
+  const rows = Math.max(1, Math.min(4, Math.floor(H / 5)));
+  return { rows, cellH: (H - 0.8) / rows };
+}
+
+const BRICK = inkHex('#9a5440', 0.45);
+const SOOT = '#3a322c';
+/** Höhe des Sockels über dem Boden */
+const PLINTH = 1.1;
+/** Dachüberstand an Traufe und Giebel */
+const EAVE = 0.7;
+
+/**
+ * Alle Häuser als ein Körper (ein Zeichenaufruf). Mit Sockel, Gesimsen zwischen den Geschossen,
+ * Dachüberstand samt Untersicht, Schornsteinen auf manchen Satteldächern und Dachaufbauten auf
+ * großen Flachdächern. Der Hausfuß ist etwas dunkler – als läge dort der Schatten der Nachbarn.
+ * Gibt zusätzlich die Schornsteinköpfe zurück, aus denen es raucht.
+ */
+function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smoke: THREE.Vector3[] } {
   const b = new Builder();
-  for (const box of boxes) {
+  const smoke: THREE.Vector3[] = [];
+  const UP: V3 = [0, 1, 0];
+  const DOWN: V3 = [0, -1, 0];
+  boxes.forEach((box, i) => {
     const H = box.H * HOUSE_SCALE;
     const cos = Math.cos(box.ang);
     const sin = Math.sin(box.ang);
     const { top, low } = footing(box, hf);
-    const w = (u: number, v: number, y: number): V3 => [box.cx + u * cos - v * sin, y === -1 ? low - 1 : y + top, box.cy + u * sin + v * cos];
+    // Punkt in Hauskoordinaten (u längs, v quer), y absolut
+    const P = (u: number, v: number, y: number): V3 => [box.cx + u * cos - v * sin, y, box.cy + u * sin + v * cos];
     const dir = (u: number, v: number): V3 => [u * cos - v * sin, 0, u * sin + v * cos];
     const hw = box.w / 2;
     const hd = box.d / 2;
     const wall = inkHex(box.roof.wall, 0.45);
-    const roof = inkHex(box.roof.color, 0.45);
-    const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
-    for (let i = 0; i < 4; i++) {
-      const [u0, v0] = corners[i];
-      const [u1, v1] = corners[(i + 1) % 4];
-      // Wände leicht unterschiedlich hell, damit Kanten auch im Schatten lesbar bleiben
-      b.quad(w(u0, v0, -1), w(u1, v1, -1), w(u1, v1, H), w(u0, v0, H), shadeHex(wall, i % 2 ? 0.94 : 1), dir((u0 + u1) / 2, (v0 + v1) / 2));
+    // Dächer leicht unterschiedlich getönt, damit die Dachlandschaft nicht wie aus einem Guss wirkt
+    const roof = shadeHex(inkHex(box.roof.color, 0.45), 0.94 + hash(i + 17) * 0.12);
+    const roofTop = top + H;
+
+    /** Senkrechte Flächen rundum (Grundriss um `e` vergrößert), unten `c0`, oben `c1`. */
+    const ring = (e: number, y0: number, y1: number, c0: string, c1 = c0, uw = hw, vd = hd, cu = 0, cv = 0) => {
+      const cs: [number, number][] = [[-uw - e, -vd - e], [uw + e, -vd - e], [uw + e, vd + e], [-uw - e, vd + e]];
+      for (let k = 0; k < 4; k++) {
+        const [u0, v0] = cs[k];
+        const [u1, v1] = cs[(k + 1) % 4];
+        // Wände leicht unterschiedlich hell, damit Kanten auch im Schatten lesbar bleiben
+        const s = k % 2 ? 0.94 : 1;
+        b.quadV(P(cu + u0, cv + v0, y0), P(cu + u1, cv + v1, y0), P(cu + u1, cv + v1, y1), P(cu + u0, cv + v0, y1), shadeHex(c0, s), shadeHex(c1, s), dir((u0 + u1) / 2, (v0 + v1) / 2));
+      }
+    };
+    const lid = (e: number, y: number, c: string, uw = hw, vd = hd, cu = 0, cv = 0) =>
+      b.quad(P(cu - uw - e, cv - vd - e, y), P(cu + uw + e, cv - vd - e, y), P(cu + uw + e, cv + vd + e, y), P(cu - uw - e, cv + vd + e, y), c, UP);
+
+    // Sockel aus dunklerem Stein, etwas vorstehend
+    ring(0.18, low - 1, top + PLINTH, shadeHex(wall, 0.62), shadeHex(wall, 0.72));
+    lid(0.18, top + PLINTH, shadeHex(wall, 0.78));
+    // Wand: unten ein Hauch dunkler, nach oben heller
+    const fade = Math.min(top + 6, roofTop);
+    ring(0, top + PLINTH - 0.05, fade, shadeHex(wall, 0.84), wall);
+    if (fade < roofTop) ring(0, fade, roofTop, wall);
+    // Gesimse zwischen den Geschossen
+    const { rows, cellH } = storeys(H);
+    for (let r = 1; r < rows; r++) {
+      const y = top + 0.8 + cellH * r;
+      ring(0.13, y - 0.22, y + 0.22, shadeHex(wall, 0.86));
     }
+
     if (box.roof.kind === 'pitched') {
+      // Achsen so drehen, dass der First entlang der längeren Seite läuft: s längs, t quer
       const along = box.w >= box.d;
+      const L = along ? hw : hd;
+      const D = along ? hd : hw;
+      const Q = (s: number, t: number, y: number) => (along ? P(s, t, y) : P(t, s, y));
+      const qd = (s: number, t: number) => (along ? dir(s, t) : dir(t, s));
       const rh = Math.min(box.w, box.d) * 0.42;
-      if (along) {
-        const r0 = w(-hw, 0, H + rh);
-        const r1 = w(hw, 0, H + rh);
-        b.quad(w(-hw, -hd, H), w(hw, -hd, H), r1, r0, shadeHex(roof, 1.1), dir(0, -1));
-        b.quad(w(-hw, hd, H), w(hw, hd, H), r1, r0, roof, dir(0, 1));
-        b.tri(w(-hw, -hd, H), w(-hw, hd, H), r0, wall, dir(-1, 0));
-        b.tri(w(hw, -hd, H), w(hw, hd, H), r1, wall, dir(1, 0));
-      } else {
-        const r0 = w(0, -hd, H + rh);
-        const r1 = w(0, hd, H + rh);
-        b.quad(w(-hw, -hd, H), w(-hw, hd, H), r1, r0, shadeHex(roof, 1.1), dir(-1, 0));
-        b.quad(w(hw, -hd, H), w(hw, hd, H), r1, r0, roof, dir(1, 0));
-        b.tri(w(-hw, -hd, H), w(hw, -hd, H), r0, wall, dir(0, -1));
-        b.tri(w(-hw, hd, H), w(hw, hd, H), r1, wall, dir(0, 1));
+      const slope = rh / D;
+      const ridge = roofTop + rh;
+      const eave = roofTop - EAVE * slope;
+      const so = L + EAVE;
+      const to = D + EAVE;
+      const under = shadeHex(roof, 0.45);
+      const edge = shadeHex(roof, 0.6);
+      for (const side of [-1, 1]) {
+        const c = side < 0 ? shadeHex(roof, 1.1) : roof;
+        // Dachfläche oben und Untersicht (sieht man von schräg unten unter dem Überstand)
+        b.quad(Q(-so, side * to, eave), Q(so, side * to, eave), Q(so, 0, ridge), Q(-so, 0, ridge), c, qd(0, side));
+        b.quad(Q(-so, side * to, eave), Q(so, side * to, eave), Q(so, 0, ridge), Q(-so, 0, ridge), under, DOWN);
+        // Traufkante: dünne Stirnseite, gibt dem Dach etwas Dicke
+        b.quad(Q(-so, side * to, eave - 0.35), Q(so, side * to, eave - 0.35), Q(so, side * to, eave), Q(-so, side * to, eave), edge, qd(0, side));
+        // Ortgang an beiden Giebelseiten
+        for (const end of [-1, 1]) {
+          b.quad(Q(end * so, side * to, eave - 0.35), Q(end * so, 0, ridge - 0.35), Q(end * so, 0, ridge), Q(end * so, side * to, eave), edge, qd(end, 0));
+        }
+      }
+      // Giebeldreiecke in der Wandebene
+      for (const end of [-1, 1]) b.tri(Q(end * L, -D, roofTop), Q(end * L, D, roofTop), Q(end * L, 0, ridge), wall, qd(end, 0));
+
+      // Schornstein: auf jedem Haus, aus dem es raucht, sonst auf etwa jedem dritten
+      if (i % 12 === 0 || hash(i + 7) < 0.3) {
+        const c = Math.min(0.75, D * 0.2);
+        const cs = L * (hash(i + 3) < 0.5 ? -0.5 : 0.5);
+        const ct = D * 0.45 * (hash(i + 5) < 0.5 ? -1 : 1);
+        // am tieferen Rand des Schornsteins noch im Dach verankert
+        const base = roofTop + rh * (1 - (Math.abs(ct) + c) / D) - 0.3;
+        const head = ridge + 1.5;
+        const [ax, , az] = Q(cs, ct, 0);
+        const u = along ? cs : ct;
+        const v = along ? ct : cs;
+        ring(0, base, head, BRICK, BRICK, c, c, u, v);
+        ring(0.12, head - 0.35, head, shadeHex(BRICK, 0.8), shadeHex(BRICK, 0.8), c, c, u, v);
+        lid(0.12, head, SOOT, c, c, u, v);
+        if (i % 12 === 0 && smoke.length < 40) smoke.push(new THREE.Vector3(ax, head + 0.6, az));
       }
     } else {
-      b.quad(w(-hw, -hd, H), w(hw, -hd, H), w(hw, hd, H), w(-hw, hd, H), roof, [0, 1, 0]);
+      // Flachdach mit vorstehendem Kranzgesims
+      ring(0.35, roofTop - 0.15, roofTop + 0.55, shadeHex(wall, 0.82));
+      lid(0.35, roofTop + 0.55, roof);
+      // auf großen Flachdächern ein Aufbau (Treppenhaus, Wassertank)
+      if (box.w * box.d > 140 && hash(i + 11) < 0.55) {
+        const aw = box.w * 0.16;
+        const ad = box.d * 0.16;
+        const au = (hash(i + 13) - 0.5) * (box.w - aw * 2) * 0.6;
+        const av = (hash(i + 19) - 0.5) * (box.d - ad * 2) * 0.6;
+        const ah = 2.2 + hash(i + 23) * 1.6;
+        ring(0, roofTop + 0.5, roofTop + 0.55 + ah, shadeHex(wall, 0.88), shadeHex(wall, 0.95), aw, ad, au, av);
+        lid(0, roofTop + 0.55 + ah, shadeHex(roof, 0.85), aw, ad, au, av);
+      }
     }
-  }
+  });
   const mesh = b.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  return mesh;
+  return { mesh, smoke };
 }
 
 /** Bäume, Nadelbäume und Felsen als Instanzen (je Art ein Zeichenaufruf). */
@@ -360,8 +565,7 @@ function windowsMesh(boxes: CityBox[], hf: HeightFn): Windows {
     const hd = box.d / 2;
     const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
     const { top } = footing(box, hf);
-    const rows = Math.max(1, Math.min(4, Math.floor(H / 5)));
-    const cellH = (H - 0.8) / rows;
+    const { rows, cellH } = storeys(H);
     for (let i = 0; i < 4; i++) {
       const [u0, v0] = corners[i];
       const [u1, v1] = corners[(i + 1) % 4];
@@ -689,7 +893,10 @@ export interface City3D {
 export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: number): Promise<City3D> {
   const parts: CityParts = { boxes: [], trees: [] };
   const scale = Math.min(3, maxTexture / Math.max(map.width, map.height));
-  const canvas = await groundCanvas(map, scale, parts);
+  const { canvas, mask } = await groundCanvas(map, scale, parts);
+  const maskTex = new THREE.CanvasTexture(mask);
+  maskTex.colorSpace = THREE.NoColorSpace;
+  const groundU: GroundUniforms = { uTime: { value: 0 }, uDay: { value: 1 }, uGroundMask: { value: maskTex } };
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = anisotropy;
@@ -710,7 +917,9 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     for (let i = 0; i < gp.count; i++) gp.setY(i, hf(gp.getX(i), gp.getZ(i)));
     groundGeo.computeVertexNormals();
   }
-  const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ map: tex }));
+  const groundMat = new THREE.MeshLambertMaterial({ map: tex });
+  groundDetail(groundMat, groundU);
+  const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.receiveShadow = true;
   ground.name = 'ground';
 
@@ -726,7 +935,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
   const tower = lighthouseFor(map, hf);
-  group.add(ground, slab, buildingsMesh(parts.boxes, hf), windows.mesh, ...lamps.objects, ...treeMeshes(parts.trees, hf), ...transitMeshes(map, hf));
+  // Jedes zwölfte Haus mit Satteldach raucht aus seinem Schornstein
+  const houses = buildingsMesh(parts.boxes, hf);
+  const chimneys = houses.smoke;
+  group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...treeMeshes(parts.trees, hf), ...transitMeshes(map, hf));
   if (!flat) group.add(skirt(map, hf));
   const fort = castle(map, hf);
   if (fort) group.add(fort);
@@ -734,15 +946,6 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   windows.setLight(0);
   lamps.setLight(0);
   tower?.setLight(0);
-
-  // Jedes zwölfte Haus mit Satteldach raucht
-  const chimneys = parts.boxes
-    .filter((b, i) => b.roof.kind === 'pitched' && i % 12 === 0)
-    .slice(0, 40)
-    .map((b) => {
-      const { top } = footing(b, hf);
-      return new THREE.Vector3(b.cx, top + b.H * HOUSE_SCALE + Math.min(b.w, b.d) * 0.42 + 1, b.cy);
-    });
   const flag = fort?.userData.flag as THREE.Mesh | undefined;
   const flagBase = flag ? Float32Array.from(flag.geometry.attributes.position.array) : null;
 
@@ -751,11 +954,13 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     height: hf,
     chimneys,
     setLight(k: number) {
+      groundU.uDay.value = 1 - k;
       windows.setLight(k);
       lamps.setLight(k);
       tower?.setLight(k);
     },
     tick(now: number) {
+      groundU.uTime.value = (now / 1000) % 3600;
       windows.tick(now);
       tower?.tick(now);
       if (flag && flagBase) {
@@ -779,6 +984,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
         });
       });
       tex.dispose();
+      maskTex.dispose();
     },
   };
 }
