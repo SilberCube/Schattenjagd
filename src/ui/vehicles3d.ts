@@ -4,16 +4,15 @@
  * Dazu die Wege: wer mit welchem Ticket von wo nach wo fährt, nimmt welche Strecke.
  */
 import * as THREE from 'three';
-import type { GameMap, MapNode, MoveTicket, Transport } from '../game';
+import type { Edge, GameMap, MapNode, MoveTicket, Transport } from '../game';
 import { TRANSPORT_HEX } from './theme';
 import { at, curveOf, tramTracks } from './transitGeometry';
 import type { HeightFn } from './terrain3d';
+import { buildCableways, cableLayout } from './cableway3d';
+import type { CableLayout } from './cableway3d';
 
 /** Wie eine Figur unterwegs ist: zu Fuß/Rad oder in einem Fahrzeug. */
 export type RideKind = 'walk' | 'tram' | 'metro' | 'faehre' | 'seilbahn';
-
-/** Höhe, in der die Gondel am Seil hängt. */
-const CABLE_Y = 58;
 
 const TRANSPORT_ORDER: Transport[] = ['rad', 'tram', 'metro', 'faehre', 'seilbahn'];
 
@@ -21,6 +20,8 @@ const TRANSPORT_ORDER: Transport[] = ['rad', 'tram', 'metro', 'faehre', 'seilbah
 export class Routes {
   private pos: Map<number, MapNode>;
   private trams = new Map<string, { a: number; pts: { x: number; y: number }[] }>();
+  /** Seilbahn je Verbindung: Seilverlauf und Stützen */
+  readonly cables = new Map<Edge, CableLayout>();
 
   constructor(
     private map: GameMap,
@@ -29,6 +30,7 @@ export class Routes {
   ) {
     this.pos = new Map(map.nodes.map((n) => [n.id, n]));
     for (const { e, pts } of tramTracks(map)) this.trams.set(`${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`, { a: e.a, pts });
+    for (const e of map.edges) if (e.transport === 'seilbahn') this.cables.set(e, cableLayout(e, this.pos, map, h));
   }
 
   private edges(from: number, to: number) {
@@ -55,20 +57,13 @@ export class Routes {
     return pts;
   }
 
-  /** Seilbahn: Seil zwischen den Stationen (gerade mit leichtem Durchhang, nie unter 30 über dem Hang). */
+  /** Seilbahn: Seil von Station zu Station (über die Stützen, mit Durchhang) in Fahrtrichtung. */
   cable(from: number, to: number): THREE.Vector3[] | null {
     const e = this.edges(from, to).find((x) => x.transport === 'seilbahn');
-    if (!e) return null;
-    const cv = curveOf(e, this.pos, this.map);
-    const n = 40;
-    const ya = this.h(at(cv, 0).x, at(cv, 0).y) + CABLE_Y;
-    const yb = this.h(at(cv, 1).x, at(cv, 1).y) + CABLE_Y;
-    return Array.from({ length: n + 1 }, (_, i) => {
-      const t = e.a === from ? i / n : 1 - i / n;
-      const q = at(cv, t);
-      const line = ya + (yb - ya) * t - 14 * 4 * t * (1 - t);
-      return new THREE.Vector3(q.x, Math.max(line, this.h(q.x, q.y) + 30), q.y);
-    });
+    const lay = e && this.cables.get(e);
+    if (!e || !lay) return null;
+    const pts = lay.pts.map((p) => p.clone());
+    return e.a === from ? pts : pts.reverse();
   }
 
   private flatPath(from: number, to: number, kind: RideKind): THREE.Vector3[] {
@@ -84,16 +79,9 @@ export class Routes {
       }
     }
     if (kind === 'seilbahn') {
+      // die Gondel hängt vom ersten bis zum letzten Meter am Seil (Halt auf Bahnsteighöhe)
       const c = this.cable(from, to);
-      if (c) {
-        // an der Station vom Bahnsteig hoch ans Seil, am Ziel wieder hinunter
-        const n = c.length - 1;
-        return c.map((p, i) => {
-          const ground = this.h(p.x, p.z) + 19;
-          const k = Math.min(1, Math.min(i, n - i) / 6);
-          return p.clone().setY(ground + (p.y - ground) * k);
-        });
-      }
+      if (c) return c;
     }
     if (kind === 'metro' || kind === 'faehre') {
       const e = this.edges(from, to).find((x) => x.transport === kind);
@@ -238,9 +226,11 @@ export class VehicleKit {
       );
       if (stripe) g.add(this.part(stripe, 9, 0.8, 5, -3, 9.1));
     } else {
-      // Gondel hängt am Bügel unter dem Seil (Gruppenursprung = Seilhöhe)
+      // Gondel hängt am Bügel unter dem Seil (Gruppenursprung = Seilhöhe), oben das Laufwerk,
+      // das mit seinen Rollen auf den beiden Tragseilen läuft
       g.add(
-        this.part(this.dark, 0.5, 6, 0.5, 0, -6, 0, false),
+        this.part(this.dark, 5, 1.3, 3.2, 0, -0.5),
+        this.part(this.dark, 0.5, 5.4, 0.5, 0, -6, 0, false),
         this.part(this.cabin, 8, 6.4, 6.4, 0, -12.4),
         this.part(this.glass, 8.2, 2.2, 6.6, 0, -9.4, 0, false),
         this.part(stripe ?? this.roof, 7, 0.8, 5.4, 0, -6),
@@ -321,26 +311,13 @@ export class Traffic {
   private shuttles: Shuttle[] = [];
 
   constructor(map: GameMap, routes: Routes, kit: VehicleKit) {
-    const lines: { kind: Exclude<RideKind, 'walk'>; stops: number[] }[] = (map.lines ?? []).map((l) => ({ kind: l.transport, stops: l.stops }));
-    // Seilbahnen haben meist keine Linie: jede Verbindung ist eine eigene Pendelbahn
-    for (const e of map.edges) {
-      if (e.transport !== 'seilbahn') continue;
-      lines.push({ kind: 'seilbahn', stops: [e.a, e.b] });
-      // Tragseil in der Luft, an beiden Enden ein Mast
-      const c = routes.cable(e.a, e.b);
-      if (!c) continue;
-      const rope = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c), 60, 0.6, 5), kit.dark);
-      rope.castShadow = true;
-      this.group.add(rope);
-      for (const p of [c[0], c[c.length - 1]]) {
-        const ground = routes.h(p.x, p.z);
-        const tall = p.y - ground + 3;
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.2, tall, 6), kit.dark);
-        mast.position.set(p.x, ground + tall / 2, p.z);
-        mast.castShadow = true;
-        this.group.add(mast);
-      }
-    }
+    // Seilbahn: jede Verbindung ist eine eigene Pendelbahn mit einer Gondel (die Linien der Karte
+    // fassen nur Abschnitte zusammen – über die Mittelstation fährt keine Gondel durch)
+    const lines: { kind: Exclude<RideKind, 'walk'>; stops: number[] }[] = (map.lines ?? [])
+      .filter((l) => l.transport !== 'seilbahn')
+      .map((l) => ({ kind: l.transport, stops: l.stops }));
+    for (const e of routes.cables.keys()) lines.push({ kind: 'seilbahn', stops: [e.a, e.b] });
+    if (routes.cables.size) this.group.add(buildCableways(map, routes.h, routes.cables, kit.dark));
     lines.forEach((l, li) => {
       if (l.stops.length < 2) return;
       const { pts, stopAt } = routes.line(l.stops, l.kind);
