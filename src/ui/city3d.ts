@@ -17,6 +17,7 @@ import { TRANSPORT_HEX, resolveTransportVars } from './theme';
 import { TransitLayer } from './TransitLayer';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
+import { buildLandmarks, cleared } from './landmarks3d';
 import { heightOf, isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
 
@@ -892,6 +893,8 @@ export interface City3D {
  */
 export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: number): Promise<City3D> {
   const parts: CityParts = { boxes: [], trees: [] };
+  // Wahrzeichen laden, während das Stadtbild entsteht
+  const marksP = buildLandmarks(map, heightOf(map));
   const scale = Math.min(3, maxTexture / Math.max(map.width, map.height));
   const { canvas, mask } = await groundCanvas(map, scale, parts);
   const maskTex = new THREE.CanvasTexture(mask);
@@ -932,17 +935,23 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   slab.position.set(map.width / 2, -11, map.height / 2);
   slab.receiveShadow = true;
 
+  // Wo ein Wahrzeichen steht, entfallen die einfachen Klötze und Bäume des Generators
+  const marks = await marksP;
+  parts.boxes = parts.boxes.filter((b) => !cleared(marks.clears, b.cx, b.cy));
+  parts.trees = parts.trees.filter((t) => !cleared(marks.clears, t.x, t.y));
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
   const tower = lighthouseFor(map, hf);
   // Jedes zwölfte Haus mit Satteldach raucht aus seinem Schornstein
   const houses = buildingsMesh(parts.boxes, hf);
-  const chimneys = houses.smoke;
+  const chimneys = [...houses.smoke, ...marks.smoke];
   group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...treeMeshes(parts.trees, hf), ...transitMeshes(map, hf));
   if (!flat) group.add(skirt(map, hf));
   const fort = castle(map, hf);
   if (fort) group.add(fort);
   if (tower) group.add(tower.group);
+  group.add(marks.group);
+  marks.setLight(0);
   windows.setLight(0);
   lamps.setLight(0);
   tower?.setLight(0);
@@ -955,6 +964,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     chimneys,
     setLight(k: number) {
       groundU.uDay.value = 1 - k;
+      marks.setLight(k);
       windows.setLight(k);
       lamps.setLight(k);
       tower?.setLight(k);
@@ -962,6 +972,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     tick(now: number) {
       groundU.uTime.value = (now / 1000) % 3600;
       windows.tick(now);
+      marks.tick(now);
       tower?.tick(now);
       if (flag && flagBase) {
         // Welle läuft vom Mast zum Ende der Fahne

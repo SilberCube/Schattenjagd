@@ -1,0 +1,156 @@
+/**
+ * Wahrzeichen der Modellstadt aus Blender (tools/blender/wahrzeichen.py → public/models/*.glb):
+ * Dom und Rathaus am Marktplatz, Speicher und Kräne am Containerhafen, Dampfer und Kutter auf See.
+ * Reine Kulisse – Felder, Straßen und Regeln bleiben unberührt. Wo ein Wahrzeichen steht, fallen
+ * die einfachen Klötze des Stadtgenerators weg; lädt ein Modell nicht, bleiben sie stehen.
+ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { coastX, geoOf } from '../game';
+import type { GameMap } from '../game';
+import { inkHex } from './inkStyle';
+import type { HeightFn } from './terrain3d';
+
+interface Placement {
+  model: string;
+  /** Kartenkoordinaten der Modellmitte */
+  x: number;
+  y: number;
+  /** Drehung gegen den Uhrzeigersinn von oben (0 = Modell-Osten zeigt nach Osten) */
+  rot: number;
+  /** Rechteck [x0, y0, x1, y1]: Häuser und Bäume des Generators, deren Mitte hier liegt, entfallen */
+  clear?: [number, number, number, number];
+  /** Schwimmt auf dem Wasser (schaukelt leicht) */
+  float?: boolean;
+  /** Rauch aus dieser Stelle (Modellkoordinaten, y nach oben) */
+  smoke?: [number, number, number];
+}
+
+function placesFor(map: GameMap): Placement[] {
+  if (geoOf(map).id !== 'nebelhafen') return [];
+  const out: Placement[] = [
+    // Dom ersetzt die Klötze am Westrand des Marktplatzes, Rathaus steht an der Ostseite
+    { model: 'dom', x: 543, y: 379.5, rot: 0, clear: [510, 362, 576, 397] },
+    { model: 'rathaus', x: 574, y: 377, rot: 0, clear: [562, 364, 587, 391] },
+    // Speicher am Westende des Containerhafens
+    { model: 'speicher', x: 1276, y: 681, rot: 0, clear: [1263, 664, 1290, 699] },
+    // Schiffe vor der Küste
+    { model: 'dampfer', x: coastX(722) + 52, y: 722, rot: Math.PI / 2, float: true, smoke: [-4, 17.6, 0] },
+    { model: 'kutter_blau', x: coastX(640) + 17, y: 640, rot: Math.PI / 2 + 0.35, float: true },
+    { model: 'kutter_rot', x: coastX(808) + 15, y: 808, rot: Math.PI / 2 - 0.25, float: true },
+  ];
+  // Kräne an der Kaikante, die Ausleger übers Wasser
+  [676, 710, 744, 778].forEach((y, i) => {
+    const x = coastX(y) - 12;
+    out.push({ model: 'kran', x, y, rot: [0.15, -0.1, 0.3, -0.22][i], clear: [x - 7, y - 7, x + 7, y + 7] });
+  });
+  return out;
+}
+
+const loader = new GLTFLoader();
+const cache = new Map<string, Promise<THREE.Object3D>>();
+
+/** Lädt ein Modell einmal und stellt die Materialien auf den Tuschestil der Stadt um. */
+function loadModel(name: string): Promise<THREE.Object3D> {
+  let p = cache.get(name);
+  if (!p) {
+    p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then((gltf) => {
+      const done = new Map<THREE.Material, THREE.MeshLambertMaterial>();
+      gltf.scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const src = mesh.material as THREE.MeshStandardMaterial;
+        let m = done.get(src);
+        if (!m) {
+          m = new THREE.MeshLambertMaterial({
+            color: inkHex('#' + src.color.getHexString(), 0.45),
+            // Fenster sind einzelne Flächen – beide Seiten zeichnen, dann stimmt es von überall
+            side: THREE.DoubleSide,
+          });
+          m.name = src.name;
+          done.set(src, m);
+          src.dispose();
+        }
+        mesh.material = m;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      });
+      return gltf.scene;
+    });
+    // Fehlschlag nicht merken – beim nächsten Mal neu versuchen
+    p.catch(() => cache.delete(name));
+    cache.set(name, p);
+  }
+  return p;
+}
+
+export interface Landmarks {
+  group: THREE.Group;
+  /** Rechtecke, in denen die Generator-Klötze entfallen */
+  clears: [number, number, number, number][];
+  /** Rauchquellen in Weltkoordinaten (Dampferschornstein) */
+  smoke: THREE.Vector3[];
+  setLight(k: number): void;
+  tick(now: number): void;
+}
+
+const WARM = new THREE.Color('#ffcf7a');
+const CLOCK_GLOW = new THREE.Color('#fff2cc');
+
+/** Baut die Wahrzeichen der Karte (leer, wenn es für die Karte keine gibt oder nichts lädt). */
+export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landmarks> {
+  const group = new THREE.Group();
+  group.name = 'landmarks';
+  const clears: Landmarks['clears'] = [];
+  const smoke: THREE.Vector3[] = [];
+  const floats: { obj: THREE.Object3D; y: number; phase: number }[] = [];
+  const glow = new Set<THREE.MeshLambertMaterial>();
+
+  const places = placesFor(map);
+  const loaded = await Promise.all(places.map((p) => loadModel(p.model).catch(() => null)));
+  places.forEach((p, i) => {
+    const src = loaded[i];
+    if (!src) return;
+    const obj = src.clone();
+    const y = p.float ? 0 : hf(p.x, p.y);
+    obj.position.set(p.x, y, p.y);
+    obj.rotation.y = p.rot;
+    obj.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
+      if (m?.name.startsWith('glow')) glow.add(m);
+    });
+    group.add(obj);
+    if (p.clear) clears.push(p.clear);
+    if (p.float) floats.push({ obj, y, phase: i * 1.7 });
+    if (p.smoke) {
+      obj.updateMatrixWorld(true);
+      smoke.push(obj.localToWorld(new THREE.Vector3(...p.smoke)));
+    }
+  });
+
+  return {
+    group,
+    clears,
+    smoke,
+    setLight(k: number) {
+      for (const m of glow) {
+        // Zifferblätter leuchten hell, Fenster warm
+        m.emissive.copy(m.name === 'glow_uhr' ? CLOCK_GLOW : WARM).multiplyScalar(m.name === 'glow_uhr' ? k * 0.85 : k * 0.75);
+      }
+    },
+    tick(now: number) {
+      const t = now / 1000;
+      for (const f of floats) {
+        // sanftes Schaukeln in der Dünung
+        f.obj.position.y = f.y + Math.sin(t * 0.9 + f.phase) * 0.25;
+        f.obj.rotation.z = Math.sin(t * 0.7 + f.phase) * 0.025;
+        f.obj.rotation.x = Math.sin(t * 0.55 + f.phase * 2) * 0.015;
+      }
+    },
+  };
+}
+
+/** Liegt (x, y) in einem der Rechtecke? */
+export function cleared(clears: Landmarks['clears'], x: number, y: number): boolean {
+  return clears.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+}
