@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CITY_MAPS, MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN, geoOf, mapDataOf } from '../game';
 import type { DetectiveAbility, GameMap } from '../game';
 import { ONLINE_AVAILABLE, createRoom, lastRoom } from '../online/client';
@@ -53,6 +53,8 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
   const [abilityMode, setAbilityMode] = useState<AbilityMode>(prefs.abilityMode);
   const [roles, setRoles] = useState<(DetectiveAbility | null)[]>(prefs.roles);
   const [view, setView] = useState<BoardView>(prefs.view);
+  // Gleich merken: der Online-Warteraum liest die Ansicht von hier
+  useEffect(() => savePrefs({ ...loadPrefs(), view }), [view]);
   const can3d = supports3d(map.city);
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -135,7 +137,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
           <p className="map-blurb">{blurb}</p>
         </div>
 
-        <div className={mode === 'lokal' ? 'map-choice view-choice' : 'map-choice view-choice off'}>
+        <div className="map-choice view-choice">
           <span className="map-choice-label">Ansicht</span>
           <div className="map-chips">
             <button className={view === '2d' || !can3d ? 'chip wide active' : 'chip wide'} onClick={() => setView('2d')}>
@@ -150,12 +152,12 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
             </button>
           </div>
           <p className="map-blurb">
-            {mode === 'online'
-              ? 'Online wird vorerst auf dem Stadtplan gespielt.'
-              : !can3d
+            {!can3d
                 ? `3D gibt es für diese Karte noch nicht.`
                 : view === '3d'
-                  ? 'Die Kamera folgt der Figur am Zug · am besten am PC'
+                  ? mode === 'online'
+                    ? 'Gilt nur für dieses Gerät · im Warteraum änderbar'
+                    : 'Die Kamera folgt der Figur am Zug · am besten am PC'
                   : 'Der klassische Stadtplan von oben'}
           </p>
         </div>

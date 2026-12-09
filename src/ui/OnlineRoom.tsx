@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   MAX_DETECTIVES,
   MIN_DETECTIVES,
@@ -30,6 +30,11 @@ import { useGameHour } from './daytime';
 import { useGameSounds, useTurnBuzz } from './useGameSounds';
 import { DeskScene } from './DeskScene';
 import { playerColor } from './theme';
+import { loadPrefs, savePrefs, supports3d } from './setupPrefs';
+import type { BoardView } from './setupPrefs';
+
+/** Die Modellstadt (Three.js) wird nur geladen, wenn dieses Gerät die 3D-Ansicht wählt. */
+const Board3D = lazy(() => import('./Board3D'));
 import { useWakeLock } from './useWakeLock';
 
 interface OnlineRoomProps {
@@ -43,6 +48,12 @@ export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
   const conn = useRoom(code);
   const onLeave = () => leave(false);
   const { status, room, map, error } = conn;
+  /** Ansicht wählt jedes Gerät für sich (wird für das nächste Mal gemerkt). */
+  const [boardView, setBoardView] = useState<BoardView>(() => loadPrefs().view);
+  const chooseView = (v: BoardView) => {
+    setBoardView(v);
+    savePrefs({ ...loadPrefs(), view: v });
+  };
 
   let body;
   if (status === 'unbekannt') {
@@ -72,9 +83,9 @@ export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
       </div>
     );
   } else if (room.phase === 'lobby') {
-    body = <Lobby room={room} city={map.city} conn={conn} onLeave={onLeave} />;
+    body = <Lobby room={room} city={map.city} conn={conn} onLeave={onLeave} view={boardView} onView={chooseView} />;
   } else {
-    body = <OnlineGame room={room} map={map} conn={conn} onLeave={onLeave} />;
+    body = <OnlineGame room={room} map={map} conn={conn} onLeave={onLeave} three={boardView === '3d' && supports3d(map.city)} />;
   }
 
   return (
@@ -138,7 +149,22 @@ function ConnectionToast({ conn }: { conn: RoomConnection }) {
 
 // ---------- Warteraum ----------
 
-function Lobby({ room, city, conn, onLeave }: { room: RoomView; city?: CityId; conn: RoomConnection; onLeave: () => void }) {
+function Lobby({
+  room,
+  city,
+  conn,
+  onLeave,
+  view,
+  onView,
+}: {
+  room: RoomView;
+  city?: CityId;
+  conn: RoomConnection;
+  onLeave: () => void;
+  view: BoardView;
+  onView: (v: BoardView) => void;
+}) {
+  const can3d = supports3d(city);
   const { send } = conn;
   const link = joinLink(room.code);
   const [copied, setCopied] = useState(false);
@@ -185,6 +211,21 @@ function Lobby({ room, city, conn, onLeave }: { room: RoomView; city?: CityId; c
             {copied ? 'Link kopiert ✓' : 'Link teilen'}
           </button>
         </p>
+
+        <div className="map-choice view-choice">
+          <span className="map-choice-label">Ansicht auf diesem Gerät</span>
+          <div className="map-chips">
+            <button className={view === '2d' || !can3d ? 'chip wide active' : 'chip wide'} onClick={() => onView('2d')}>
+              Stadtplan
+            </button>
+            <button className={view === '3d' && can3d ? 'chip wide active' : 'chip wide'} disabled={!can3d} onClick={() => onView('3d')}>
+              Modellstadt 3D
+            </button>
+          </div>
+          <p className="map-blurb">
+            {!can3d ? '3D gibt es für diese Karte noch nicht.' : 'Jeder wählt für sich – die anderen merken davon nichts.'}
+          </p>
+        </div>
 
         {room.host && (
           <div className="count-row">
@@ -327,7 +368,19 @@ function SeatRow({ seat, seatNames, host, send, blocked }: { seat: SeatView; sea
 
 // ---------- Spiel ----------
 
-function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap; conn: RoomConnection; onLeave: () => void }) {
+function OnlineGame({
+  room,
+  map,
+  conn,
+  onLeave,
+  three,
+}: {
+  room: RoomView;
+  map: GameMap;
+  conn: RoomConnection;
+  onLeave: () => void;
+  three: boolean;
+}) {
   const { send } = conn;
   const view = room.game!;
   const [selected, setSelected] = useState<number | null>(null);
@@ -338,6 +391,16 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
   /** Einsatzleitung wählt das Feld für die Straßensperre */
   const [blockPick, setBlockPick] = useState(false);
   const running = view.status === 'running';
+  /** In der Modellstadt läuft erst die Schlussszene, dann kommt die Zeitung */
+  const [finaleDone, setFinaleDone] = useState(false);
+  useEffect(() => {
+    if (running || !three) {
+      setFinaleDone(false);
+      return;
+    }
+    const t = setTimeout(() => setFinaleDone(true), 6500);
+    return () => clearTimeout(t);
+  }, [running, three]);
   useWakeLock(running);
   // Beendete Partie in die Ewige Tabelle dieses Geräts (jede nur einmal)
   useEffect(() => {
@@ -386,6 +449,14 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
     send({ t: 'ability', action });
   };
 
+  const onTap = (id: number) => {
+    if (blockPick) {
+      if (blockTargets.includes(id)) onAbility({ kind: 'sperre', node: id });
+      return;
+    }
+    setSelected(targets.includes(id) && id !== selected ? id : null);
+  };
+
   const onTicket = (ticket: MoveTicket) => {
     if (selected === null) return;
     send({ t: 'move', move: { to: selected, ticket } });
@@ -395,7 +466,27 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
     <div className="game">
       <DeskScene subtle />
       {replay && !running ? (
-        <Reconstruction map={map} state={view} onClose={() => setReplay(false)} />
+        <Reconstruction map={map} state={view} three={three} onClose={() => setReplay(false)} />
+      ) : three ? (
+        <Suspense fallback={<div className="board board-loading">Modellstadt wird aufgebaut …</div>}>
+          <Board3D
+            map={map}
+            view={view}
+            hour={hour}
+            schatten={schattenDisplay}
+            ghostRound={lastKnownRound}
+            activeIndex={running ? view.turn : null}
+            targets={blockPick ? blockTargets : targets}
+            selected={selected}
+            route={secret ? schattenRoute(view) : undefined}
+            spotlight={lastKnown === null ? null : { node: lastKnown, key: String(lastKnownRound), show: schattenDisplay === 'ghost' }}
+            paused={confirmLeave}
+            onTap={onTap}
+          >
+            {running && <MoveTransition view={view} />}
+            {running && <Extrablatt map={map} view={view} />}
+          </Board3D>
+        </Suspense>
       ) : (
         <Board
           map={map}
@@ -409,11 +500,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
           route={secret ? schattenRoute(view) : undefined}
           recent={running}
           follow
-          onTap={(id) =>
-            blockPick
-              ? blockTargets.includes(id) && onAbility({ kind: 'sperre', node: id })
-              : setSelected(targets.includes(id) && id !== selected ? id : null)
-          }
+          onTap={onTap}
         >
           {running && <MoveTransition view={view} />}
           {running && <Extrablatt map={map} view={view} />}
@@ -471,7 +558,7 @@ function OnlineGame({ room, map, conn, onLeave }: { room: RoomView; map: GameMap
         </div>
       )}
 
-      {!running && !endClosed && (
+      {!running && !endClosed && (finaleDone || !three) && (
         <div className="overlay">
           <Newspaper
             detectivesWon={view.status === 'detectives_won'}
