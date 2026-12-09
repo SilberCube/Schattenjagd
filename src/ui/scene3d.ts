@@ -1165,6 +1165,9 @@ export class Scene3D {
     const tanHalf = Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
     const cam = this.camera.position;
     if (this.poles) this.poles.visible = !this.top;
+    // Draufsicht: Solange ein Feld gewählt werden soll, treten die übrigen Schilder zurück
+    let choosing = false;
+    for (const n of this.nodes.values()) if (n.target.visible) choosing = true;
     for (const n of this.nodes.values()) {
       const { x, y } = n.node;
       const sx = this.top ? x : x + POLE_DX;
@@ -1183,6 +1186,18 @@ export class Scene3D {
       } else {
         n.sign.position.set(sx, gy + POLE_H + h / 2 - 0.5, sz);
       }
+      (n.sign.material as THREE.SpriteMaterial).opacity = this.top && choosing && !n.target.visible ? 0.45 : 1;
+      // Zielring: von oben läge er unter dem Schild – dann wächst er, bis er gut sichtbar
+      // darum herum leuchtet, und Dächer verdecken ihn nicht
+      const ring = n.target.material as THREE.MeshBasicMaterial;
+      ring.depthTest = !this.top;
+      n.target.renderOrder = this.top ? 5 : 0;
+      let f = 1;
+      if (this.top && n.target.visible) {
+        const reach = n.occupied ? Math.hypot(w / 2, 9 + h) : Math.hypot(w, h) / 2;
+        f = Math.max(1, (reach + 5 * perPx) / 13);
+      }
+      n.target.scale.set(f, 1, f);
     }
   }
 
@@ -1356,7 +1371,9 @@ export class Scene3D {
       }
       const pulse = 0.55 + 0.45 * Math.sin(t * 4.8);
       for (const n of this.nodes.values()) {
-        if (n.target.visible) (n.target.material as THREE.MeshBasicMaterial).opacity = n.node.id === p.selected ? 1 : pulse;
+        // von oben ist der Ring das einzige Zeichen fürs Ziel: dort nie fast unsichtbar
+        const ringPulse = this.top ? 0.55 + 0.45 * pulse : pulse;
+        if (n.target.visible) (n.target.material as THREE.MeshBasicMaterial).opacity = n.node.id === p.selected ? 1 : ringPulse;
       }
     }
 
