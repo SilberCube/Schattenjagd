@@ -10,9 +10,9 @@ const INK_PAPER = inkHex('#f7f2e6');
 const INK_WATER = inkHex(COLORS.water);
 
 /** Auflösungsfaktor des vorgerenderten Hintergrunds (Kartenpixel → Bildpixel). */
-const RASTER_SCALE = 2;
+const RASTER_SCALE = 3;
 /** Bei Änderungen am Stadtbild erhöhen, damit gespeicherte Bilder ersetzt werden. */
-const CITY_VERSION = 'v4-1';
+const CITY_VERSION = 'v4-2';
 const CACHE_NAME = 'schattenjagd-stadtbild';
 
 const memo_ = new Map<string, Promise<string>>();
@@ -45,8 +45,10 @@ function renderCityImage(map: GameMap): Promise<string> {
       img.src = svgUrl;
       await img.decode();
       const canvas = document.createElement('canvas');
-      canvas.width = map.width * RASTER_SCALE;
-      canvas.height = map.height * RASTER_SCALE;
+      // iPads zeichnen keine Leinwand über ~16,7 Mio. Pixel: große eigene Karten etwas gröber
+      const scale = Math.min(RASTER_SCALE, Math.sqrt(16e6 / (map.width * map.height)));
+      canvas.width = Math.round(map.width * scale);
+      canvas.height = Math.round(map.height * scale);
       const ctx = canvas.getContext('2d');
       if (!ctx) return svgUrl;
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);

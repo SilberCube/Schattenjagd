@@ -41,8 +41,16 @@ export interface SceneProps {
   spotlight?: { node: number; key: string; show: boolean } | null;
 }
 
-/** Höhe des Haltestellenschilds über dem Boden (auf einem Mast). */
-const SIGN_Y = 36;
+/** Höhe des kurzen Haltestellenmasts (Figur ≈ 33): das Schild sitzt obendrauf. */
+const POLE_H = 14;
+/** Mast steht etwas neben der Feldmitte, damit die Figur frei steht. */
+const POLE_DX = -10;
+const POLE_DZ = -6;
+/** Schildhöhe auf dem Bildschirm (CSS-Pixel) – von weit weg wächst das Schild bis dahin mit. */
+const SIGN_PX = 21;
+/** Grenzen für den Maßstab (Welteinheiten je Texturpunkt): nah klein, weit weg nicht riesig. */
+const SIGN_MIN = 0.3;
+const SIGN_MAX = 3;
 const SCHATTEN_RED = '#ff2e4d';
 
 interface Flight {
@@ -112,8 +120,13 @@ interface Piece {
 interface NodeObj {
   node: MapNode;
   sign: THREE.Sprite;
+  /** Schildgröße in Texturpunkten (wird je Bild auf die Entfernung umgerechnet) */
   signW: number;
   signH: number;
+  /** Vergrößerung als Ziel bzw. Auswahl */
+  signK: number;
+  /** Steht eine sichtbare Figur auf dem Feld? (Draufsicht: Schild rückt nach Norden) */
+  occupied: boolean;
   target: THREE.Mesh;
   glow: THREE.Sprite;
 }
@@ -128,6 +141,17 @@ function canvasTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * Textur für Schrift (Schilder, Plaketten): hoch aufgelöst, damit sie nah dran scharf bleibt.
+ * Verkleinert nimmt die Grafikkarte die jeweils passende Mipmap-Stufe statt zwei Stufen zu
+ * mischen – das Mischen macht kleine Schrift weich.
+ */
+function textTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
+  const t = canvasTexture(c);
+  t.minFilter = THREE.LinearMipmapNearestFilter;
+  return t;
+}
+
 /** Haltestellenschild wie im Stadtplan: emailliertes Nummernschild mit Linienbändern. */
 function signTexture(id: number, types: Set<string>): { tex: THREE.CanvasTexture; w: number; h: number } {
   const digits = String(id).length;
@@ -136,7 +160,7 @@ function signTexture(id: number, types: Set<string>): { tex: THREE.CanvasTexture
   const metro = types.has('metro');
   const band = tram || metro ? 6 : 0;
   const h = 19 + band;
-  const k = 6;
+  const k = 8;
   const pad = 2;
   const c = document.createElement('canvas');
   c.width = (w + pad * 2) * k;
@@ -171,6 +195,11 @@ function signTexture(id: number, types: Set<string>): { tex: THREE.CanvasTexture
   g.fillStyle = '#1d1b18';
   g.font = "800 13.5px 'Trebuchet MS', 'Segoe UI', sans-serif";
   g.textAlign = 'center';
+  // feiner Rand in Schriftfarbe: Ziffern etwas kräftiger als der fette Schnitt allein
+  g.strokeStyle = '#1d1b18';
+  g.lineWidth = 0.7;
+  g.lineJoin = 'round';
+  g.strokeText(String(id), w / 2, 14);
   g.fillText(String(id), w / 2, 14);
   if (types.has('faehre')) {
     g.beginPath();
@@ -181,14 +210,16 @@ function signTexture(id: number, types: Set<string>): { tex: THREE.CanvasTexture
     g.lineWidth = 1.2;
     g.stroke();
   }
-  return { tex: canvasTexture(c), w: w + pad * 2, h: h + pad * 2 };
+  return { tex: textTexture(c), w: w + pad * 2, h: h + pad * 2 };
 }
 
 /** Runde Plakette mit Nummer (über dem Kopf der Figur). */
 function labelTexture(text: string, fill: string, ink: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  // 256 statt 64 Pixel: nah an der Figur ist die Plakette groß auf dem Bildschirm
+  c.width = c.height = 256;
   const g = c.getContext('2d')!;
+  g.scale(4, 4);
   g.beginPath();
   g.arc(32, 32, 27, 0, Math.PI * 2);
   g.fillStyle = fill;
@@ -201,7 +232,7 @@ function labelTexture(text: string, fill: string, ink: string): THREE.CanvasText
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, 32, 34);
-  return canvasTexture(c);
+  return textTexture(c);
 }
 
 function glowTexture(): THREE.CanvasTexture {
@@ -319,6 +350,8 @@ export class Scene3D {
   private userMoving = false;
   /** Draufsicht (senkrecht von oben, fast ohne Perspektive) */
   private top = false;
+  /** Haltestellenmasten (in der Draufsicht ausgeblendet) */
+  private poles: THREE.InstancedMesh | null = null;
   private lastSchatten: SchattenDisplay | null = null;
   /** Spielstand beim letzten update (für das Finale: Wechsel von „läuft" zu „vorbei") */
   private lastStatus: GameState['status'] | null = null;
@@ -440,7 +473,7 @@ export class Scene3D {
 
   private buildStations() {
     const discGeo = new THREE.CylinderGeometry(8, 8.6, 1.4, 24);
-    const poleGeo = new THREE.CylinderGeometry(0.7, 0.7, SIGN_Y - 6, 6);
+    const poleGeo = new THREE.CylinderGeometry(0.55, 0.55, POLE_H, 6);
     const discMat = new THREE.MeshLambertMaterial({ color: '#efe4c8' });
     const poleMat = new THREE.MeshLambertMaterial({ color: '#4a4540' });
     const discs = new THREE.InstancedMesh(discGeo, discMat, this.map.nodes.length);
@@ -449,8 +482,8 @@ export class Scene3D {
     const m = new THREE.Matrix4();
     const ringGeo = new THREE.RingGeometry(13, 17.5, 40);
     ringGeo.rotateX(-Math.PI / 2);
-    const hitGeo = new THREE.CylinderGeometry(15, 15, SIGN_Y + 12, 10);
-    hitGeo.translate(0, (SIGN_Y + 12) / 2, 0);
+    const hitGeo = new THREE.CylinderGeometry(15, 15, POLE_H + 22, 10);
+    hitGeo.translate(0, (POLE_H + 22) / 2, 0);
     const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 
     this.map.nodes.forEach((n, i) => {
@@ -458,14 +491,14 @@ export class Scene3D {
       // Scheibe liegt am Hang schräg auf (sonst steckt sie halb im Berg)
       discs.setMatrixAt(i, m.compose(new THREE.Vector3(n.x, gy + 0.9, n.y), this.tilt(n.x, n.y), new THREE.Vector3(1, 1, 1)));
       // Mast etwas neben der Feldmitte, damit die Figur frei steht
-      poles.setMatrixAt(i, m.makeTranslation(n.x - 10, gy + (SIGN_Y - 6) / 2, n.y - 6));
+      poles.setMatrixAt(i, m.makeTranslation(n.x + POLE_DX, this.h(n.x + POLE_DX, n.y + POLE_DZ) + POLE_H / 2, n.y + POLE_DZ));
       const types = new Set(this.map.adjacency[n.id].map((c) => c.transport));
       const { tex, w, h } = signTexture(n.id, types);
       const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
-      const signW = w * 0.62;
-      const signH = h * 0.62;
-      sign.scale.set(signW, signH, 1);
-      sign.position.set(n.x - 10, gy + SIGN_Y, n.y - 6);
+      const signW = w;
+      const signH = h;
+      sign.scale.set(signW * SIGN_MIN, signH * SIGN_MIN, 1);
+      sign.position.set(n.x + POLE_DX, gy + POLE_H, n.y + POLE_DZ);
       sign.userData.node = n.id;
       const target = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false }));
       target.position.set(n.x, gy + 2, n.y);
@@ -480,8 +513,9 @@ export class Scene3D {
       hit.userData.node = n.id;
       this.scene.add(sign, target, glow, hit);
       this.hits.push(hit, sign);
-      this.nodes.set(n.id, { node: n, sign, signW, signH, target, glow });
+      this.nodes.set(n.id, { node: n, sign, signW, signH, signK: 1, occupied: false, target, glow });
     });
+    this.poles = poles;
     this.scene.add(discs, poles);
   }
 
@@ -622,8 +656,8 @@ export class Scene3D {
       const isTarget = targets.has(id);
       n.target.visible = isTarget;
       (n.target.material as THREE.MeshBasicMaterial).color.set(activeColor);
-      const k = p.selected === id ? 1.5 : isTarget ? 1.25 : 1;
-      n.sign.scale.set(n.signW * k, n.signH * k, 1);
+      n.signK = p.selected === id ? 1.5 : isTarget ? 1.25 : 1;
+      n.occupied = view.players.some((pl, i) => pl.position === id && (i !== 0 || p.schatten !== 'hidden'));
     }
 
     this.syncBlocks(view);
@@ -1121,6 +1155,37 @@ export class Scene3D {
     return new THREE.Vector3(t.x, d, t.z + d * 0.002);
   }
 
+  /**
+   * Haltestellenschilder: nah dran klein auf dem kurzen Mast, von weit weg wachsen sie bis zu
+   * einer festen Bildschirmgröße mit. In der Draufsicht liegen sie mittig auf der Station
+   * (ohne Mast); steht dort eine Figur, rücken sie nach Norden über sie hinaus.
+   */
+  private placeSigns() {
+    const px = this.renderer.domElement.clientHeight || 1;
+    const tanHalf = Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
+    const cam = this.camera.position;
+    if (this.poles) this.poles.visible = !this.top;
+    for (const n of this.nodes.values()) {
+      const { x, y } = n.node;
+      const sx = this.top ? x : x + POLE_DX;
+      const sz = this.top ? y : y + POLE_DZ;
+      const gy = this.h(sx, sz);
+      const dist = Math.hypot(cam.x - sx, cam.y - gy - POLE_H, cam.z - sz);
+      // Welteinheiten je Bildschirmpixel in dieser Entfernung
+      const perPx = (2 * dist * tanHalf) / px;
+      const s = Math.min(SIGN_MAX, Math.max(SIGN_MIN, (SIGN_PX * perPx) / n.signH)) * n.signK;
+      const w = n.signW * s;
+      const h = n.signH * s;
+      n.sign.scale.set(w, h, 1);
+      if (this.top) {
+        // flach über der Station; mit Figur darauf ein Stück nach Norden (oben)
+        n.sign.position.set(x, gy + 36, n.occupied ? y - 9 - h / 2 : y);
+      } else {
+        n.sign.position.set(sx, gy + POLE_H + h / 2 - 0.5, sz);
+      }
+    }
+  }
+
   /** Draufsicht an/aus: Kamera fährt senkrecht nach oben bzw. zurück hinter die Figur. */
   setTopView(on: boolean) {
     if (on === this.top) return;
@@ -1276,6 +1341,8 @@ export class Scene3D {
     // Kamera nie unter das Gelände (Berg der Felsenburg, Hügel der Nebelinsel)
     const ground = this.h(this.camera.position.x, this.camera.position.z) + 14;
     if (this.camera.position.y < ground) this.camera.position.y = ground;
+
+    this.placeSigns();
 
     // Figur am Zug wippt, Ziele pulsieren
     if (p) {
