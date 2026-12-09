@@ -1001,8 +1001,10 @@ export class Scene3D {
     const k = this.dark;
     const mat = piece.solid[0] as THREE.MeshStandardMaterial;
     const schatten = piece.mist !== null;
-    // Schatten: tagsüber dunkelrotes Glimmen, nachts kräftiger; Detektive: eigene Farbe
-    mat.emissive.set(schatten ? '#3a0710' : '#000000').lerp(piece.glowColor, k * (schatten ? 0.35 : 0.55));
+    // Schatten: tagsüber dunkelrotes Glimmen, nachts dunkler – eine dunkle Gestalt vor rotem Lichthof;
+    // Detektive leuchten nachts in ihrer eigenen Farbe
+    if (schatten) mat.emissive.set('#3a0710').lerp(new THREE.Color('#0c0204'), k);
+    else mat.emissive.set('#000000').lerp(piece.glowColor, k * 0.55);
     (piece.ghost as THREE.MeshStandardMaterial).emissive.copy(piece.glowColor).multiplyScalar(0.25 + 0.4 * k);
     piece.halo.visible = k > 0.05;
     (piece.halo.material as THREE.SpriteMaterial).opacity = Math.min(1, k) * (schatten ? 0.55 : 0.75);
