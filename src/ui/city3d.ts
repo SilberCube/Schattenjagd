@@ -24,6 +24,7 @@ import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
 import { buildRoads } from './roads3d';
 import { contactShadeTexture, noShade } from './contactShade';
+import { buildDiorama, DIORAMA_BOTTOM } from './diorama3d';
 import { ferryRoute, resample } from './waterway';
 import { heightOf, isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
@@ -1257,27 +1258,6 @@ function castle(map: GameMap, hf: HeightFn): THREE.Group | null {
   return g;
 }
 
-/** Seitenwände der Modellplatte vom Geländerand hinunter zum Sockel (sonst sähe man unter den Berg). */
-function skirt(map: GameMap, hf: HeightFn): THREE.Mesh {
-  const b = new Builder();
-  const W = map.width;
-  const H = map.height;
-  const col = '#7a6446';
-  const n = 80;
-  const side = (p: (t: number) => [number, number], out: V3) => {
-    for (let i = 0; i < n; i++) {
-      const [x0, z0] = p(i / n);
-      const [x1, z1] = p((i + 1) / n);
-      b.quad([x0, -2, z0], [x1, -2, z1], [x1, hf(x1, z1), z1], [x0, hf(x0, z0), z0], col, out);
-    }
-  };
-  side((t) => [t * W, 0], [0, 0, -1]);
-  side((t) => [t * W, H], [0, 0, 1]);
-  side((t) => [0, t * H], [-1, 0, 0]);
-  side((t) => [W, t * H], [1, 0, 0]);
-  return b.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
-}
-
 export interface City3D {
   group: THREE.Group;
   /** Geländehöhe an einer Kartenstelle */
@@ -1340,11 +1320,18 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
 
   // Sockel: die Karte liegt wie eine Modellplatte auf dem Schreibtisch
   const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(map.width + 24, 18, map.height + 24),
+    new THREE.BoxGeometry(map.width + 24, 6, map.height + 24),
     new THREE.MeshLambertMaterial({ color: '#6f5a40' }),
   );
   // Oberseite deutlich unter dem Boden – sonst flimmern Boden und Sockel bei großem Abstand ineinander
-  slab.position.set(map.width / 2, -11, map.height / 2);
+  slab.position.set(map.width / 2, DIORAMA_BOTTOM - 3, map.height / 2);
+  // Schnittkante am Kartenrand: Erdschichten, Fels und Wasser im Querschnitt bis hinunter zur Platte
+  const md = mask.getContext('2d')!.getImageData(0, 0, mask.width, mask.height).data;
+  const diorama = buildDiorama(map, hf, (x, y) => {
+    const mx = Math.min(mask.width - 1, Math.max(0, Math.floor((x / map.width) * mask.width)));
+    const my = Math.min(mask.height - 1, Math.max(0, Math.floor((y / map.height) * mask.height)));
+    return md[(my * mask.width + mx) * 4] > 127;
+  });
   slab.receiveShadow = true;
 
   // Wo ein Wahrzeichen steht, entfallen die einfachen Klötze und Bäume des Generators
@@ -1395,8 +1382,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   // Kontaktschatten erst jetzt: Häuser und Bäume stehen fest (Wahrzeichen und Kleinkram haben Platz geschaffen)
   groundU.uAo.value = contactShadeTexture(map, parts.boxes, parts.trees);
   group.add(...buildRoads(map, hf, tex, groundU.uAo.value));
-  group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...(plants?.objects ?? treeMeshes(parts.trees, hf)), ...transitMeshes(map, hf));
-  if (!flat) group.add(skirt(map, hf));
+  group.add(ground, slab, diorama, houses.mesh, windows.mesh, ...lamps.objects, ...(plants?.objects ?? treeMeshes(parts.trees, hf)), ...transitMeshes(map, hf));
   // Die einfache Burg nur, wenn das Blender-Modell nicht geladen hat
   const fort = marks.models.has('burg') || marks.models.has('ruine') ? null : castle(map, hf);
   if (fort) group.add(fort);
