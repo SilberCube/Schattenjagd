@@ -136,7 +136,10 @@ try {
       s.controls.target.set(tx, ty, tz);
       s.camera.position.set(tx + Math.cos(p) * Math.sin(y) * d, ty + Math.sin(p) * d, tz + Math.cos(p) * Math.cos(y) * d);
       s.camera.lookAt(s.controls.target); s.controls.update(); return true; })()`);
-    if (opt.eval) await js(opt.eval);
+    if (opt.eval) {
+      const r = await js(opt.eval);
+      if (r !== true && r !== undefined && r !== null) console.log(`eval: ${JSON.stringify(r)}`);
+    }
     // Verteilung nah/fern braucht ein paar Bilder; Tageszeit direkt vor dem Foto (das Spiel setzt sie sonst zurück)
     await sleep(1200);
     const perf = await js(`new Promise(res => { const s = window.__szene; s.applyDaytime?.(${hour}); let n = 0; const t0 = performance.now();

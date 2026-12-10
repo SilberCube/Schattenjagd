@@ -95,6 +95,21 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     items.push({ kind, m, color, flat: true, x, y, z });
   };
 
+  /** Liegt der Punkt in einem (gedrehten) Hauskörper? Für Erker: nur dort, wo vor der Tür Platz ist. */
+  const insideHouse = (px: number, pz: number, self: number) =>
+    boxes.some((b, j) => {
+      if (j === self) return false;
+      const dx = px - b.cx;
+      const dz = pz - b.cy;
+      if (Math.abs(dx) > b.w + b.d || Math.abs(dz) > b.w + b.d) return false;
+      const c = Math.cos(b.ang);
+      const s = Math.sin(b.ang);
+      return Math.abs(dx * c + dz * s) <= b.w / 2 && Math.abs(-dx * s + dz * c) <= b.d / 2;
+    });
+  /** Freier Blick auf die Wand: bis 10 Einheiten vor dem Punkt kein anderes Haus */
+  const openFront = (x: number, z: number, nx: number, nz: number, self: number) =>
+    [2.5, 5, 7.5, 10].every((t) => !insideHouse(x + nx * t, z + nz * t, self));
+
   boxes.forEach((box, i) => {
     const u = hash(box.cx, box.cy);
     const wall = box.roof.wall;
@@ -129,7 +144,7 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     // er reicht vom ersten bis zum vorletzten Obergeschoss, das Dach bleibt unter der Traufe
     const { rows, cellH } = info.storeys(box.H * info.scale);
     const entry = slots.find((s) => s.door);
-    const erker = pitched && PLAIN.has(wall) && !shop && rows >= 3 && !!entry && entry.cols >= 3 && hash(box.cx, box.cy, 12) < 0.3 ? entry : null;
+    const erker = pitched && PLAIN.has(wall) && !shop && rows >= 3 && !!entry && entry.cols >= 3 && hash(box.cx, box.cy, 12) < 0.45 && openFront(entry.x, entry.z, entry.nx, entry.nz, i) ? entry : null;
     for (const s of slots) {
       if (erker && s.wall === erker.wall && s.col === erker.col && s.row >= 1 && s.row <= rows - 2) continue;
       if (s.door) {
