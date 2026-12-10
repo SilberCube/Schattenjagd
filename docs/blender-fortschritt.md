@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 20:33
+Zuletzt aktiv: 2026-12-10 20:42
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -40,8 +40,8 @@ Status: FREI
 - [x] Häuser Stufe 2, Teil 1: Feinmuster im Shader (houseDetail in city3d.ts, Attribut aSurf): Dachziegelreihen, Backstein mit Fugen, Sockelquader, fleckiger Putz, Kies auf Flachdächern
 - [x] Realismus 1. Stufe (Wunsch 2026-12-10: „hyperrealistisch“, weg vom Dreiecks-Look): Boden-Shader ersetzt die Papierfläche durch Wiese/Erde/Sand/Fels (fbm-Rauschen, Fels nach Hangneigung und Höhe), Ortsnamen ohne Papier-Hof; Bäume und Büsche als Laubkarten mit gezeichnetem Blatt-/Nadel-/Rindenatlas (src/ui/treeCards.ts, prozedural statt Blender – schneller anzupassen), Felsen mit glatten Normalen. Messung Übersicht Felsenburg: ~1 Mio. Dreiecke inkl. Schatten, 132 Zeichenaufrufe
 - [x] Offen bei Wahrzeichen: Rennbahn (Tribüne, Zäune, Zielrichterturm; tools/blender/wahrzeichen4.py), Containerhafen-Container, Moor-Steg, Felswände (props.py felswand_a/b/c, props3d cliffs())
-- [~] Kleinteile: erledigt Laternen (gusseisern, ab Stufe 1), Bänke, Marktstände, Bootsverleih am Parksee (Steg + Ruderboote). Offen: Brücken, Kaimauern, Zäune, Boote an weiteren Ufern (Felsenburg-See)
-- [ ] Materialien & Licht
+- [~] Kleinteile: erledigt Laternen (gusseisern, ab Stufe 1), Bänke, Marktstände, Bootsverleih am Parksee (Steg + Ruderboote). Ruderboote auf dem Klarsee (Felsenburg, lakeBoats in landmarks3d.ts). Offen: Brücken, Kaimauern, Zäune
+- [~] Materialien & Licht: Sonnenlauf erledigt (src/ui/sunPath3d.ts: Sonne wandert mit der Spieluhr, 13 Uhr = altes festes Licht, abends tief/golden mit langen Schatten, nachts Mondlicht von 38°), Himmelslicht kühler (#e9eef8), Bodenlicht erdig, Schattenkanten weicher (shadow.radius 2). Offen: Fassaden-Materialien, ggf. Umgebungslicht für Modelle
 - [ ] Leistung prüfen, Nachher-Bilder
 
 ## Freigegebene Modellpakete
@@ -56,6 +56,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
 
 ## Protokoll
+- 2026-12-10 20:43 (geplanter Auftrag): Sonnenlauf + kühleres Himmelslicht + weichere Schatten (e4c4023), Ruderboote auf dem Klarsee (d439780, 2 am Strandbad-Steg + 8 draußen, Abstand zu Fährkurven ≥ 26 und Anlegern ≥ 22). Dev-Server-Start wieder abgelehnt → NICHT im Browser gesehen, nur Tests/Build. Am Tablet prüfen: Gesamtfarbe (wirkt das Himmelslicht zu kühl? sonst SKY_LIGHT in scene3d.ts wärmer), Abendschatten (ab ~19 Uhr lang; bei Streifen/Flimmern MIN_EL in sunPath3d.ts anheben), Schattenkörnung durch radius 2.
 - 2026-12-10 20:30 (geplanter Auftrag): Moor-Steg fertig committet (lag uncommittet von der vorigen Sitzung), Rennbahn aus Blender, Felswände in Felsenburg, gusseiserne Laternen, Bootsverleih am Parksee, Blumenkästen. Alles NUR per Blender-Vorschau und rechnerisch geprüft – Start des Dev-Servers wurde abgelehnt. Am Tablet/Browser prüfen: Felswände (Lage an der Kante, Fallhöhe 6–29), Rennbahn-Tribüne nördlich außerhalb der Zone (Klotz bei 1205/155 entfällt), Laternen-Dreiecke (246 je Laterne, Stufe 0 weiter einfache Form). Um 20:28 lief parallel eine andere Sitzung auf demselben Branch (Commit a8914ea, uncommittete Änderung an treeCards.ts) – deshalb hier aufgehört; deren Änderungen nicht angefasst.
 - 2026-12-10 19:17: Gras, Blumenbeete, Gartenhecken, Ufer-Schilf eingebaut. NICHT im Browser angesehen (Dev-Server durfte in dieser Sitzung nicht starten, im Ordner lief einer aus einem anderen Chat) – nur rechnerisch geprüft: Nebelhafen ~2400 Gras, ~1800 Blumen, ~980 Heckenstücke, 180 Schilf; Nebelinsel 620/930/870/770; Felsenburg 1290/2100/1320/410. Dreiecke aller Vegetation in grober Fassung 362k/125k/342k (vorher ohne Neues ca. 60–90k weniger). Blumenbeete nach der ersten Zählung halbiert (wirkten zu dicht); Gartenhecken benachbarter Gärten werden nicht doppelt gesetzt.
 - 2026-12-10 19:10 (Uhr laut date): Laubkarten-Rückseiten repariert (Ersetzung von faceDirection griff ins Leere, weil normal_fragment_begin noch als #include dastand → schwarze Ränder an Kronen; Bilder vorher/nachher-laubkarten-rueckseite.jpg). Schilf (Moor, Parksee), Wasserfarbe, Hecken um Friedhöfe. Hinweis: Vite lieferte einmal eine halbfertige treeCards.ts aus (zwischen zwei Edits gelesen) → 3D fiel still auf 2D zurück; touch auf die Datei half. Beim lokalen Test ist schattenjagd.grafik=0, d. h. nur grobe Fassungen sichtbar – grobe Fassungen müssen allein gut aussehen. Grabsteine (props) waren in Stufe 0 nicht zu sehen – prüfen, ob gewollt.
@@ -72,5 +73,6 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Zuerst im Browser ansehen (Stufe 0 und 2): Blumenbeete/Gras/Gartenhecken in einem Villenviertel (Nebelhafen), Ufer-Schilf am Felsenburg-See und an der Nebelinsel-Bucht – Dichte, Größen (GRASS_SCALE 1,9, FLOWER_SCALE 2,2, GARDEN_HEDGE_SCALE 2,3 in vegetation3d.ts) und Farben der Blüten prüfen, ggf. nachjustieren. Danach: Felder/Weinberge, Häuserfassaden realistischer (Putzfarben, Fensterglas mit Spiegelung). Nutzerentscheidung 2026-12-10: Häuser und Licht realistisch machen (Fassaden, Fenster, Dächer; Sonnenlicht, weiche Schatten, Umgebungslicht/Farbstimmung), Himmel weglassen. Leistung am Tablet prüfen lassen.
-Weitere Kleinteile danach: Brücken-Geländer/Kaimauern, Zäune, Boote am Felsenburg-See, Dachrinnen/Erker. Hinweis Herzschlag: um 20:30 auf AKTIV gelassen, weil gerade eine andere Sitzung auf dem Branch arbeitet – diese Sitzung bitte beim Aufhören auf FREI setzen.
+Wichtig: Die letzten Sitzungen konnten den Dev-Server nicht starten – Sonnenlauf, kühleres Himmelslicht, Klarsee-Boote, Laternen, Rennbahn, Felswände sind ungesehen. Wenn ein Browser-Test möglich ist, zuerst diese ansehen.
+Zuerst im Browser ansehen (Stufe 0 und 2): Blumenbeete/Gras/Gartenhecken in einem Villenviertel (Nebelhafen), Ufer-Schilf am Felsenburg-See und an der Nebelinsel-Bucht – Dichte, Größen (GRASS_SCALE 1,9, FLOWER_SCALE 2,2, GARDEN_HEDGE_SCALE 2,3 in vegetation3d.ts) und Farben der Blüten prüfen, ggf. nachjustieren. Danach (Getreidefelder, Putztöne und spiegelndes Fensterglas sind schon erledigt): Weinberge an Felsenburg-Südhängen, Fassaden weiter (Erker, Dachrinnen, Hausnummern), Licht weiter (z. B. Umgebungslicht für Blender-Modelle). Nutzerentscheidung 2026-12-10: Häuser und Licht realistisch machen (Fassaden, Fenster, Dächer; Sonnenlicht, weiche Schatten, Umgebungslicht/Farbstimmung), Himmel weglassen. Leistung am Tablet prüfen lassen.
+Weitere Kleinteile danach: Brücken-Geländer/Kaimauern, Zäune. 
