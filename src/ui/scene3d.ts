@@ -76,7 +76,9 @@ interface Flight {
 const SUN_DIST = 1160;
 /** Sonnenfarbe mittags und bei tiefer Sonne; Himmels- und Bodenlicht (kühl von oben, warm-erdig von unten) */
 const SUN_NOON = new THREE.Color('#fff3dc');
-const SUN_LOW = new THREE.Color('#ffc078');
+const SUN_LOW = new THREE.Color('#ffb066');
+/** Himmelslicht bei tiefer Sonne: warmer Abendhimmel statt kühlem Mittagsblau */
+const SKY_LOW = new THREE.Color('#f2d9c0');
 const SKY_LIGHT = '#e9eef8';
 const GROUND_LIGHT = '#665640';
 /** Stufen, in denen der Schattenausschnitt wächst oder schrumpft. */
@@ -1000,13 +1002,14 @@ export class Scene3D {
     // Bei Regen etwas trüber
     const rain = this.weather?.rainAt(hour ?? 12) ?? 0;
     this.weather?.set(rain);
-    this.hemiBase = 1.25 * (1 - 0.55 * night) * (1 - 0.18 * rain);
+    // tiefe Sonne: weniger Himmelslicht (mehr Kontrast, längere sichtbare Schatten)
+    this.hemiBase = 1.25 * (1 - 0.55 * night) * (1 - 0.18 * rain) * (1 - 0.22 * sun.warm);
     this.hemi.intensity = this.hemiBase;
     this.sun.intensity *= 1 - 0.55 * rain;
     const ground = this.city?.group.getObjectByName('ground') as THREE.Mesh | undefined;
     // nasse Straßen: Boden etwas dunkler und kühler
     if (ground) (ground.material as THREE.MeshLambertMaterial).color.setRGB(1 - 0.16 * (this.weather?.wet ?? 0), 1 - 0.13 * (this.weather?.wet ?? 0), 1 - 0.06 * (this.weather?.wet ?? 0));
-    this.hemi.color.set(SKY_LIGHT).lerp(tint, Math.min(1, sky.tintOpacity * 1.4));
+    this.hemi.color.set(SKY_LIGHT).lerp(SKY_LOW, sun.warm * 0.7).lerp(tint, Math.min(1, sky.tintOpacity * 1.4));
     for (const n of this.nodes.values()) {
       n.glow.visible = sky.lamps > 0.05;
       (n.glow.material as THREE.SpriteMaterial).opacity = sky.lamps * 0.85;
