@@ -2,7 +2,8 @@
  * Wahrzeichen der Modellstadt aus Blender (tools/blender/wahrzeichen.py → public/models/*.glb):
  * Dom und Rathaus am Marktplatz, Speicher und Kräne am Containerhafen, Dampfer und Kutter auf See;
  * dazu (tools/blender/wahrzeichen2.py) Hauptbahnhof, Universität, Stadion, Festwiese mit Riesenrad und
- * Karussell, Windmühlen und Friedhofskapellen – auf allen Karten, wo es diese Orte gibt.
+ * Karussell, Windmühlen und Friedhofskapellen; (wahrzeichen3.py) Burgen, Burgruine, Kloster, Strandbad
+ * und Fischerhafen – auf allen Karten, wo es diese Orte gibt.
  * Reine Kulisse – Felder, Straßen und Regeln bleiben unberührt. Wo ein Wahrzeichen steht, fallen
  * die einfachen Klötze des Stadtgenerators weg; lädt ein Modell nicht, bleiben sie stehen.
  */
@@ -22,6 +23,8 @@ interface Placement {
   rot: number;
   /** Rechteck [x0, y0, x1, y1]: Häuser und Bäume des Generators, deren Mitte hier liegt, entfallen */
   clear?: [number, number, number, number];
+  /** Vergrößerung (Standard 1) */
+  scale?: number;
   /** Schwimmt auf dem Wasser (schaukelt leicht) */
   float?: boolean;
   /** Rauch aus dieser Stelle (Modellkoordinaten, y nach oben) */
@@ -48,6 +51,23 @@ function zonePlaces(z: Zone): Placement[] {
       return [{ model: 'stadion', x: cx, y: cy, rot: 0, clear: bounds }];
     case 'muehle':
       return [{ model: 'muehle', x: cx, y: cy, rot: 0, clear: [cx - 12, cy - 12, cx + 12, cy + 12], spin: { model: 'muehle_fluegel', at: [-5.6, 20.2, 0], axis: 'x', speed: 0.45 } }];
+    case 'burg': {
+      // Mauerring wie im Stadtplan: Mitte leicht nordwestlich der Zonenmitte
+      const x = cx - 6;
+      const y = cy - 12;
+      return [{ model: 'burg', x, y, rot: 0, scale: 1.3, clear: [x - 45, y - 32, x + 45, y + 32] }];
+    }
+    case 'ruine':
+      return [{ model: 'ruine', x: cx, y: cy, rot: 0, clear: [cx - 36, cy - 26, cx + 36, cy + 26] }];
+    case 'kloster':
+      return [{ model: 'kloster', x: cx, y: cy, rot: 0, clear: bounds }];
+    case 'strandbad':
+      return [{ model: 'strandbad', x: cx, y: cy, rot: 0, clear: bounds }];
+    case 'fischerhafen':
+      return [
+        { model: 'fischerhafen', x: cx, y: cy, rot: 0, clear: bounds },
+        { model: 'kutter_blau', x: cx + 30, y: b.maxY + 16, rot: Math.PI / 2 + 0.1, float: true },
+      ];
     case 'friedhof':
       return [{ model: 'kapelle', x: cx, y: cy, rot: 0, clear: [cx - 9, cy - 14, cx + 9, cy + 8] }];
     case 'kirmes': {
@@ -134,6 +154,8 @@ export interface Landmarks {
   group: THREE.Group;
   /** Rechtecke, in denen die Generator-Klötze entfallen */
   clears: [number, number, number, number][];
+  /** Namen der Modelle, die geladen und aufgestellt wurden */
+  models: Set<string>;
   /** Rauchquellen in Weltkoordinaten (Dampferschornstein) */
   smoke: THREE.Vector3[];
   setLight(k: number): void;
@@ -148,6 +170,7 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
   const group = new THREE.Group();
   group.name = 'landmarks';
   const clears: Landmarks['clears'] = [];
+  const models = new Set<string>();
   const smoke: THREE.Vector3[] = [];
   const floats: { obj: THREE.Object3D; y: number; phase: number }[] = [];
   const spins: { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; speed: number; phase: number; gondolas: THREE.Object3D[] }[] = [];
@@ -167,6 +190,8 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
     const y = p.float ? 0 : hf(p.x, p.y);
     obj.position.set(p.x, y, p.y);
     obj.rotation.y = p.rot;
+    if (p.scale) obj.scale.setScalar(p.scale);
+    models.add(p.model);
     obj.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
       if (m?.name.startsWith('glow')) glow.add(m);
@@ -203,6 +228,7 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
   return {
     group,
     clears,
+    models,
     smoke,
     setLight(k: number) {
       for (const m of glow) {

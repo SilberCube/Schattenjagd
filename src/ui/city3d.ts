@@ -1059,7 +1059,8 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   group.add(...buildRoads(map, hf, tex));
   group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...(plants?.objects ?? treeMeshes(parts.trees, hf)), ...transitMeshes(map, hf));
   if (!flat) group.add(skirt(map, hf));
-  const fort = castle(map, hf);
+  // Die einfache Burg nur, wenn das Blender-Modell nicht geladen hat
+  const fort = marks.models.has('burg') || marks.models.has('ruine') ? null : castle(map, hf);
   if (fort) group.add(fort);
   if (tower) group.add(tower.group);
   group.add(marks.group);
