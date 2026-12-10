@@ -11,7 +11,7 @@ import type { GameMap, Zone } from '../game';
 import type { CityBox, CityTree } from './cityGenerator';
 
 import { loadShapes } from './glbShapes';
-import { at, curveOf, tramTracks } from './transitGeometry';
+import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
 import { ferryRoute, resample } from './waterway';
 import type { HeightFn } from './terrain3d';
@@ -46,6 +46,8 @@ export interface Props {
   replaced: Set<CityBox>;
   /** Stufe 0 ohne Kleinkram */
   setDetail(q: number): void;
+  /** Bewegung je Bild (Bojen schaukeln in der Dünung) */
+  tick(now: number): void;
 }
 
 const GRAVES = ['grabstein_grau', 'grabstein_hell', 'grabstein_sand', 'grabkreuz', 'grabplatte'];
@@ -373,6 +375,17 @@ export function catenary(map: GameMap, hf: HeightFn): { spots: Spot[]; wire: num
 export function buoys(map: GameMap): Spot[] {
   const geo = geoOf(map);
   const out: Spot[] = [];
+  // nicht auf oder dicht neben Brücken: Straßen fein abgetastet
+  const road: [number, number][] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
+    const n = Math.max(4, Math.ceil(len / 3));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push([p.x, p.y]);
+    }
+  }
+  const nearRoad = (x: number, y: number) => road.some(([rx, ry]) => Math.abs(rx - x) < 12 && Math.abs(ry - y) < 12 && Math.hypot(rx - x, ry - y) < 12);
   for (const e of map.edges.filter((x) => x.transport === 'faehre')) {
     const pts = resample(ferryRoute(map, e).water, 5);
     let cum = 0;
@@ -389,7 +402,7 @@ export function buoys(map: GameMap): Spot[] {
       for (const side of [1, -1]) {
         const x = b.x - (dy / l) * 11 * side;
         const y = b.y + (dx / l) * 11 * side;
-        if (!inWaterOf(geo, [x, y], -6)) continue;
+        if (!inWaterOf(geo, [x, y], -6) || nearRoad(x, y)) continue;
         if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 20)) continue;
         out.push({ kind: side > 0 ? 'boje_rot' : 'boje_gruen', x, y, rot: hash(x, y, 9) * 6.28 });
       }
@@ -444,6 +457,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
   const objects: THREE.InstancedMesh[] = [];
+  // Bojen: Lage merken, damit sie je Bild schaukeln können
+  const floating: { mesh: THREE.InstancedMesh; i: number; pos: THREE.Vector3; rot: number; ph: number }[] = [];
   for (const [kind, list] of byKind) {
     const mesh = new THREE.InstancedMesh(shapes.get(kind)!, material, list.length);
     mesh.name = `props-${kind}`;
@@ -455,6 +470,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
       else scl.setScalar(s.scale ?? 1);
       mesh.setMatrixAt(i, m.compose(pos, q, scl));
       if (s.color) mesh.setColorAt(i, col.set(s.color));
+      if (kind.startsWith('boje')) floating.push({ mesh, i, pos: pos.clone(), rot: s.rot, ph: hash(s.x, s.y, 17) * 6.28 });
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = true;
@@ -478,6 +494,20 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     clears: [...(stallsLoaded ? clears : []), ...free],
     treeClears: free,
     replaced: byKind.has('container') ? cont.replaced : new Set(),
+    tick(now: number) {
+      if (!floating.length) return;
+      const t = now / 1000;
+      const e = new THREE.Euler();
+      for (const b of floating) {
+        // langsames Kippen in zwei Richtungen und leichtes Auf und Ab
+        e.set(Math.sin(t * 1.1 + b.ph) * 0.13, b.rot, Math.sin(t * 0.83 + b.ph * 1.3) * 0.11, 'YXZ');
+        q.setFromEuler(e);
+        pos.copy(b.pos);
+        pos.y += Math.sin(t * 1.4 + b.ph * 0.7) * 0.18 - 0.05;
+        b.mesh.setMatrixAt(b.i, m.compose(pos, q, scl.setScalar(1)));
+        b.mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
     setDetail(level: number) {
       // Container ersetzen Klötze und bleiben daher auch in Stufe 0 stehen
       for (const o of objects) o.visible = level > 0 || o.name === 'props-container' || o.name === 'props-metro_eingang' || o.name === 'props-wartehaeuschen';

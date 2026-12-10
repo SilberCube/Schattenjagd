@@ -3,6 +3,8 @@ import { FELSENBURG, NEBELHAFEN, NEBELINSEL, PARK_LAKE, geoOf } from '../game';
 import { floatingPlaces } from './landmarks3d';
 import { inWaterOf } from '../game/geography';
 import { ferryRoute, resample } from './waterway';
+import { buoys } from './props3d';
+import { at, roadCurves } from './transitGeometry';
 
 describe('Wasserwege der Fähre', () => {
   for (const map of [NEBELHAFEN, NEBELINSEL, FELSENBURG]) {
@@ -41,6 +43,23 @@ describe('Schwimmende Kulissen-Boote', () => {
           if (!wet(x, y)) problems.push(`${b.model} bei ${Math.round(b.x)},${Math.round(b.y)}`);
       }
       expect([...new Set(problems)]).toEqual([]);
+    });
+  }
+});
+
+describe('Fahrwasser-Tonnen', () => {
+  for (const map of [NEBELHAFEN, NEBELINSEL, FELSENBURG]) {
+    const geo = geoOf(map);
+    it(`${geo.id}: Tonnen schwimmen im Wasser und nicht auf Brücken`, () => {
+      const road: [number, number][] = [];
+      for (const { cv } of roadCurves(map).values()) for (let k = 0; k <= 200; k++) {
+        const p = at(cv, k / 200);
+        road.push([p.x, p.y]);
+      }
+      const problems = buoys(map)
+        .filter((b) => !inWaterOf(geo, [b.x, b.y], 0) || road.some(([x, y]) => Math.hypot(x - b.x, y - b.y) < 9))
+        .map((b) => `${b.kind} bei ${Math.round(b.x)},${Math.round(b.y)}`);
+      expect(problems).toEqual([]);
     });
   }
 });

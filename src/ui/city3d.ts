@@ -2065,6 +2065,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
         kit?.update(camera, now);
       }
       groundU.uTime.value = (now / 1000) % 3600;
+      props?.tick(now);
       // Pflanzen wiegen sich im selben Wind, der den Rauch treibt
       const wind = windAt(now);
       cardWind.uTime.value = (now / 1000) % 3600;
