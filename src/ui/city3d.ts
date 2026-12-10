@@ -1364,6 +1364,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     storeys,
     roofTop: (box) => footing(box, hf).top + box.H * HOUSE_SCALE,
     roofColor: (i) => shadeHex(inkHex(parts.boxes[i].roof.color, 0.45), 0.94 + hash(i + 17) * 0.12),
+    wallColor: (i) => {
+      const w = parts.boxes[i].roof.wall;
+      return PLASTER_WALLS.has(w) ? shadeHex(PLASTER_3D[Math.floor(hash(i + 29) * PLASTER_3D.length)], 0.9) : inkHex(w, 0.45);
+    },
     scale: HOUSE_SCALE,
     eave: EAVE,
   }, hf);

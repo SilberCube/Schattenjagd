@@ -1,8 +1,8 @@
 /**
  * Häuser-Baukasten aus Blender (tools/blender/hauskit.py → public/models/hauskit.glb):
  * Fensterrahmen mit Bank und Sturz, Fensterläden, Bogenstürze an Backsteinhäusern, Fachwerk,
- * Haustüren mit Treppe, Ladentüren mit Markise, Dachgauben, Balkone, Blumenkästen sowie Dachrinnen
- * mit Fallrohren an den Traufen der Satteldächer.
+ * Haustüren mit Treppe, Ladentüren mit Markise, Dachgauben, Balkone, Blumenkästen, Erker sowie
+ * Dachrinnen mit Fallrohren an den Traufen der Satteldächer.
  *
  * Die Häuser selbst baut city3d.ts; die Teile sitzen auf demselben Fensterraster wie das
  * Nachtlicht. Nur in der Nähe der Kamera (aus der Ferne sieht man sie ohnehin nicht) – je Teil ein
@@ -33,6 +33,8 @@ export interface HouseInfo {
   roofTop(box: CityBox): number;
   /** Dachfarbe wie im Hauskörper */
   roofColor(i: number): string;
+  /** Wandfarbe wie im Hauskörper (für Erker) */
+  wallColor(i: number): string;
   scale: number;
   /** Dachüberstand an der Traufe (wie EAVE in city3d.ts) */
   eave: number;
@@ -123,7 +125,13 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     const flowers = pitched && PLAIN.has(wall) && win !== 'fenster_modern' && hash(box.cx, box.cy, 8) < 0.35;
     // Balkone an manchen Neubauten
     const balconies = !pitched && !BRICK.has(wall) && hash(box.cx, box.cy, 4) < 0.5;
+    // Erker über der Haustür mancher Altbauten ab drei Geschossen (nicht über Läden mit Markise);
+    // er reicht vom ersten bis zum vorletzten Obergeschoss, das Dach bleibt unter der Traufe
+    const { rows, cellH } = info.storeys(box.H * info.scale);
+    const entry = slots.find((s) => s.door);
+    const erker = pitched && PLAIN.has(wall) && !shop && rows >= 3 && !!entry && entry.cols >= 3 && hash(box.cx, box.cy, 12) < 0.3 ? entry : null;
     for (const s of slots) {
+      if (erker && s.wall === erker.wall && s.col === erker.col && s.row >= 1 && s.row <= rows - 2) continue;
       if (s.door) {
         // Ladentür braucht eine breite Fensterachse (Fenster 1,7 breit = Achse ≥ 3,4)
         const kind = shop && s.w >= 1.7 ? 'tuer_laden' : door;
@@ -143,6 +151,15 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
         const { cellH } = info.storeys(H);
         atWall('balkon', s.x, s.ground + 0.8 + cellH * s.row + 0.15, s.z, s.nx, s.nz, 1, 1);
       }
+    }
+
+    if (erker) {
+      const ew = erker.w * 1.8;
+      const base = erker.ground + 0.8;
+      const wc = new THREE.Color(info.wallColor(i));
+      for (let r = 1; r <= rows - 2; r++) atWall('erker', erker.x, base + cellH * r, erker.z, erker.nx, erker.nz, ew, cellH, wc);
+      atWall('erker_fuss', erker.x, base + cellH, erker.z, erker.nx, erker.nz, ew, 1);
+      atWall('erker_dach', erker.x, base + cellH * (rows - 1), erker.z, erker.nx, erker.nz, ew, 1, new THREE.Color(info.roofColor(i)));
     }
 
     // Dachrinnen an beiden Traufen, Fallrohre an einem oder (lange Häuser) beiden Enden

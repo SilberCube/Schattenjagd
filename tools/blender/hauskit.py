@@ -1,6 +1,6 @@
 """
 Häuser-Baukasten der Modellstadt: Fensterrahmen, Fensterläden, Bogenstürze, Haustüren,
-Dachgauben, Balkone, Blumenkästen, Dachrinnen und Fallrohre. Die Häuser selbst baut weiter city3d.ts (Größen, Fensterraster und
+Dachgauben, Balkone, Blumenkästen, Dachrinnen, Fallrohre und Erker. Die Häuser selbst baut weiter city3d.ts (Größen, Fensterraster und
 Nachtlicht hängen daran); diese Teile werden an die Fenster- und Türplätze gesetzt.
 
 Aufruf (aus dem Projektordner):
@@ -407,6 +407,72 @@ def fallrohr_kopf():
     return p.finish()
 
 
+# ---------- Erker (Altbauten) ----------
+ERKER_TIEFE = 0.9
+
+
+def erker():
+    """Ein Geschoss eines Erkers: Breite 1 und Höhe 1 (im Spiel auf Erkerbreite und Geschosshöhe
+    gestreckt), Tiefe in echten Einheiten. Ursprung = Wandfläche, Unterkante Mitte.
+    Weiß = Hausfarbe. Vorn ein großes Fenster, seitlich je ein schmales."""
+    p = Part('erker')
+    d = -ERKER_TIEFE
+    # Vorderwand um die Fensteröffnung (x ±0.3, z 0.24–0.8)
+    p.box(-0.5, 0.5, d, d + 0.06, 0.0, 0.24, TINT)
+    p.box(-0.5, 0.5, d, d + 0.06, 0.8, 1.0, TINT)
+    p.box(-0.5, -0.3, d, d + 0.06, 0.24, 0.8, TINT)
+    p.box(0.3, 0.5, d, d + 0.06, 0.24, 0.8, TINT)
+    # Glas, Rahmen, Sprosse, Bank
+    p.box(-0.3, 0.3, d + 0.1, d + 0.12, 0.24, 0.8, GLASS)
+    p.box(-0.33, 0.33, d - 0.02, d + 0.1, 0.78, 0.82, FRAME)
+    p.box(-0.33, -0.29, d - 0.02, d + 0.1, 0.24, 0.8, FRAME)
+    p.box(0.29, 0.33, d - 0.02, d + 0.1, 0.24, 0.8, FRAME)
+    p.box(-0.012, 0.012, d - 0.01, d + 0.1, 0.24, 0.8, FRAME)
+    p.box(-0.36, 0.36, d - 0.08, d + 0.1, 0.2, 0.24, STONE)
+    # Seitenwände mit schmalem Fenster außen davor
+    for sx in (-1, 1):
+        x = 0.5 * sx
+        p.face([(x, 0, 0), (x, d, 0), (x, d, 1), (x, 0, 1)] if sx < 0 else [(x, d, 0), (x, 0, 0), (x, 0, 1), (x, d, 1)], TINT, 0.92)
+        xo = x + 0.006 * sx
+        p.face([(xo, -0.25, 0.3), (xo, -0.68, 0.3), (xo, -0.68, 0.78), (xo, -0.25, 0.78)] if sx < 0 else [(xo, -0.68, 0.3), (xo, -0.25, 0.3), (xo, -0.25, 0.78), (xo, -0.68, 0.78)], GLASS)
+    # Gesims zwischen den Geschossen
+    p.box(-0.52, 0.52, d - 0.05, 0, 0.97, 1.0, STONE)
+    return p.finish()
+
+
+def erker_fuss():
+    """Steinerne Konsole unter dem Erker: Breite 1 (gestreckt), Höhe/Tiefe echt; Ursprung = Unterkante Erker an der Wand."""
+    p = Part('erker_fuss')
+    d = -ERKER_TIEFE
+    top = [(-0.5, 0, 0), (0.5, 0, 0), (0.5, d, 0), (-0.5, d, 0)]
+    bot = [(-0.3, 0, -0.9), (0.3, 0, -0.9), (0.3, -0.25, -0.9), (-0.3, -0.25, -0.9)]
+    p.face(top[::-1], STONE, 1.05)
+    p.face(bot, STONE_DARK)
+    for i in range(4):
+        j = (i + 1) % 4
+        if i == 0:
+            continue  # Wandseite
+        p.face([bot[i], bot[j], top[j], top[i]], STONE, 0.8 + 0.1 * i)
+    # Gesimsband an der Oberkante
+    p.box(-0.53, 0.53, d - 0.06, 0, -0.14, 0.0, STONE_DARK)
+    return p.finish()
+
+
+def erker_dach():
+    """Pultdach auf dem Erker: Breite 1 (gestreckt), weiß = Dachfarbe; Ursprung = Oberkante Erker an der Wand."""
+    p = Part('erker_dach')
+    d = -ERKER_TIEFE - 0.18
+    w = 0.55
+    p.face([(-w, d, 0.0), (w, d, 0.0), (w, 0, 0.6), (-w, 0, 0.6)], TINT)
+    p.face([(-w, 0, 0.6), (w, 0, 0.6), (w, d, 0.0), (-w, d, 0.0)], TINT, 0.5)
+    p.face([(-w, d, -0.08), (w, d, -0.08), (w, d, 0.0), (-w, d, 0.0)], TINT, 0.65)
+    for sx in (-1, 1):
+        x = w * sx
+        tri = [(x, d, -0.08), (x, 0, -0.08), (x, 0, 0.6), (x, d, 0.0)]
+        p.face(tri if sx > 0 else tri[::-1], TINT, 0.7)
+    return p.finish()
+
+
 BUILDERS = [
     fenster_klassik,
     lambda: fenster_laden('fenster_laden_gruen', '#4f7a52'),
@@ -426,6 +492,9 @@ BUILDERS = [
     dachrinne,
     fallrohr,
     fallrohr_kopf,
+    erker,
+    erker_fuss,
+    erker_dach,
 ]
 
 
