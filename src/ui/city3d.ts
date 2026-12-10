@@ -289,6 +289,12 @@ diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * shar
   vec3 deepWater = gLin(vec3(0.15, 0.27, 0.30));
   vec3 water = mix(shallowW, deepWater, deepW) * (0.9 + 0.16 * mid);
   diffuseColor.rgb = mix(diffuseColor.rgb, water, gMask.r * (1.0 - ink));
+  // Schaum am Ufer und an den Kaimauern: schmaler, unruhiger Saum, der langsam wandert
+  float shore = gMask.r * (1.0 - smoothstep(0.42, 0.72, wetBlur));
+  float fa = gNoise(vCityXZ * 0.32 + vec2(uTime * 0.13, -uTime * 0.09));
+  float fb = gNoise(vCityXZ * 1.05 + vec2(-uTime * 0.21, uTime * 0.17));
+  float foamK = shore * smoothstep(0.5, 0.78, fa * 0.55 + fb * 0.45 + (0.72 - wetBlur) * 0.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, gLin(vec3(0.86, 0.88, 0.85)), foamK * 0.55 * (1.0 - ink) * (1.0 - smoothstep(0.3, 0.9, px)));
 }
 // Kontaktschatten: am Fuß der Häuser, in Gassen und unter Bäumen etwas dunkler (nicht auf dem Wasser)
 diffuseColor.rgb *= mix(1.0, texture2D(uAo, vMapUv).r, 1.0 - gMask.r);
