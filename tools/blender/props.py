@@ -1,5 +1,5 @@
 """
-Kleinkram der Modellstadt: Grabsteine, Grabkreuze, Parkbänke und Marktstände.
+Kleinkram der Modellstadt: Grabsteine, Grabkreuze, Parkbänke, Marktstände, Gartenzäune u. a.
 Eckfarben wie im Häuser-Baukasten (hauskit.py); alles in echten Karteneinheiten.
 
 Aufruf (aus dem Projektordner):
@@ -278,6 +278,51 @@ def felswand(name, seed):
     return P.finish()
 
 
+FENCE_WHITE = '#efeadf'
+FENCE_WOOD = '#8a6040'
+#: Länge eines Zaunstücks (wie ein Gartenheckenstück im Spiel, die Stücke überlappen knapp)
+FENCE_LEN = 4.5
+
+
+def _tafel(P, h, z0, z1, col, k):
+    """Grobe Fassung: dünne Tafel, dunkler getönt (die Lücken zwischen Latten/Brettern)."""
+    for y, pts in ((-0.03, [(-h, -0.03, z0), (h, -0.03, z0), (h, -0.03, z1), (-h, -0.03, z1)]),
+                   (0.03, [(h, 0.03, z0), (-h, 0.03, z0), (-h, 0.03, z1), (h, 0.03, z1)])):
+        P.face(pts, col, k)
+    P.face([(-h, -0.03, z1), (h, -0.03, z1), (h, 0.03, z1), (-h, 0.03, z1)], col, k * 1.1)
+
+
+def lattenzaun(lod):
+    """Weißer Lattenzaun vor Gärten: Länge entlang X, hüfthoch; fein mit einzelnen Latten,
+    grob als dünne Tafel. Ursprung = Mitte am Boden."""
+    P = Part(f'zaun_weiss_{lod}')
+    h = FENCE_LEN / 2
+    if lod == 'lo':
+        _tafel(P, h, 0.0, 0.85, FENCE_WHITE, 0.78)
+        return P.finish()
+    n = 15
+    for i in range(n):
+        x = -h + (i + 0.5) * FENCE_LEN / n
+        P.box(x - 0.065, x + 0.065, -0.03, 0.03, 0, 1.0, FENCE_WHITE, skip_back=False)
+    for z in (0.25, 0.7):
+        P.box(-h, h, 0.03, 0.09, z, z + 0.08, FENCE_WHITE, skip_back=False)
+    return P.finish()
+
+
+def holzzaun(lod):
+    """Holzzaun aus drei Brettern zwischen Pfosten (Bergdorf); Ursprung = Mitte am Boden."""
+    P = Part(f'zaun_holz_{lod}')
+    h = FENCE_LEN / 2
+    if lod == 'lo':
+        _tafel(P, h, 0.15, 0.95, FENCE_WOOD, 0.85)
+        return P.finish()
+    for x in (-h + 0.1, 0.0, h - 0.1):
+        P.box(x - 0.08, x + 0.08, -0.08, 0.08, 0, 1.05, FENCE_WOOD, skip_back=False)
+    for z in (0.2, 0.5, 0.8):
+        P.box(-h, h, -0.12, -0.08, z, z + 0.16, FENCE_WOOD, skip_back=False)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -295,6 +340,10 @@ BUILDERS = [
     lambda: felswand('felswand_c', 37),
     laterne_mast,
     laterne_glas,
+    lambda: lattenzaun('hi'),
+    lambda: lattenzaun('lo'),
+    lambda: holzzaun('hi'),
+    lambda: holzzaun('lo'),
 ]
 
 if __name__ == '__main__':

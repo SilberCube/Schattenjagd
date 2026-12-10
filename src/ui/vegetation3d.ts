@@ -298,7 +298,18 @@ function addGrass(map: GameMap, trees: CityTree[], roads: PointGrid, add: AddPla
  * Gärten: auf einem Teil der Rasenflecken ein Blumenbeet (zwei bis vier Büschel in einer Reihe);
  * in Villen- und Wohnvierteln zusätzlich eine Hecke zur Straße hin. Häuser und Straßen bleiben frei.
  */
-function addGardens(lawns: CityLawn[], boxes: CityBox[], roads: RoadIndex, add: AddPlant) {
+/**
+ * Statt der Hecke ein Gartenzaun (props.glb): auf der Nebelinsel meist weiße Lattenzäune, in
+ * Felsenburg Holzzäune, in Nebelhafen ab und zu ein Lattenzaun vor der Villa.
+ */
+function fenceFor(city: string, u: number): string | null {
+  if (!city) return null;
+  if (city === 'nebelinsel') return u < 0.7 ? 'zaun_weiss' : null;
+  if (city === 'felsenburg') return u < 0.45 ? 'zaun_holz' : u < 0.55 ? 'zaun_weiss' : null;
+  return u < 0.25 ? 'zaun_weiss' : null;
+}
+
+function addGardens(city: string, lawns: CityLawn[], boxes: CityBox[], roads: RoadIndex, add: AddPlant) {
   const houses = new PointGrid(20);
   for (const b of boxes) houses.add(b.cx, b.cy, Math.max(b.w, b.d) * 0.55);
   // schon gesetzte Gartenhecken: Nachbargärten an derselben Straße nicht doppelt bepflanzen
@@ -334,12 +345,14 @@ function addGardens(lawns: CityLawn[], boxes: CityBox[], roads: RoadIndex, add: 
       const cy = road.y + ny * (ROAD_CLEAR + 0.5);
       const piece = 2.2 * GARDEN_HEDGE_SCALE * 0.88;
       const rot = Math.atan2(-dy, dx);
+      const fence = fenceFor(city, hash(l.x, l.y, 99));
       for (const k of [-1, 0, 1]) {
         const px = cx + dx * k * piece;
         const py = cy + dy * k * piece;
         if (houses.near(px, py, 1.5) || roads.grid.near(px, py, ROAD_CLEAR - 1) || hedges.near(px, py, piece * 0.7)) continue;
         hedges.add(px, py);
-        add(px, py, 'hecke', GARDEN_HEDGE_SCALE * (0.97 + hash(px, py, 97) * 0.06), 98, rot);
+        if (fence) add(px, py, fence, 1, 98, rot);
+        else add(px, py, 'hecke', GARDEN_HEDGE_SCALE * (0.97 + hash(px, py, 97) * 0.06), 98, rot);
       }
     }
   }
@@ -451,6 +464,12 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
     return null;
   }
   for (const [k, g] of cardTrees()) shapes.set(k, g);
+  // Gartenzäune liegen beim Kleinkram; fehlen sie, bleibt es bei Hecken (addGardens ohne Stadt)
+  try {
+    for (const [k, g] of await loadShapes('props', 0.35)) if (k.startsWith('zaun_')) shapes.set(k, g);
+  } catch {
+    /* ohne Zäune */
+  }
   // Felsen: glatte Normalen statt sichtbarer Dreiecksflächen
   for (const [k, g] of shapes) if (k.startsWith('fels')) shapes.set(k, smoothNormals(g));
   const cards = new Set(CARD_KINDS);
@@ -489,7 +508,7 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   addFields(map, roads.grid, add);
   addGrass(map, trees, roads.grid, add);
   if (extras) {
-    addGardens(extras.lawns, extras.boxes, roads, add);
+    addGardens(shapes.has('zaun_weiss_hi') ? geoOf(map).id : '', extras.lawns, extras.boxes, roads, add);
     addShoreReeds(map, extras.boxes, roads.grid, add);
   }
 
