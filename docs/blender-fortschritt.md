@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 19:31
-Status: AKTIV
+Zuletzt aktiv: 2026-12-10 20:33
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -31,7 +31,7 @@ Status: AKTIV
 - [~] Vegetation, 2. Stufe: erledigt Schilf mit Rohrkolben (Hochmoor Nebelinsel, Parksee Nebelhafen) und Hecken um alle Friedhöfe (neue Laubkarten-Arten schilf/hecke in treeCards.ts, Plätze in vegetation3d.ts addReeds/addHedges). Dazu (Sitzung 2026-12-10 19:17): Laubkarten blumen/gras (Atlas-Zellen 5/6), Grasbüschel am Fuß vieler Laubbäume und fleckig auf Parkwiesen, Blumenbeete auf Rasenflecken der Gärten (Generator sammelt jetzt parts.lawns ohne Zufallsfolge zu ändern), Gartenhecken parallel zur Straße in Villen-/Wohnvierteln, Schilf an natürlichen Ufern (Felsenburg See/Bach, Nebelinsel Küste/Bucht; nicht an Häfen/Strandbad/Häusern/Straßen). Offen: Felder/Weinberge
 - [x] Wasser in echter Farbe (Boden-Shader city3d.ts): flach/grünlich am Ufer, tief blaugrün draußen, Tiefe aus verwischter Mip-Stufe der Wassermaske
 - [x] Häuser-Baukasten, 1. Stufe: Fensterrahmen (klassisch, Läden in 3 Farben, Bogen, modern, Fachwerk), Türen (3 + Ladentür mit Markise), Gauben, Balkone (tools/blender/hauskit.py, src/ui/houseKit3d.ts; Raster aus wallWindows() in city3d.ts)
-- [ ] Häuser, 2. Stufe: Dachziegel-/Putz-/Backsteinstruktur im Shader, Erker, Dachrinnen, Fensterbank-Blumen, Hausnummern-Schilder
+- [~] Häuser, 2. Stufe: Struktur im Shader und Fensterbank-Blumen erledigt; offen Erker, Dachrinnen, Hausnummern-Schilder
 - [x] Echte 3D-Straßen (Nutzerwunsch 2026-12-10 „richtige Straßen, ganze Map HD“): Kopfsteinpflaster, Rinnstein, Bordstein, Gehwegplatten, Kreuzungsplätze, Brückenbrüstungen – src/ui/roads3d.ts, Muster im Shader (scharf), Straßennamen aus dem Bodenbild
 - [x] Boden in HD, 1. Stufe: Bodenbild wird aus der Nähe nachgeschärft, Wiesen-Maske (Blau) mit Grasflecken/-büscheln, Maske in doppelter Auflösung (MASK_STEP 1)
 - [x] Wahrzeichen 2. Runde (tools/blender/wahrzeichen2.py, ~716 KB): Hauptbahnhof mit Glashalle, Universität mit Kuppel, Stadion, Festwiese (Riesenrad mit Gondeln, Karussell – drehen sich), Windmühle mit drehenden Flügeln (Nebelhafen + Nebelinsel), Friedhofskapelle (alle Karten). Platzierung je Zonenart in landmarks3d.ts (zonePlaces)
@@ -39,8 +39,8 @@ Status: AKTIV
 - [x] Kleinkram 1. Stufe (tools/blender/props.py → props.glb, src/ui/props3d.ts): Grabsteine/Kreuze/Grabplatten auf allen Friedhöfen, Marktstände (ersetzen die Buden-Klötze), Parkbänke am Parkrand (in dichten Parks kaum sichtbar)
 - [x] Häuser Stufe 2, Teil 1: Feinmuster im Shader (houseDetail in city3d.ts, Attribut aSurf): Dachziegelreihen, Backstein mit Fugen, Sockelquader, fleckiger Putz, Kies auf Flachdächern
 - [x] Realismus 1. Stufe (Wunsch 2026-12-10: „hyperrealistisch“, weg vom Dreiecks-Look): Boden-Shader ersetzt die Papierfläche durch Wiese/Erde/Sand/Fels (fbm-Rauschen, Fels nach Hangneigung und Höhe), Ortsnamen ohne Papier-Hof; Bäume und Büsche als Laubkarten mit gezeichnetem Blatt-/Nadel-/Rindenatlas (src/ui/treeCards.ts, prozedural statt Blender – schneller anzupassen), Felsen mit glatten Normalen. Messung Übersicht Felsenburg: ~1 Mio. Dreiecke inkl. Schatten, 132 Zeichenaufrufe
-- [ ] Offen bei Wahrzeichen: Rennbahn-Tribüne, Containerhafen-Container, Moor-Steg, Felswände (fels)
-- [ ] Kleinteile (Laternen, Bänke, Boote, Brücken, Kaimauern, Marktstände, Zäune)
+- [x] Offen bei Wahrzeichen: Rennbahn (Tribüne, Zäune, Zielrichterturm; tools/blender/wahrzeichen4.py), Containerhafen-Container, Moor-Steg, Felswände (props.py felswand_a/b/c, props3d cliffs())
+- [~] Kleinteile: erledigt Laternen (gusseisern, ab Stufe 1), Bänke, Marktstände, Bootsverleih am Parksee (Steg + Ruderboote). Offen: Brücken, Kaimauern, Zäune, Boote an weiteren Ufern (Felsenburg-See)
 - [ ] Materialien & Licht
 - [ ] Leistung prüfen, Nachher-Bilder
 
@@ -53,9 +53,10 @@ Vom Nutzer am 2026-12-10 freigegeben („Alles freigegeben“) – nur diese, nu
 Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben, als eigene .glb nach public/models; Lizenz/Quelle in `public/models/CREDITS.md`. Zip-Dateien bleiben außerhalb des Repos.
 
 ## Offene Fragen an den Nutzer
-- Himmel/Dunst: Die 3D-Stadt steht bisher als Modell auf dem Schreibtisch (Pinnwand, Tasse oben/unten sichtbar). Für „hyperrealistisch“ wäre Luftperspektive (Dunst zur Ferne) und ggf. ein Himmel statt Schreibtisch nötig – das ändert das Schreibtisch-Konzept. Soll die Stadt auf dem Schreibtisch bleiben (dann nur leichter Dunst in Schreibtisch-Tönen) oder einen Himmel bekommen?
+- (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
 
 ## Protokoll
+- 2026-12-10 20:30 (geplanter Auftrag): Moor-Steg fertig committet (lag uncommittet von der vorigen Sitzung), Rennbahn aus Blender, Felswände in Felsenburg, gusseiserne Laternen, Bootsverleih am Parksee, Blumenkästen. Alles NUR per Blender-Vorschau und rechnerisch geprüft – Start des Dev-Servers wurde abgelehnt. Am Tablet/Browser prüfen: Felswände (Lage an der Kante, Fallhöhe 6–29), Rennbahn-Tribüne nördlich außerhalb der Zone (Klotz bei 1205/155 entfällt), Laternen-Dreiecke (246 je Laterne, Stufe 0 weiter einfache Form). Um 20:28 lief parallel eine andere Sitzung auf demselben Branch (Commit a8914ea, uncommittete Änderung an treeCards.ts) – deshalb hier aufgehört; deren Änderungen nicht angefasst.
 - 2026-12-10 19:17: Gras, Blumenbeete, Gartenhecken, Ufer-Schilf eingebaut. NICHT im Browser angesehen (Dev-Server durfte in dieser Sitzung nicht starten, im Ordner lief einer aus einem anderen Chat) – nur rechnerisch geprüft: Nebelhafen ~2400 Gras, ~1800 Blumen, ~980 Heckenstücke, 180 Schilf; Nebelinsel 620/930/870/770; Felsenburg 1290/2100/1320/410. Dreiecke aller Vegetation in grober Fassung 362k/125k/342k (vorher ohne Neues ca. 60–90k weniger). Blumenbeete nach der ersten Zählung halbiert (wirkten zu dicht); Gartenhecken benachbarter Gärten werden nicht doppelt gesetzt.
 - 2026-12-10 19:10 (Uhr laut date): Laubkarten-Rückseiten repariert (Ersetzung von faceDirection griff ins Leere, weil normal_fragment_begin noch als #include dastand → schwarze Ränder an Kronen; Bilder vorher/nachher-laubkarten-rueckseite.jpg). Schilf (Moor, Parksee), Wasserfarbe, Hecken um Friedhöfe. Hinweis: Vite lieferte einmal eine halbfertige treeCards.ts aus (zwischen zwei Edits gelesen) → 3D fiel still auf 2D zurück; touch auf die Datei half. Beim lokalen Test ist schattenjagd.grafik=0, d. h. nur grobe Fassungen sichtbar – grobe Fassungen müssen allein gut aussehen. Grabsteine (props) waren in Stufe 0 nicht zu sehen – prüfen, ob gewollt.
 - 2026-12-10 22:10: Realismus Stufe 1 (Boden, Bäume, Felsen). Bilder real-*.jpg. Offen: Häuser/Straßen noch im Modellstil – Frage an Nutzer, ob alles realistisch werden soll (Himmel, Licht, Hausfassaden).
@@ -71,4 +72,5 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Zuerst im Browser ansehen (Stufe 0 und 2): Blumenbeete/Gras/Gartenhecken in einem Villenviertel (Nebelhafen), Ufer-Schilf am Felsenburg-See und an der Nebelinsel-Bucht – Dichte, Größen (GRASS_SCALE 1,9, FLOWER_SCALE 2,2, GARDEN_HEDGE_SCALE 2,3 in vegetation3d.ts) und Farben der Blüten prüfen, ggf. nachjustieren. Danach: Felder/Weinberge, Häuserfassaden realistischer (Putzfarben, Fensterglas mit Spiegelung). Himmel-Frage weiter offen. Leistung am Tablet prüfen lassen.
+Zuerst im Browser ansehen (Stufe 0 und 2): Blumenbeete/Gras/Gartenhecken in einem Villenviertel (Nebelhafen), Ufer-Schilf am Felsenburg-See und an der Nebelinsel-Bucht – Dichte, Größen (GRASS_SCALE 1,9, FLOWER_SCALE 2,2, GARDEN_HEDGE_SCALE 2,3 in vegetation3d.ts) und Farben der Blüten prüfen, ggf. nachjustieren. Danach: Felder/Weinberge, Häuserfassaden realistischer (Putzfarben, Fensterglas mit Spiegelung). Nutzerentscheidung 2026-12-10: Häuser und Licht realistisch machen (Fassaden, Fenster, Dächer; Sonnenlicht, weiche Schatten, Umgebungslicht/Farbstimmung), Himmel weglassen. Leistung am Tablet prüfen lassen.
+Weitere Kleinteile danach: Brücken-Geländer/Kaimauern, Zäune, Boote am Felsenburg-See, Dachrinnen/Erker. Hinweis Herzschlag: um 20:30 auf AKTIV gelassen, weil gerade eine andere Sitzung auf dem Branch arbeitet – diese Sitzung bitte beim Aufhören auf FREI setzen.
