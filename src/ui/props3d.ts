@@ -6,13 +6,14 @@
  * Zeichenaufruf, fest aufgestellt. Reine Kulisse.
  */
 import * as THREE from 'three';
-import { geoOf, inShape, shapeBounds, shapeCenter } from '../game';
+import { geoOf, inShape, inWaterOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import type { CityBox, CityTree } from './cityGenerator';
 
 import { loadShapes } from './glbShapes';
 import { at, curveOf, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
+import { ferryRoute, resample } from './waterway';
 import type { HeightFn } from './terrain3d';
 
 function hash(x: number, y: number, k = 0): number {
@@ -365,6 +366,38 @@ export function catenary(map: GameMap, hf: HeightFn): { spots: Spot[]; wire: num
   return { spots, wire };
 }
 
+/**
+ * Fahrwasser-Tonnen entlang der Fährwege: etwa alle 70 Einheiten links rot, rechts grün
+ * (in Fahrtrichtung vom kleineren Feld aus), nur wo rundum genug Wasser ist.
+ */
+export function buoys(map: GameMap): Spot[] {
+  const geo = geoOf(map);
+  const out: Spot[] = [];
+  for (const e of map.edges.filter((x) => x.transport === 'faehre')) {
+    const pts = resample(ferryRoute(map, e).water, 5);
+    let cum = 0;
+    let next = 35;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      cum += Math.hypot(b.x - a.x, b.y - a.y);
+      if (cum < next) continue;
+      next += 70;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l = Math.hypot(dx, dy) || 1;
+      for (const side of [1, -1]) {
+        const x = b.x - (dy / l) * 11 * side;
+        const y = b.y + (dx / l) * 11 * side;
+        if (!inWaterOf(geo, [x, y], -6)) continue;
+        if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 20)) continue;
+        out.push({ kind: side > 0 ? 'boje_rot' : 'boje_gruen', x, y, rot: hash(x, y, 9) * 6.28 });
+      }
+    }
+  }
+  return out;
+}
+
 export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
@@ -377,6 +410,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...shelters.spots);
   const cat = catenary(map, hf);
   spots.push(...cat.spots);
+  spots.push(...buoys(map));
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });

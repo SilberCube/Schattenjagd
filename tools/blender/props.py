@@ -456,6 +456,22 @@ def fahrleitungsmast():
     return P.finish()
 
 
+def boje(name, col):
+    """Fahrwassertonne: Schwimmkörper (zur Hälfte im Wasser), Spiere mit Toppzeichen."""
+    P = Part(name)
+    n = 8
+    for k in range(n):
+        a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        ring = lambda r, z, a: (r * math.cos(a), r * math.sin(a), z)  # noqa: E731
+        # Schwimmkörper unten breit, oben schmaler, mit weißem Band
+        for (r0, z0, r1, z1, c) in ((1.0, -0.6, 1.05, 0.5, col), (1.05, 0.5, 0.8, 1.1, '#f1ede4'), (0.8, 1.1, 0.55, 2.3, col)):
+            P.face([ring(r0, z0, a0), ring(r0, z0, a1), ring(r1, z1, a1), ring(r1, z1, a0)], c, 0.8 + 0.2 * (k % 2))
+    P.face([(0.55 * math.cos(2 * math.pi * k / n), 0.55 * math.sin(2 * math.pi * k / n), 2.3) for k in range(n)], col)
+    P.box(-0.07, 0.07, -0.07, 0.07, 2.3, 3.4, IRON, skip_back=False)
+    P.box(-0.35, 0.35, -0.08, 0.08, 3.4, 3.9, col, skip_back=False)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -480,6 +496,8 @@ BUILDERS = [
     metro_eingang,
     wartehaeuschen,
     fahrleitungsmast,
+    lambda: boje('boje_rot', '#c8372d'),
+    lambda: boje('boje_gruen', '#2f8a4a'),
 ]
 
 if __name__ == '__main__':
