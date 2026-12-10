@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 19:10
-Status: FREI
+Zuletzt aktiv: 2026-12-10 19:17
+Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -28,7 +28,7 @@ Status: FREI
 ## Plan
 - [~] Vorher-Bilder: Felsenburg erledigt; Nebelhafen/Nebelinsel später aus einem main-Arbeitsbaum (git worktree) aufnehmen
 - [x] Bäume & Vegetation, 1. Stufe: 9 Baumarten, 2 Büsche, 3 Felsen, je fein/grob (tools/blender/vegetation.py → public/models/vegetation.glb, src/ui/vegetation3d.ts)
-- [~] Vegetation, 2. Stufe: erledigt Schilf mit Rohrkolben (Hochmoor Nebelinsel, Parksee Nebelhafen) und Hecken um alle Friedhöfe (neue Laubkarten-Arten schilf/hecke in treeCards.ts, Plätze in vegetation3d.ts addReeds/addHedges). Offen: Blumenbeete, Felder/Weinberge, Gras-Büschel, Hecken in Gärten/Villenvierteln, Schilf an weiteren natürlichen Ufern
+- [~] Vegetation, 2. Stufe: erledigt Schilf mit Rohrkolben (Hochmoor Nebelinsel, Parksee Nebelhafen) und Hecken um alle Friedhöfe (neue Laubkarten-Arten schilf/hecke in treeCards.ts, Plätze in vegetation3d.ts addReeds/addHedges). Dazu (Sitzung 2026-12-10 19:17): Laubkarten blumen/gras (Atlas-Zellen 5/6), Grasbüschel am Fuß vieler Laubbäume und fleckig auf Parkwiesen, Blumenbeete auf Rasenflecken der Gärten (Generator sammelt jetzt parts.lawns ohne Zufallsfolge zu ändern), Gartenhecken parallel zur Straße in Villen-/Wohnvierteln, Schilf an natürlichen Ufern (Felsenburg See/Bach, Nebelinsel Küste/Bucht; nicht an Häfen/Strandbad/Häusern/Straßen). Offen: Felder/Weinberge
 - [x] Wasser in echter Farbe (Boden-Shader city3d.ts): flach/grünlich am Ufer, tief blaugrün draußen, Tiefe aus verwischter Mip-Stufe der Wassermaske
 - [x] Häuser-Baukasten, 1. Stufe: Fensterrahmen (klassisch, Läden in 3 Farben, Bogen, modern, Fachwerk), Türen (3 + Ladentür mit Markise), Gauben, Balkone (tools/blender/hauskit.py, src/ui/houseKit3d.ts; Raster aus wallWindows() in city3d.ts)
 - [ ] Häuser, 2. Stufe: Dachziegel-/Putz-/Backsteinstruktur im Shader, Erker, Dachrinnen, Fensterbank-Blumen, Hausnummern-Schilder
@@ -56,6 +56,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - Himmel/Dunst: Die 3D-Stadt steht bisher als Modell auf dem Schreibtisch (Pinnwand, Tasse oben/unten sichtbar). Für „hyperrealistisch“ wäre Luftperspektive (Dunst zur Ferne) und ggf. ein Himmel statt Schreibtisch nötig – das ändert das Schreibtisch-Konzept. Soll die Stadt auf dem Schreibtisch bleiben (dann nur leichter Dunst in Schreibtisch-Tönen) oder einen Himmel bekommen?
 
 ## Protokoll
+- 2026-12-10 19:17: Gras, Blumenbeete, Gartenhecken, Ufer-Schilf eingebaut. NICHT im Browser angesehen (Dev-Server durfte in dieser Sitzung nicht starten, im Ordner lief einer aus einem anderen Chat) – nur rechnerisch geprüft: Nebelhafen ~2400 Gras, ~1800 Blumen, ~980 Heckenstücke, 180 Schilf; Nebelinsel 620/930/870/770; Felsenburg 1290/2100/1320/410. Dreiecke aller Vegetation in grober Fassung 362k/125k/342k (vorher ohne Neues ca. 60–90k weniger). Zuerst halb so viele Blumen geplant, nach Zählung halbiert; Gartenhecken benachbarter Gärten werden nicht doppelt gesetzt.
 - 2026-12-10 19:10 (Uhr laut date): Laubkarten-Rückseiten repariert (Ersetzung von faceDirection griff ins Leere, weil normal_fragment_begin noch als #include dastand → schwarze Ränder an Kronen; Bilder vorher/nachher-laubkarten-rueckseite.jpg). Schilf (Moor, Parksee), Wasserfarbe, Hecken um Friedhöfe. Hinweis: Vite lieferte einmal eine halbfertige treeCards.ts aus (zwischen zwei Edits gelesen) → 3D fiel still auf 2D zurück; touch auf die Datei half. Beim lokalen Test ist schattenjagd.grafik=0, d. h. nur grobe Fassungen sichtbar – grobe Fassungen müssen allein gut aussehen. Grabsteine (props) waren in Stufe 0 nicht zu sehen – prüfen, ob gewollt.
 - 2026-12-10 22:10: Realismus Stufe 1 (Boden, Bäume, Felsen). Bilder real-*.jpg. Offen: Häuser/Straßen noch im Modellstil – Frage an Nutzer, ob alles realistisch werden soll (Himmel, Licht, Hausfassaden).
 - 2026-12-10 21:25: Parks im 3D-Modus gelichtet (Hälfte der Parkbäume entfällt, Stadtplan unverändert).
@@ -70,4 +71,4 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Ohne Antwort auf die Himmel-Frage weitermachen mit: Gras-Büschel/Blumenbeete in Parks und Gärten (Laubkarten wie Schilf), Hecken in Villen-/Gartenvierteln (Plätze aus cityGenerator-Gärten ableiten), Schilf an natürlichen Ufern (Felsenburg-See, Nebelinsel-Bucht). Danach Häuserfassaden realistischer (Putzfarben, Fensterglas mit Spiegelung). Leistung am Tablet prüfen lassen.
+Zuerst im Browser ansehen (Stufe 0 und 2): Blumenbeete/Gras/Gartenhecken in einem Villenviertel (Nebelhafen), Ufer-Schilf am Felsenburg-See und an der Nebelinsel-Bucht – Dichte, Größen (GRASS_SCALE 1,9, FLOWER_SCALE 2,2, GARDEN_HEDGE_SCALE 2,3 in vegetation3d.ts) und Farben der Blüten prüfen, ggf. nachjustieren. Danach: Felder/Weinberge, Häuserfassaden realistischer (Putzfarben, Fensterglas mit Spiegelung). Himmel-Frage weiter offen. Leistung am Tablet prüfen lassen.

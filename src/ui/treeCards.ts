@@ -11,8 +11,8 @@
 import * as THREE from 'three';
 
 /** Zellen im Bildatlas (je 256 × 256, nebeneinander) */
-const CELL = { leaf: 0, small: 1, needle: 2, bark: 3, reed: 4 } as const;
-const CELLS = 5;
+const CELL = { leaf: 0, small: 1, needle: 2, bark: 3, reed: 4, flower: 5, grass: 6 } as const;
+const CELLS = 7;
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -170,6 +170,96 @@ function drawReeds(g: CanvasRenderingContext2D, ox: number) {
   }
 }
 
+/**
+ * Blumenbeet: unten dichtes, dunkles Laub, darüber kleine Blüten in wenigen, kräftigen Farben
+ * (rot, gelb, weiß, violett, rosa) – Gruppen gleicher Farbe wie in einem gepflanzten Beet.
+ */
+function drawFlowers(g: CanvasRenderingContext2D, ox: number) {
+  const r = rng(131);
+  const S = 256;
+  // Laub: kurze, breite Blätter vom unteren Rand
+  for (let i = 0; i < 160; i++) {
+    const x = 8 + r() * (S - 16);
+    const len = 50 + r() * 90;
+    const w = 3 + r() * 4;
+    const bend = (r() - 0.5) * 50;
+    g.fillStyle = `hsl(${85 + r() * 30}, ${30 + r() * 20}%, ${18 + r() * 18}%)`;
+    g.beginPath();
+    g.moveTo(ox + x - w, S);
+    g.quadraticCurveTo(ox + x - w + bend * 0.3, S - len * 0.6, ox + x + bend, S - len);
+    g.quadraticCurveTo(ox + x + w + bend * 0.3, S - len * 0.6, ox + x + w, S);
+    g.closePath();
+    g.fill();
+  }
+  // Blüten in Farbgruppen
+  const colors = [
+    [355, 75, 52],
+    [48, 90, 58],
+    [0, 0, 94],
+    [275, 45, 55],
+    [330, 65, 70],
+    [25, 85, 55],
+  ];
+  for (let grp = 0; grp < 7; grp++) {
+    const [h, sat, l] = colors[Math.floor(r() * colors.length)];
+    const gx = 20 + r() * (S - 40);
+    const gy = S - 90 - r() * 120;
+    for (let i = 0; i < 26; i++) {
+      const x = gx + (r() - 0.5) * 70;
+      const y = gy + (r() - 0.5) * 60;
+      const rad = 3.5 + r() * 4;
+      // Stängel
+      g.strokeStyle = 'hsl(95, 35%, 26%)';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(ox + x, y);
+      g.lineTo(ox + x + (r() - 0.5) * 6, S);
+      g.stroke();
+      // fünf Blütenblätter und eine Mitte
+      g.fillStyle = `hsl(${h + (r() - 0.5) * 10}, ${sat}%, ${l + (r() - 0.5) * 12}%)`;
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + r();
+        g.beginPath();
+        g.ellipse(ox + x + Math.cos(a) * rad * 0.6, y + Math.sin(a) * rad * 0.6, rad * 0.6, rad * 0.38, a, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = h === 48 ? 'hsl(30, 70%, 35%)' : 'hsl(50, 85%, 55%)';
+      g.beginPath();
+      g.arc(ox + x, y, rad * 0.3, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+}
+
+/** Grasbüschel: kurze, dichte Halme, einzelne Wiesenblumen (weiß, gelb) dazwischen. */
+function drawGrass(g: CanvasRenderingContext2D, ox: number) {
+  const r = rng(151);
+  const S = 256;
+  for (let i = 0; i < 220; i++) {
+    const light = i / 220;
+    const x = 10 + r() * (S - 20);
+    const len = 70 + r() * 170;
+    const w = 1.3 + r() * 2;
+    const bend = (r() - 0.5) * 90;
+    g.fillStyle = `hsl(${70 + r() * 28}, ${28 + r() * 22}%, ${18 + light * 26 + r() * 8}%)`;
+    g.beginPath();
+    g.moveTo(ox + x - w, S);
+    g.quadraticCurveTo(ox + x - w * 0.5 + bend * 0.25, S - len * 0.55, ox + x + bend, S - len);
+    g.quadraticCurveTo(ox + x + w * 0.5 + bend * 0.25, S - len * 0.55, ox + x + w, S);
+    g.closePath();
+    g.fill();
+  }
+  // ein paar Wiesenblumen
+  for (let i = 0; i < 10; i++) {
+    const x = 20 + r() * (S - 40);
+    const y = S - 80 - r() * 120;
+    g.fillStyle = r() < 0.5 ? 'hsl(0, 0%, 95%)' : 'hsl(50, 85%, 60%)';
+    g.beginPath();
+    g.arc(ox + x, y, 3 + r() * 2.5, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
 let atlas: THREE.Texture | null = null;
 
 /** Der gemeinsame Bildatlas (einmal gezeichnet). */
@@ -184,6 +274,8 @@ export function treeAtlas(maxAniso = 4): THREE.Texture {
   drawNeedles(g, 256 * CELL.needle);
   drawBark(g, 256 * CELL.bark);
   drawReeds(g, 256 * CELL.reed);
+  drawFlowers(g, 256 * CELL.flower);
+  drawGrass(g, 256 * CELL.grass);
   // Durchsichtige Bildpunkte bekommen die Durchschnittsfarbe ihrer Zelle – sonst entsteht beim
   // Verkleinern (Mipmaps) ein dunkler Saum um jedes Blatt
   const img = g.getImageData(0, 0, c.width, c.height);
@@ -353,7 +445,7 @@ const SPECIES: Record<string, Species> = {
   busch2: { kind: 'bush', height: 1.0, crownY: 0.5, crownR: [0.9, 0.55], leaf: CELL.small, tint: '#eef3c4', bark: '#6b5240', trunkR: 0, clusters: 3 },
 };
 
-export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf', 'hecke'];
+export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf', 'hecke', 'blumen', 'gras'];
 
 /**
  * Heckenstück: eine geschnittene Blattwand, 2 lang (x), 0,9 hoch, 0,7 breit. Die Karten liegen auf
@@ -416,6 +508,40 @@ function buildReed(fine: boolean): THREE.BufferGeometry {
       p.y = cv * h - 0.05;
       const n = new THREE.Vector3(dir.z * 0.3, 1, -dir.x * 0.3).normalize();
       G.vert(p, n, cellU(CELL.reed, u), cellV(v), tint.clone().multiplyScalar(0.62 + 0.42 * cv));
+    }
+    G.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  return G.build();
+}
+
+/**
+ * Niedriger Büschel (Gras, Blumen): über Kreuz gestellte Karten wie beim Schilf, aber breiter als
+ * hoch. Höhe `h`, Breite `w` (Modell-Einheiten), Normalen nach oben – wird hell wie die Wiese.
+ */
+function buildTuft(cell: number, fine: boolean, h: number, w: number, tintHex: string, seed: number): THREE.BufferGeometry {
+  const G = new Geo();
+  const r = rng(seed);
+  const cards = fine ? 3 : 2;
+  const tint = new THREE.Color(tintHex);
+  for (let k = 0; k < cards; k++) {
+    const a = (k / cards) * Math.PI + (r() - 0.5) * 0.5;
+    const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const off = new THREE.Vector3(r() - 0.5, 0, r() - 0.5).multiplyScalar(w * 0.25);
+    const cw = w * (0.85 + r() * 0.3);
+    const ch = h * (0.85 + r() * 0.3);
+    const lean = new THREE.Vector3(r() - 0.5, 0, r() - 0.5).multiplyScalar(h * 0.3);
+    const base = G.pos.length / 3;
+    const corners: [number, number, number, number][] = [
+      [-0.5, 0, 0, 1],
+      [0.5, 0, 1, 1],
+      [0.5, 1, 1, 0],
+      [-0.5, 1, 0, 0],
+    ];
+    for (const [cu, cv, u, v] of corners) {
+      const p = off.clone().add(dir.clone().multiplyScalar(cu * cw)).add(lean.clone().multiplyScalar(cv));
+      p.y = cv * ch - 0.04;
+      const n = new THREE.Vector3(dir.z * 0.25, 1, -dir.x * 0.25).normalize();
+      G.vert(p, n, cellU(cell, u), cellV(v), tint.clone().multiplyScalar(0.7 + 0.35 * cv));
     }
     G.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -513,6 +639,10 @@ export function cardTrees(): Map<string, THREE.BufferGeometry> {
   out.set('hecke_lo', buildHedge(false));
   out.set('schilf_hi', buildReed(true));
   out.set('schilf_lo', buildReed(false));
+  out.set('blumen_hi', buildTuft(CELL.flower, true, 0.55, 1.0, '#f4f4e8', 701));
+  out.set('blumen_lo', buildTuft(CELL.flower, false, 0.55, 1.0, '#f4f4e8', 702));
+  out.set('gras_hi', buildTuft(CELL.grass, true, 0.6, 0.9, '#eef2cc', 801));
+  out.set('gras_lo', buildTuft(CELL.grass, false, 0.6, 0.9, '#eef2cc', 802));
   return out;
 }
 

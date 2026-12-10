@@ -155,10 +155,20 @@ export interface CityTree {
   kind: 'tree' | 'conifer' | 'rock';
 }
 
+/** Rasenfleck im Garten oder Hof (für Blumenbeete und Hecken in 3D). */
+export interface CityLawn {
+  x: number;
+  y: number;
+  r: number;
+  style: DistrictStyle;
+}
+
 /** Was der Generator für die 3D-Ansicht sammelt. */
 export interface CityParts {
   boxes: CityBox[];
   trees: CityTree[];
+  /** Gärten und Höfe – optional, nur wenn gesammelt werden soll */
+  lawns?: CityLawn[];
 }
 
 export interface CityOptions {
@@ -453,7 +463,12 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
       const h = elev(p);
       // oben keine Gärten mehr, dafür ein Nadelwaldgürtel unter dem Fels
       const forest = 0.4 * ramp(h, 0.45, 0.65) * (1 - ramp(h, 0.8, 0.9));
-      if (rng() < st.lawn * (1 - ramp(h, 0.45, 0.7))) lawns.push(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(rand(5, 7))}" fill="${COLORS.lawn}"/>`);
+      if (rng() < st.lawn * (1 - ramp(h, 0.45, 0.7))) {
+        // gleiche Zufallsfolge wie vorher: erst der Radius, dann weiter
+        const r = rand(5, 7);
+        lawns.push(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(r)}" fill="${COLORS.lawn}"/>`);
+        parts?.lawns?.push({ x: p[0], y: p[1], r, style: geo.districtAt(p).style });
+      }
       if (rng() < st.trees * 0.45 * (1 - ramp(h, 0.82, 0.95)) + forest && roadDist(p) > ROAD_HALF + 4) treesOut.push({ y: p[1], svg: tree(p[0], p[1], rand(2.3, 3.6)) });
     }
   }

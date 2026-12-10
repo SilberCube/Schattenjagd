@@ -1172,7 +1172,7 @@ export interface City3D {
  * Dauert je nach Gerät ein bis drei Sekunden (das Umfärben des Bodens).
  */
 export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: number): Promise<City3D> {
-  const parts: CityParts = { boxes: [], trees: [] };
+  const parts: CityParts = { boxes: [], trees: [], lawns: [] };
   // Wahrzeichen laden, während das Stadtbild entsteht
   const marksP = buildLandmarks(map, heightOf(map));
   const scale = Math.min(3, maxTexture / Math.max(map.width, map.height));
@@ -1241,7 +1241,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   const houses = buildingsMesh(parts.boxes, hf);
   const chimneys = [...houses.smoke, ...marks.smoke];
   // Bäume aus Blender; lädt die Datei nicht, die einfachen Formen
-  const plants = await buildVegetation(map, parts.trees, hf);
+  const plants = await buildVegetation(map, parts.trees, hf, {
+    lawns: (parts.lawns ?? []).filter((l) => !cleared(marks.clears, l.x, l.y)),
+    boxes: parts.boxes,
+  });
   // Fensterrahmen, Türen, Gauben, Balkone aus Blender (nur in Kameranähe)
   const kit = await buildHouseKit(map, parts.boxes, {
     slots: (box) => wallWindows(box, hf),

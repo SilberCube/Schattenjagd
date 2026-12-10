@@ -8,12 +8,13 @@
  * den einfachen Formen aus city3d.ts.
  */
 import * as THREE from 'three';
-import { PARK_LAKE, geoOf, inShape } from '../game';
+import { PARK_LAKE, geoOf, inShape, inWaterOf } from '../game';
 import type { GameMap } from '../game';
-import type { CityTree } from './cityGenerator';
+import type { CityBox, CityLawn, CityTree } from './cityGenerator';
 import { loadShapes } from './glbShapes';
 import { CARD_KINDS, cardMaterials, cardTrees } from './treeCards';
 import type { HeightFn } from './terrain3d';
+import { at, roadCurves, tangentAt } from './transitGeometry';
 
 /** Bis zu dieser Entfernung von der Kamera zeigen Bäume ihre feine Fassung */
 const NEAR = 210;
@@ -169,6 +170,218 @@ function addReeds(map: GameMap, add: AddPlant) {
   }
 }
 
+/** Kleines Raster für Abstandsprüfungen (Straßen, Häuser). */
+class PointGrid {
+  private cells = new Map<string, number[]>();
+  constructor(private size: number) {}
+  add(x: number, y: number, r = 0) {
+    const k = `${Math.floor(x / this.size)},${Math.floor(y / this.size)}`;
+    const list = this.cells.get(k);
+    if (list) list.push(x, y, r);
+    else this.cells.set(k, [x, y, r]);
+  }
+  /** Liegt ein Punkt (plus sein Radius) näher als `d`? */
+  near(x: number, y: number, d: number): boolean {
+    const cx = Math.floor(x / this.size);
+    const cy = Math.floor(y / this.size);
+    const reach = Math.ceil(d / this.size) + 1;
+    for (let i = -reach; i <= reach; i++) {
+      for (let j = -reach; j <= reach; j++) {
+        const list = this.cells.get(`${cx + i},${cy + j}`);
+        if (!list) continue;
+        for (let k = 0; k < list.length; k += 3) {
+          if (Math.hypot(list[k] - x, list[k + 1] - y) < d + list[k + 2]) return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
+/** Straßen als Punktfolge (alle 3 Einheiten), für „nicht auf die Straße pflanzen". */
+function roadGrid(map: GameMap): PointGrid {
+  const g = new PointGrid(12);
+  for (const { cv } of roadCurves(map).values()) {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
+    const n = Math.max(2, Math.ceil(len / 3));
+    for (let i = 0; i <= n; i++) {
+      const p = at(cv, i / n);
+      g.add(p.x, p.y);
+    }
+  }
+  return g;
+}
+
+/** Straßenmitte bis Gehwegkante (roads3d SIDE) plus etwas Luft */
+const ROAD_CLEAR = 9;
+
+/** Grasbüschel: kniehoch (Modell 0,6 hoch) */
+const GRASS_SCALE = 1.9;
+/** Blumenbüschel: Modell 0,55 hoch, 1 breit */
+const FLOWER_SCALE = 2.2;
+/** Gartenhecke: hüfthoch, kürzer als die Friedhofshecke */
+const GARDEN_HEDGE_SCALE = 2.3;
+
+/**
+ * Gras am Fuß vieler Laubbäume und locker verstreut auf Parkwiesen. Wege kennt die Vegetation
+ * nicht – deshalb nur in Abstand zu Straßen und nicht im Wasser.
+ */
+function addGrass(map: GameMap, trees: CityTree[], roads: PointGrid, add: AddPlant) {
+  const geo = geoOf(map);
+  for (const t of trees) {
+    if (t.kind !== 'tree' || hash(t.x, t.y, 71) > 0.45) continue;
+    const n = 1 + Math.floor(hash(t.x, t.y, 72) * 2);
+    for (let i = 0; i < n; i++) {
+      const a = hash(t.x, t.y, 73 + i) * Math.PI * 2;
+      const d = t.r * (0.35 + hash(t.x, t.y, 75 + i) * 0.5);
+      add(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d, 'gras', GRASS_SCALE * (0.8 + hash(t.x, t.y, 77 + i) * 0.5), 78 + i);
+    }
+  }
+  for (const z of geo.zones) {
+    if (z.kind !== 'park') continue;
+    const pts = z.shape.type === 'poly' ? z.shape.points : [[z.shape.cx - z.shape.rx, z.shape.cy - z.shape.ry], [z.shape.cx + z.shape.rx, z.shape.cy + z.shape.ry]];
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const STEP = 6;
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += STEP) {
+      for (let y = Math.min(...ys); y <= Math.max(...ys); y += STEP) {
+        // in Flecken: grobes Raster entscheidet, wo Wiese wild steht
+        if (hash(Math.floor(x / 30), Math.floor(y / 30), 81) < 0.4 || hash(x, y, 82) < 0.55) continue;
+        const px = x + (hash(x, y, 83) - 0.5) * STEP;
+        const py = y + (hash(x, y, 84) - 0.5) * STEP;
+        if (!inShape([px, py], z.shape, -3) || inWaterOf(geo, [px, py], 2) || roads.near(px, py, ROAD_CLEAR)) continue;
+        if (geo.id === 'nebelhafen' && z.id === 'stadtpark' && inShape([px, py], { type: 'ellipse', cx: PARK_LAKE.cx, cy: PARK_LAKE.cy, rx: PARK_LAKE.rx, ry: PARK_LAKE.ry }, 3)) continue;
+        add(px, py, 'gras', GRASS_SCALE * (0.8 + hash(x, y, 85) * 0.6), 86);
+      }
+    }
+  }
+}
+
+/**
+ * Gärten: auf einem Teil der Rasenflecken ein Blumenbeet (zwei bis vier Büschel in einer Reihe);
+ * in Villen- und Wohnvierteln zusätzlich eine Hecke zur Straße hin. Häuser und Straßen bleiben frei.
+ */
+function addGardens(lawns: CityLawn[], boxes: CityBox[], roads: RoadIndex, add: AddPlant) {
+  const houses = new PointGrid(20);
+  for (const b of boxes) houses.add(b.cx, b.cy, Math.max(b.w, b.d) * 0.55);
+  // schon gesetzte Gartenhecken: Nachbargärten an derselben Straße nicht doppelt bepflanzen
+  const hedges = new PointGrid(12);
+  for (const l of lawns) {
+    const garden = l.style === 'villen' || l.style === 'wohn';
+    const u = hash(l.x, l.y, 91);
+    // Blumenbeet
+    if (u < (garden ? 0.22 : l.style === 'blockrand' || l.style === 'neubau' ? 0.1 : 0.04)) {
+      const a = hash(l.x, l.y, 92) * Math.PI;
+      const n = 2 + Math.floor(hash(l.x, l.y, 93) * 3);
+      for (let i = 0; i < n; i++) {
+        const d = (i - (n - 1) / 2) * 1.7;
+        const px = l.x + Math.cos(a) * d;
+        const py = l.y + Math.sin(a) * d;
+        if (houses.near(px, py, 1.5) || roads.grid.near(px, py, ROAD_CLEAR - 2)) continue;
+        add(px, py, 'blumen', FLOWER_SCALE * (0.85 + hash(px, py, 94) * 0.3), 95);
+      }
+    }
+    // Hecke zur Straße hin, parallel zu ihr
+    if (garden && hash(l.x, l.y, 96) < (l.style === 'villen' ? 0.6 : 0.3)) {
+      const road = roads.nearest(l.x, l.y, 30);
+      if (!road) continue;
+      const dx = road.tx;
+      const dy = road.ty;
+      // Richtung von der Straße zum Garten; Hecke kurz vor der Gehwegkante
+      let nx = l.x - road.x;
+      let ny = l.y - road.y;
+      const nl = Math.hypot(nx, ny) || 1;
+      nx /= nl;
+      ny /= nl;
+      const cx = road.x + nx * (ROAD_CLEAR + 0.5);
+      const cy = road.y + ny * (ROAD_CLEAR + 0.5);
+      const piece = 2.2 * GARDEN_HEDGE_SCALE * 0.88;
+      const rot = Math.atan2(-dy, dx);
+      for (const k of [-1, 0, 1]) {
+        const px = cx + dx * k * piece;
+        const py = cy + dy * k * piece;
+        if (houses.near(px, py, 1.5) || roads.grid.near(px, py, ROAD_CLEAR - 1) || hedges.near(px, py, piece * 0.7)) continue;
+        hedges.add(px, py);
+        add(px, py, 'hecke', GARDEN_HEDGE_SCALE * (0.97 + hash(px, py, 97) * 0.06), 98, rot);
+      }
+    }
+  }
+}
+
+/** Straßenpunkte mit Richtung, um Gartenhecken parallel zur Straße zu stellen. */
+interface RoadIndex {
+  grid: PointGrid;
+  nearest(x: number, y: number, max: number): { x: number; y: number; tx: number; ty: number } | null;
+}
+
+function roadIndex(map: GameMap): RoadIndex {
+  const grid = roadGrid(map);
+  const cells = new Map<string, number[]>();
+  const SIZE = 20;
+  for (const { cv } of roadCurves(map).values()) {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
+    const n = Math.max(2, Math.ceil(len / 4));
+    for (let i = 0; i <= n; i++) {
+      const p = at(cv, i / n);
+      const tg = tangentAt(cv, i / n);
+      const tl = Math.hypot(tg.x, tg.y) || 1;
+      const k = `${Math.floor(p.x / SIZE)},${Math.floor(p.y / SIZE)}`;
+      const list = cells.get(k) ?? [];
+      list.push(p.x, p.y, tg.x / tl, tg.y / tl);
+      cells.set(k, list);
+    }
+  }
+  return {
+    grid,
+    nearest(x, y, max) {
+      let best: { x: number; y: number; tx: number; ty: number } | null = null;
+      let bd = max;
+      const cx = Math.floor(x / SIZE);
+      const cy = Math.floor(y / SIZE);
+      const reach = Math.ceil(max / SIZE);
+      for (let i = -reach; i <= reach; i++) {
+        for (let j = -reach; j <= reach; j++) {
+          const list = cells.get(`${cx + i},${cy + j}`);
+          if (!list) continue;
+          for (let k = 0; k < list.length; k += 4) {
+            const d = Math.hypot(list[k] - x, list[k + 1] - y);
+            if (d < bd) {
+              bd = d;
+              best = { x: list[k], y: list[k + 1], tx: list[k + 2], ty: list[k + 3] };
+            }
+          }
+        }
+      }
+      return best;
+    },
+  };
+}
+
+/**
+ * Schilf an natürlichen Ufern (Felsenburg: Seeufer und Bach, Nebelinsel: Buchten). Nur im flachen
+ * Wasser dicht am Ufer, in Gruppen, und nicht an Häfen, Strandbad, Häusern oder Straßen.
+ */
+function addShoreReeds(map: GameMap, boxes: CityBox[], roads: PointGrid, add: AddPlant) {
+  const geo = geoOf(map);
+  if (geo.id === 'nebelhafen') return;
+  const houses = new PointGrid(20);
+  for (const b of boxes) houses.add(b.cx, b.cy, Math.max(b.w, b.d) * 0.55);
+  const busy = geo.zones.filter((z) => ['hafen', 'fischerhafen', 'strandbad', 'leuchtturm'].includes(z.kind));
+  const STEP = 3.2;
+  for (let x = 0; x < geo.width; x += STEP) {
+    for (let y = 0; y < geo.height; y += STEP) {
+      const px = x + (hash(x, y, 101) - 0.5) * STEP;
+      const py = y + (hash(x, y, 102) - 0.5) * STEP;
+      // im Wasser, aber höchstens 4 Einheiten vom Ufer
+      if (!inWaterOf(geo, [px, py], 0) || inWaterOf(geo, [px, py], -4)) continue;
+      if (hash(Math.floor(px / 34), Math.floor(py / 34), 103) < 0.45 || hash(x, y, 104) < 0.3) continue;
+      if (busy.some((z) => inShape([px, py], z.shape, 25))) continue;
+      if (houses.near(px, py, 14) || roads.near(px, py, ROAD_CLEAR + 4)) continue;
+      add(px, py, 'schilf', REED_SCALE * (0.6 + hash(x, y, 105) * 0.5), 106);
+    }
+  }
+}
+
 interface Plant {
   pos: THREE.Vector3;
   scale: number;
@@ -186,7 +399,13 @@ export interface Vegetation {
 }
 
 /** Baut die Vegetation – oder null, wenn die Modelle nicht laden (dann bleiben die alten Formen). */
-export async function buildVegetation(map: GameMap, trees: CityTree[], hf: HeightFn): Promise<Vegetation | null> {
+/** Was die Vegetation außer den Bäumen noch kennt (für Gärten und Ufer) */
+export interface VegetationExtras {
+  lawns: CityLawn[];
+  boxes: CityBox[];
+}
+
+export async function buildVegetation(map: GameMap, trees: CityTree[], hf: HeightFn, extras?: VegetationExtras): Promise<Vegetation | null> {
   let shapes: Map<string, THREE.BufferGeometry>;
   try {
     // Felsen aus Blender; Bäume und Büsche als Laubkarten (treeCards.ts)
@@ -229,6 +448,12 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
 
   addReeds(map, add);
   addHedges(map, add);
+  const roads = roadIndex(map);
+  addGrass(map, trees, roads.grid, add);
+  if (extras) {
+    addGardens(extras.lawns, extras.boxes, roads, add);
+    addShoreReeds(map, extras.boxes, roads.grid, add);
+  }
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const byKind = new Map<string, Plant[]>();
