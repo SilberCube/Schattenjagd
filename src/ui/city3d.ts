@@ -1308,6 +1308,22 @@ function glowCanvas(): THREE.CanvasTexture {
   return t;
 }
 
+/** Lichtfleck einer Laterne auf dem Boden: hell in der Mitte, weich auslaufend. */
+function poolCanvas(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,214,150,0.95)');
+  grad.addColorStop(0.45, 'rgba(255,190,110,0.42)');
+  grad.addColorStop(1, 'rgba(255,170,80,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** Kleiner Zufall, aber jedes Mal gleich (Fenster sollen nicht bei jedem Laden anders leuchten). */
 const hash = (i: number) => {
   const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
@@ -1622,6 +1638,33 @@ function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []
   wallGlowMat.size = 9;
   const wallGlow = new THREE.Points(new THREE.BufferGeometry().setFromPoints(wallLamps), wallGlowMat);
   wallGlow.visible = false;
+  // Lichtkegel nachts: weicher, warmer Fleck auf Gehweg und Pflaster unter jeder Laterne, am Hang
+  // nach dem Gelände geneigt; knapp über dem Gehweg, damit nichts flimmert
+  const poolGeo = new THREE.PlaneGeometry(19, 19);
+  poolGeo.rotateX(-Math.PI / 2);
+  const poolMat = new THREE.MeshBasicMaterial({
+    map: poolCanvas(),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const pools = new THREE.InstancedMesh<THREE.BufferGeometry>(poolGeo, poolMat, Math.max(1, spots.length));
+  const lift = isFlat(hf) ? 0 : 0.6;
+  const nrm = new THREE.Vector3();
+  const qq = new THREE.Quaternion();
+  const one = new THREE.Vector3(1, 1, 1);
+  const upY = new THREE.Vector3(0, 1, 0);
+  spots.forEach((p, i) => {
+    nrm.set(-(hf(p.x + 2, p.z) - hf(p.x - 2, p.z)) / 4, 1, -(hf(p.x, p.z + 2) - hf(p.x, p.z - 2)) / 4).normalize();
+    qq.setFromUnitVectors(upY, nrm);
+    pools.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y + 0.62 + lift, p.z), qq, one));
+  });
+  pools.count = spots.length;
+  pools.visible = false;
+  pools.renderOrder = 2;
   const off = new THREE.Color('#6b665e');
   const on = new THREE.Color('#ffe3a0');
   // Gusseiserne Laterne (Mast mit Gestell und Dach, Glas eigens, damit es nachts leuchtet)
@@ -1644,14 +1687,15 @@ function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []
     })
     .catch(() => {});
   return {
-    objects: [poles, heads, glow, wallGlass, wallGlow],
+    objects: [poles, heads, glow, wallGlass, wallGlow, pools],
     setDetail(q: number) {
       level = q;
       apply();
     },
     setLight(k: number) {
       headMat.color.copy(off).lerp(on, Math.min(1, k * 1.6));
-      glow.visible = wallGlow.visible = k > 0.05;
+      glow.visible = wallGlow.visible = pools.visible = k > 0.05;
+      poolMat.opacity = Math.min(1, k * 1.2);
       glowMat.opacity = Math.min(1, k * 1.1);
       wallGlowMat.opacity = Math.min(1, k * 0.9);
     },
