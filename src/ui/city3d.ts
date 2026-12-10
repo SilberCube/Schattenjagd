@@ -898,11 +898,17 @@ interface Windows {
  */
 function windowsMesh(boxes: CityBox[], hf: HeightFn): Windows {
   const pos: number[] = [];
+  const nor: number[] = [];
+  const uvs: number[] = [];
   const idx: number[] = [];
   for (const box of boxes) {
     for (const w of wallWindows(box, hf)) {
       if (w.door) continue;
       const base = pos.length / 3;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        nor.push(w.nx, 0, w.nz);
+        uvs.push((a + 1) / 2, (b + 1) / 2);
+      }
       // knapp vor die Wand
       const ox = w.x + w.nx * 0.09;
       const oz = w.z + w.nz * 0.09;
@@ -916,12 +922,52 @@ function windowsMesh(boxes: CityBox[], hf: HeightFn): Windows {
   const col = new Float32Array(pos.length);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   const colors = new THREE.BufferAttribute(col, 3);
   colors.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('color', colors);
   geo.setIndex(idx);
   // Beide Seiten zeichnen: die Reihenfolge der Ecken hängt von der Wandrichtung ab
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const glassMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const uNight = { value: 0 };
+  glassMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = uNight;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGlassWP;\nvarying vec3 vGlassN;\nvarying vec2 vGlassUv;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vGlassWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vGlassN = normalize(mat3(modelMatrix) * normal);
+vGlassUv = uv;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying vec3 vGlassWP;\nvarying vec3 vGlassN;\nvarying vec2 vGlassUv;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+// Glas spiegelt am Tag den Himmel (oben hell, unten die dunkle Gegenseite), stärker im flachen Winkel;
+// dazu eine schräge Lichtkante. Brennt drinnen Licht, bleibt das warme Licht stehen.
+{
+  vec3 V = normalize(vGlassWP - cameraPosition);
+  vec3 N = normalize(vGlassN);
+  if (dot(V, N) > 0.0) N = -N;
+  vec3 R = reflect(V, N);
+  float fres = 0.22 + 0.78 * pow(1.0 - abs(dot(V, N)), 3.0);
+  vec3 sky = mix(vec3(0.42, 0.47, 0.5), vec3(0.62, 0.72, 0.8), clamp(R.y * 1.6, 0.0, 1.0));
+  sky = mix(vec3(0.12, 0.13, 0.13), sky, smoothstep(-0.12, 0.1, R.y));
+  float streak = smoothstep(0.07, 0.0, abs(vGlassUv.x + vGlassUv.y * 0.7 - 0.75)) + 0.6 * smoothstep(0.04, 0.0, abs(vGlassUv.x + vGlassUv.y * 0.7 - 0.95));
+  float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  float lit = smoothstep(0.25, 0.45, lum);
+  float day = 1.0 - uNight;
+  float k = day * (1.0 - lit);
+  diffuseColor.rgb = mix(diffuseColor.rgb, sky, fres * 0.75 * k) + streak * 0.12 * k;
+}`,
+      );
+  };
+  glassMat.customProgramCacheKey = () => 'sjglas';
+  const mesh = new THREE.Mesh(geo, glassMat);
 
   // Je Fenster: ab welcher Dunkelheit dort Licht brennt, ob gerade jemand zu Hause ist, welcher Lampenton
   const threshold = Float32Array.from({ length: n }, (_, i) => 0.08 + hash(i) * 0.85);
@@ -941,6 +987,7 @@ function windowsMesh(boxes: CityBox[], hf: HeightFn): Windows {
     setLight(k: number) {
       if (Math.abs(k - light) < 0.005) return;
       light = k;
+      uNight.value = k;
       for (let i = 0; i < n; i++) paint(i);
       colors.clearUpdateRanges();
       colors.needsUpdate = true;
