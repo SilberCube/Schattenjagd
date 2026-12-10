@@ -3,8 +3,9 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 23:06
-Status: AKTIV
+Zuletzt aktiv: 2026-12-10 23:15
+Status: FREI
+**NUTZERWUNSCH 2026-12-10 23:07: Die gerade laufende Sitzung ist die letzte für heute. Arbeit sauber abschließen, alles committen (nur eigene Dateien), Protokoll + Nächster Schritt aktualisieren, dann Status: PAUSE setzen. Geplanter Auftrag ist deaktiviert. Morgen geht es mit „weiter“ weiter.**
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -97,6 +98,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
 
 ## Protokoll
+- 2026-12-10 23:16 (Ende der Sitzung ab 22:43, auf Nutzerwunsch schnell committet wegen Limit): Nach dem Zwischenstand noch: Wartende an Tram-Häuschen (cc106a6, Figuren jetzt in src/ui/people3d.ts – ACHTUNG: figures3d.ts sind die Spielfiguren, nicht überschreiben), Wäscheleinen (415896f), Passanten kehren vor Feldmarken um (3da10ee), Patina Moos/Schlieren (dc3a528), Marktbrunnen (7690545), Kühe auf Felsenburger Almen (letzter Commit, props3d grazing/cowMesh). BEKANNTER FEHLER: Kühe stehen teils in den Weinbergen (Seehang West, Foto nachher-kuehe.jpg) – grazing() muss die Weinbergflächen (src/ui/vineyards.ts) ausschließen; zudem Kühe noch etwas plump (Kopf/Hals feiner).
 - 2026-12-10 23:07 (geplanter Auftrag, Sitzung ab 22:43, Zwischenstand): Eckerker (21306f4), Wandlaternen (16ba31e), Asphalt je Viertel (a8233bb), Passanten/Radfahrer als Figuren (3545014), Wind für Pflanzen (835e688), Laternen-Lichtflecken (d4d1b36), Tram-Scheinwerfer (a00594f), Bojen schaukeln + Tonnen nicht mehr auf Brücken (7b12611, neuer Test). Alles per tools/shot.mjs geprüft, nichts gepusht. Fotografier-Tipps: Figuren verfolgen per --eval mit s.life.tick=()=>{} und people/bikes.getMatrixAt; Trams per s.traffic.shuttles.filter(x=>x.tram), tr.tick=()=>{} (Uhrzeit wird erst NACH --eval gesetzt – Dinge, die nur bei Nacht sichtbar geschaltet werden, nicht von der Uhrzeit in der Pose-Funktion abhängig machen). Wackliger Test (vermutlich room.test.ts) schlug einmal fehl, dreimal danach grün. Fotos jetzt bis 3,1 Mio. Dreiecke inkl. Schatten (Figuren ~560 Dreiecke × 160) – Tablet-Prüfung steht aus.
 - 2026-12-10 22:41 (geplanter Auftrag, Sitzung ab 22:28): Viertel-Charakter für alle übrigen Stile: Gründerzeit (Blockrand), Villen, Neubau, Industrie (Sägezahndächer – roof.kind saw wurde bisher als Flachdach gezeichnet), Wohnen (Reihenhäuser), dazu Nasenschilder in der Altstadt. Alles per tools/shot.mjs geprüft (Nebelhafen nah/mittel, Übersicht Felsenburg/Nebelinsel ohne Auffälligkeiten), Tests grün, Build ok, nichts gepusht. Fotos: 2,0–2,9 Mio. Dreiecke inkl. Schatten (vorher 2,1–2,8) – Zuwachs klein, alles im Häuserkörper (kein zusätzlicher Aufruf). Bilder nachher-gruenderzeit*.jpg, nachher-villen.jpg, nachher-neubau.jpg, nachher-saegezahnhalle.jpg, nachher-reihenhaus.jpg, nachher-nasenschild.jpg. Fotografier-Tipp: Lage bestimmter Häuser per vorübergehendem globalThis-Zähler in buildingsMesh und --eval (danach die Zeile mit // TEMP löschen). Am Tablet prüfen: wirken die Neubau-Akzentfarben zu bunt? Villen-Türmchen in Felsenburg (Sonnenhang) zwischen Wald stimmig?
 - 2026-12-10 22:25 (geplanter Auftrag, Ende der Sitzung ab 21:24): Regen-Pfützen, Rauch mit Wind, Altstadt-Fachwerk, Speicher im Kanal-/Hafenviertel. Alles per tools/shot.mjs geprüft, Tests grün, Build ok, nichts gepusht. Fotografier-Tipps: Regen per --eval "s.weather.rainAt = () => 0.9; s.applyDaytime(13)"; Häuser eines Stils finden: vorübergehend Zähler in globalThis schreiben und per --eval lesen (danach wieder entfernen). Leistung: Fotos zeigen 2,1–2,8 Mio. Dreiecke inkl. Schatten, 150–300 Aufrufe – Tablet-Prüfung durch den Nutzer steht aus.
@@ -123,6 +125,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
+0. ZUERST: Kühe aus den Weinbergen nehmen (grazing in props3d.ts gegen vineyards.ts prüfen), Kuhform verfeinern, per shot.mjs prüfen.
 1. Viertel-Feinschliff: Farbpalette/Straßenbelag je Viertel weich überblendet (Kopfstein Altstadt, Asphalt Neubau, Kies Villen), Altstadt-Kleinkram (Wäscheleinen über Gassen, Wandlaternen, Brunnen), Eckturm an Gründerzeit-Eckhäusern, Garagen im Wohnviertel. Danach „Visuelle Ideen Runde 2“ (Leben in der Stadt zuerst: Figuren aus life3d.ts besser modellieren).
 2. Gestaltungsidee 5 Rest: Laternen-Lichtkegel auf dem Pflaster, Tram-Scheinwerfer, Erker-/Türglas nachts leuchtend.
 3. Gestaltungsidee 9 (Haltestellenschilder, Lichtfleck statt Ring) – berührt die Spielanzeige, Klickflächen/Erkennbarkeit unbedingt erhalten; vorsichtig und mit Vorher/Nachher-Bildern.

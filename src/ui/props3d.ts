@@ -6,6 +6,7 @@
  * Zeichenaufruf, fest aufgestellt. Reine Kulisse.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { geoOf, inShape, inWaterOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import type { CityBox, CityTree } from './cityGenerator';
@@ -318,6 +319,113 @@ export function tramShelters(map: GameMap, taken: Spot[] = [], boxes: CityBox[] 
   return { spots, clears };
 }
 
+/** Almen in Felsenburg: Ostalm, Westhang über dem Kloster, Hang unter dem Gipfel (Mitte, Radius) */
+const ALMS: [number, number, number][] = [[1250, 130, 240], [230, 190, 170], [1080, 300, 120]];
+
+/**
+ * Kuhherden auf freien Wiesenflecken der Almen: weit genug weg von Bäumen, Häusern, Straßen, Wasser
+ * und besonderen Zonen. Nur Felsenburg. Gibt Lage, Drehung und Fellfarbe je Tier zurück.
+ */
+export function grazing(map: GameMap, trees: CityTree[], boxes: CityBox[]): { x: number; y: number; rot: number; color: string }[] {
+  const geo = geoOf(map);
+  if (geo.id !== 'felsenburg') return [];
+  const road: [number, number][] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
+    const n = Math.max(4, Math.ceil(len / 4));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push([p.x, p.y]);
+    }
+  }
+  const near = (x: number, y: number, list: [number, number][], r: number) => list.some(([a, b]) => Math.abs(a - x) < r && Math.abs(b - y) < r && Math.hypot(a - x, b - y) < r);
+  const treePts = trees.map((t) => [t.x, t.y] as [number, number]);
+  const free = (x: number, y: number) =>
+    x > 20 && y > 20 && x < map.width - 20 && y < map.height - 20 &&
+    !inWaterOf(geo, [x, y], 8) &&
+    !geo.zones.some((z) => inShape([x, y], z.shape)) &&
+    !near(x, y, road, 15) &&
+    !near(x, y, treePts, 9.5) &&
+    !boxes.some((b) => Math.abs(b.cx - x) < 30 && Math.abs(b.cy - y) < 30 && Math.hypot(b.cx - x, b.cy - y) < Math.max(b.w, b.d) / 2 + 9);
+  // Almkühe (Braunvieh): graubraun bis rehbraun, ab und zu eine helle oder dunkle
+  const COATS = ['#8b7763', '#9c8468', '#7a6552', '#a88d6c', '#8f7a66', '#c9b79c', '#5f4e42'];
+  const out: { x: number; y: number; rot: number; color: string }[] = [];
+  const herds: [number, number][] = [];
+  for (let i = 0; i < 900 && herds.length < 9; i++) {
+    const [ax, ay, ar] = ALMS[i % ALMS.length];
+    const a = hash(i, 5, 51) * Math.PI * 2;
+    const r = Math.sqrt(hash(i, 7, 53)) * ar;
+    const x = ax + Math.cos(a) * r;
+    const y = ay + Math.sin(a) * r;
+    if (herds.some(([hx, hy]) => Math.hypot(hx - x, hy - y) < 70) || !free(x, y)) continue;
+    herds.push([x, y]);
+    const n = 3 + Math.floor(hash(x, y, 55) * 4);
+    const mine: [number, number][] = [];
+    for (let k = 0; k < n * 4 && mine.length < n; k++) {
+      const b = hash(x, y, 57 + k) * Math.PI * 2;
+      const d = 3 + hash(x, y, 59 + k) * 13;
+      const cx = x + Math.cos(b) * d;
+      const cy = y + Math.sin(b) * d;
+      if (mine.some(([mx, my]) => Math.hypot(mx - cx, my - cy) < 7) || !free(cx, cy)) continue;
+      mine.push([cx, cy]);
+      out.push({ x: cx, y: cy, rot: hash(cx, cy, 61) * Math.PI * 2, color: COATS[Math.floor(hash(cx, cy, 63) * COATS.length)] });
+    }
+  }
+  return out;
+}
+
+/** Kuh aus gerundeten Formen: Rumpf, Hals, Kopf mit hellem Maul, Ohren und Hörnern, Beine mit Hufen, Euter, Schwanz; Fellfarbe je Instanz. */
+function cowMesh(cows: { x: number; y: number; rot: number; color: string }[], hf: HeightFn): THREE.InstancedMesh {
+  const parts: THREE.BufferGeometry[] = [];
+  const put = (g0: THREE.BufferGeometry, color: string, place: (g: THREE.BufferGeometry) => void) => {
+    const g = (g0.index ? g0.toNonIndexed() : g0);
+    place(g);
+    const c = new THREE.Color(color);
+    const n = g.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    if (g.attributes.uv) g.deleteAttribute('uv');
+    parts.push(g);
+  };
+  // Rumpf: liegende Kapsel, Blick in +x
+  put(new THREE.CapsuleGeometry(1.3, 3.4, 4, 12), '#ffffff', (g) => g.rotateZ(Math.PI / 2).scale(1, 1, 0.9).translate(0, 3.45, 0));
+  // Hals und Kopf, leicht gesenkt (grasend)
+  put(new THREE.CylinderGeometry(0.7, 0.95, 1.6, 10), '#f6f6f6', (g) => g.rotateZ(-1.0).translate(2.75, 3.35, 0));
+  put(new THREE.CapsuleGeometry(0.55, 0.9, 4, 10), '#f6f6f6', (g) => g.rotateZ(-0.75).translate(3.75, 2.75, 0));
+  put(new THREE.SphereGeometry(0.5, 10, 8), '#f1e8df', (g) => g.scale(1, 0.85, 1.05).translate(4.25, 2.15, 0));
+  for (const side of [1, -1]) {
+    put(new THREE.BoxGeometry(0.2, 0.32, 0.6), '#e8e8e8', (g) => g.rotateX(side * 0.3).translate(3.45, 3.3, side * 0.7));
+    put(new THREE.ConeGeometry(0.1, 0.5, 6), '#efe6cf', (g) => g.rotateX(side * 0.9).translate(3.4, 3.55, side * 0.42));
+  }
+  // Beine mit Hufen
+  for (const [lx, lz] of [[2.0, 0.65], [2.0, -0.65], [-2.0, 0.65], [-2.0, -0.65]]) {
+    put(new THREE.CylinderGeometry(0.33, 0.24, 2.4, 8), '#ececec', (g) => g.translate(lx, 1.35, lz));
+    put(new THREE.CylinderGeometry(0.27, 0.3, 0.3, 8), '#2e2622', (g) => g.translate(lx, 0.15, lz));
+  }
+  // Euter und Schwanz mit Quaste
+  put(new THREE.SphereGeometry(0.55, 10, 6), '#e9c2b4', (g) => g.scale(1.2, 0.8, 1).translate(-1.3, 2.15, 0));
+  put(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 5), '#dddddd', (g) => g.rotateZ(-0.12).translate(-3.05, 2.85, 0));
+  put(new THREE.SphereGeometry(0.2, 6, 4), '#3a302a', (g) => g.scale(1, 1.6, 1).translate(-2.95, 1.7, 0));
+  const geo = mergeGeometries(parts);
+  // Normalen der gerundeten Formen bleiben erhalten (weich schattiert)
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), cows.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const one = new THREE.Vector3(1, 1, 1);
+  const col = new THREE.Color();
+  cows.forEach((c, i) => {
+    mesh.setMatrixAt(i, m.compose(new THREE.Vector3(c.x, hf(c.x, c.y) - 0.1, c.y), q.setFromAxisAngle(up, c.rot), one));
+    mesh.setColorAt(i, col.set(c.color));
+  });
+  mesh.name = 'props-kuehe';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
 /**
  * Marktbrunnen (Radius 5,5 wie im Stadtplan): Steinbecken mit Wasser, Säule mit zwei Schalen und
  * Knauf, aus den Schalen fällt Wasser als feiner Schleier. Drehkörper, je Teil eine Instanzgruppe.
@@ -515,6 +623,9 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     mesh.computeBoundingSphere();
     objects.push(mesh);
   }
+  // Weidetiere auf den Almwiesen (Felsenburg)
+  const herd = grazing(map, trees, boxes);
+  if (herd.length) objects.push(cowMesh(herd, hf));
   // Marktbrunnen: dort, wo der Stadtplan ihn als Wasserkreis zeichnet (cityGenerator, Fall 'markt')
   const fountains = geo.zones.filter((z) => z.kind === 'markt').map((z) => {
     const b = shapeBounds(z.shape);
