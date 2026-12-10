@@ -553,6 +553,42 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
   const smoke: THREE.Vector3[] = [];
   const UP: V3 = [0, 1, 0];
   const DOWN: V3 = [0, -1, 0];
+  /** Liegt der Punkt in einem anderen (gedrehten) Hauskörper? */
+  const insideHouse = (px: number, pz: number, self: number) =>
+    boxes.some((o, j) => {
+      if (j === self) return false;
+      const dx = px - o.cx;
+      const dz = pz - o.cy;
+      if (Math.abs(dx) > o.w + o.d || Math.abs(dz) > o.w + o.d) return false;
+      const c = Math.cos(o.ang);
+      const s = Math.sin(o.ang);
+      return Math.abs(dx * c + dz * s) <= o.w / 2 + 0.5 && Math.abs(-dx * s + dz * c) <= o.d / 2 + 0.5;
+    });
+  /** Ecke (0–3 wie in wallWindows) mit freiem Blick nach außen, sonst -1: Eckhaus an einer Kreuzung */
+  const freeCorner = (box: CityBox, i: number): number => {
+    const c = Math.cos(box.ang);
+    const s = Math.sin(box.ang);
+    const W = (u: number, v: number): [number, number] => [box.cx + u * c - v * s, box.cy + u * s + v * c];
+    // nur die beiden Ecken der Türwand: die Straßenseite (Türwand wie in wallWindows)
+    const long = box.w >= box.d ? [0, 2] : [1, 3];
+    const doorWall = long[Math.sin(box.cx * 3.1 + box.cy * 1.7) > 0 ? 0 : 1];
+    const start = hash(i + 127) < 0.5 ? 0 : 1;
+    for (let n = 0; n < 2; n++) {
+      const k = (doorWall + ((start + n) % 2)) % 4;
+      const su = k === 1 || k === 2 ? 1 : -1;
+      const sv = k >= 2 ? 1 : -1;
+      const u = su * box.w / 2;
+      const v = sv * box.d / 2;
+      const probes: [number, number][] = [];
+      for (const t of [2, 4.5, 7, 9.5]) {
+        probes.push([u + su * t * 0.71, v + sv * t * 0.71]);
+        probes.push([u + su * t, v - sv * 1.5]);
+        probes.push([u - su * 1.5, v + sv * t]);
+      }
+      if (probes.every(([pu, pv]) => !insideHouse(...W(pu, pv), i))) return k;
+    }
+    return -1;
+  };
   boxes.forEach((box, i) => {
     const H = box.H * HOUSE_SCALE;
     const cos = Math.cos(box.ang);
@@ -740,6 +776,80 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
       ring(0.14, roofTop - 1.05, roofTop - 0.72, shadeHex(trim, 0.82));
       // beim Satteldach bleibt die Oberkante unter dem Dachüberstand
       ring(0.3, roofTop - 0.72, roofTop - (box.roof.kind === 'pitched' ? 0.2 : 0.15), trim);
+
+      // Eckhaus: achteckiger Eckerker auf einer Konsole, ab dem ersten Stock bis über die Traufe,
+      // mit geschweifter Haube (Kupfer mit Patina oder Schiefer). Nur an Ecken mit freiem Blick
+      // nach außen – also dort, wo das Haus an einer Kreuzung steht.
+      const corner = rows >= 3 && hash(i + 121) < 0.5 ? freeCorner(box, i) : -1;
+      if (corner >= 0) {
+        const su = corner === 1 || corner === 2 ? 1 : -1;
+        const sv = corner >= 2 ? 1 : -1;
+        const base = Math.atan2(sv, su);
+        const r = 1.6;
+        const cu = su * (hw + 0.71);
+        const cv = sv * (hd + 0.71);
+        const oct = (rr: number, k: number, y: number): V3 => {
+          const a = base + (k + 0.5) * (Math.PI / 4);
+          return P(cu + rr * Math.cos(a), cv + rr * Math.sin(a), y);
+        };
+        const fn = (k: number) => dir(Math.cos(base + k * (Math.PI / 4)), Math.sin(base + k * (Math.PI / 4)));
+        /** Achteckiger Mantel von y0 (Radius r0) bis y1 (Radius r1) */
+        const mantle = (r0: number, y0: number, r1: number, y1: number, c0: string, c1 = c0) => {
+          for (let k = 0; k < 8; k++) b.quadV(oct(r0, k - 1, y0), oct(r0, k, y0), oct(r1, k, y1), oct(r1, k - 1, y1), shadeHex(c0, k % 2 ? 0.94 : 1), shadeHex(c1, k % 2 ? 0.94 : 1), fn(k));
+        };
+        const cap = (rr: number, y: number, c: string, n: V3) => {
+          for (let k = 0; k < 8; k++) b.tri(oct(rr, k - 1, y), oct(rr, k, y), P(cu, cv, y), c, n);
+        };
+        const y0 = firstFloor - 0.25;
+        const yTop = roofTop + cellH * 0.75;
+        // Konsole: nach unten spitz zulaufend, darunter ein kleiner Knauf
+        b.kind = SURF.stone;
+        mantle(0.35, y0 - 1.6, r + 0.1, y0, shadeHex(trim, 0.78), shadeHex(trim, 0.95));
+        cap(0.35, y0 - 1.6, shadeHex(trim, 0.6), DOWN);
+        b.kind = SURF.plaster;
+        mantle(r, y0, r, yTop, shadeHex(wall, 0.95), wall);
+        b.kind = SURF.none;
+        // Gesimse je Geschoss und Kranz unter der Haube
+        for (let rr = 2; rr < rows; rr++) {
+          const y = top + 0.8 + cellH * rr;
+          mantle(r + 0.12, y - 0.18, r + 0.12, y + 0.18, shadeHex(trim, 0.86));
+        }
+        mantle(r + 0.28, yTop - 0.5, r + 0.28, yTop, trim);
+        cap(r + 0.28, yTop, shadeHex(trim, 0.9), UP);
+        // Fenster: an den fünf nach außen gewandten Seiten, in jedem Geschoss und im Turmzimmer
+        const side = 2 * r * Math.sin(Math.PI / 8);
+        const fw = side * 0.3;
+        const glass = '#3a434c';
+        for (let rr = 1; rr <= rows; rr++) {
+          const yc = rr < rows ? top + 0.8 + cellH * (rr + 0.55) : (roofTop + yTop - 0.5) / 2;
+          const fh = Math.min(rr < rows ? 2.1 : 1.5, cellH * 0.45) / 2;
+          for (let k = -2; k <= 2; k++) {
+            const a = base + k * (Math.PI / 4);
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+            const ap = r * Math.cos(Math.PI / 8) + 0.04;
+            const tu = -sa;
+            const tv = ca;
+            const pu = cu + ca * ap;
+            const pv = cv + sa * ap;
+            const W = (t: number, y: number, o = 0) => P(pu + tu * t + ca * o, pv + tv * t + sa * o, y);
+            b.quad(W(-fw - 0.14, yc - fh - 0.14), W(fw + 0.14, yc - fh - 0.14), W(fw + 0.14, yc + fh + 0.14), W(-fw - 0.14, yc + fh + 0.14), trim, dir(ca, sa));
+            b.quad(W(-fw, yc - fh, 0.02), W(fw, yc - fh, 0.02), W(fw, yc + fh, 0.02), W(-fw, yc + fh, 0.02), glass, dir(ca, sa));
+          }
+        }
+        // Haube: geschweift (erst steil, dann eingezogen), oben Laterne mit Spitze
+        const copper = hash(i + 123) < 0.55;
+        const hood = copper ? '#5f8f7c' : shadeHex(SLATE[Math.floor(hash(i + 125) * SLATE.length)], 0.95);
+        const hoodDark = shadeHex(hood, 0.82);
+        b.kind = copper ? SURF.none : SURF.tiles;
+        const prof: [number, number][] = [[r + 0.22, 0], [r - 0.05, 0.9], [r * 0.62, 1.7], [0.42, 2.35], [0.32, 2.7]];
+        for (let k = 0; k + 1 < prof.length; k++) mantle(prof[k][0], yTop + prof[k][1], prof[k + 1][0], yTop + prof[k + 1][1], k % 2 ? hoodDark : hood, k % 2 ? hood : hoodDark);
+        b.kind = SURF.none;
+        const ly = yTop + 2.7;
+        mantle(0.32, ly, 0.32, ly + 0.55, hoodDark);
+        mantle(0.42, ly + 0.55, 0.05, ly + 1.9, hood, shadeHex(hood, 1.1));
+        b.quad(P(cu - 0.03, cv, ly + 1.9), P(cu + 0.03, cv, ly + 1.9), P(cu + 0.03, cv, ly + 2.6), P(cu - 0.03, cv, ly + 2.6), '#2b2724', dir(1, 0));
+      }
     }
 
     // Speicher: Ladeluken übereinander in der mittleren Achse, oben der Kranbalken mit Seil und Haken
