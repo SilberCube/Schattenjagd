@@ -182,6 +182,50 @@ def steg():
     return P.finish()
 
 
+LAMP_IRON = '#3b3732'
+LAMP_GLASS = '#ffffff'  # weiß: wird im Spiel je nach Tageszeit eingefärbt (aus → warm)
+
+
+def _octa(P, r, z0, z1, col, k=1.0, r1=None):
+    """Achteckiger Schaft/Kegelstumpf um die Hochachse."""
+    r1 = r if r1 is None else r1
+    n = 8
+    for i in range(n):
+        a0 = 2 * math.pi * (i + 0.5) / n
+        a1 = 2 * math.pi * (i + 1.5) / n
+        P.face([(r * math.cos(a0), r * math.sin(a0), z0), (r * math.cos(a1), r * math.sin(a1), z0),
+                (r1 * math.cos(a1), r1 * math.sin(a1), z1), (r1 * math.cos(a0), r1 * math.sin(a0), z1)], col, k * (0.85 + 0.15 * (i % 2)))
+    P.face([(r1 * math.cos(2 * math.pi * (i + 0.5) / n), r1 * math.sin(2 * math.pi * (i + 0.5) / n), z1) for i in range(n)], col, k * 1.05)
+
+
+def laterne_mast():
+    """Gusseiserne Straßenlaterne ohne Glas: Sockel, kannelierter Schaft, Zierring, Laternengestell
+    mit Dach und Knauf. Glasmitte auf 11,4 (wie die alte Laterne, dort sitzt nachts das Glühen)."""
+    P = Part('laterne_mast')
+    _octa(P, 0.75, 0, 0.5, LAMP_IRON, 0.9)
+    _octa(P, 0.62, 0.5, 1.4, LAMP_IRON, 1.0, r1=0.42)
+    _octa(P, 0.3, 1.4, 9.6, LAMP_IRON)
+    _octa(P, 0.48, 4.2, 4.5, LAMP_IRON, 1.1)
+    _octa(P, 0.38, 9.6, 10.25, LAMP_IRON, 1.0, r1=0.75)
+    # Gestell: Boden, vier Eckstreben, Dach
+    _octa(P, 0.9, 10.25, 10.45, LAMP_IRON, 1.1)
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        x, y = 0.82 * math.cos(a), 0.82 * math.sin(a)
+        P.beam((x, y, 10.4), (x * 1.18, y * 1.18, 12.3), 0.12, 0.12, LAMP_IRON)
+    _octa(P, 1.25, 12.3, 12.5, LAMP_IRON, 1.1)
+    _octa(P, 1.25, 12.5, 13.3, LAMP_IRON, 1.0, r1=0.25)
+    _octa(P, 0.2, 13.3, 13.8, LAMP_IRON, 1.0, r1=0.06)
+    return P.finish()
+
+
+def laterne_glas():
+    """Die Glasscheiben der Laterne (leicht nach oben geweitet), einzeln eingefärbt im Spiel."""
+    P = Part('laterne_glas')
+    _octa(P, 0.78, 10.45, 12.3, LAMP_GLASS, 1.0, r1=0.95)
+    return P.finish()
+
+
 ROCK_TOP = '#7f8a5c'
 ROCK_FACE = ['#a59d8b', '#958d7b', '#ada591', '#8c8473']
 ROCK_SCREE = '#b1a994'
@@ -249,6 +293,8 @@ BUILDERS = [
     lambda: felswand('felswand_a', 11),
     lambda: felswand('felswand_b', 23),
     lambda: felswand('felswand_c', 37),
+    laterne_mast,
+    laterne_glas,
 ]
 
 if __name__ == '__main__':

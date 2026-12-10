@@ -20,6 +20,7 @@ import type { P } from './transitGeometry';
 import { buildLandmarks, cleared } from './landmarks3d';
 import { buildProps } from './props3d';
 import { buildVegetation } from './vegetation3d';
+import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
 import { buildRoads } from './roads3d';
 import { heightOf, isFlat } from './terrain3d';
@@ -1017,6 +1018,8 @@ vGlassUv = uv;`,
 interface Lamps {
   objects: THREE.Object3D[];
   setLight(k: number): void;
+  /** Ab Stufe 1 gusseiserne Laternen aus Blender (props.glb), Stufe 0 die einfachen Formen */
+  setDetail(q: number): void;
 }
 
 /** Straßenlaternen alle paar Dutzend Meter am Straßenrand; nachts glühen sie. */
@@ -1053,9 +1056,9 @@ function streetLamps(map: GameMap, hf: HeightFn): Lamps {
   poleGeo.translate(0, 5.5, 0);
   const headGeo = new THREE.BoxGeometry(2.2, 1.2, 2.2);
   headGeo.translate(0, 11.4, 0);
-  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: '#3b3732' }), Math.max(1, spots.length));
+  const poles = new THREE.InstancedMesh<THREE.BufferGeometry>(poleGeo, new THREE.MeshLambertMaterial({ color: '#3b3732' }), Math.max(1, spots.length));
   const headMat = new THREE.MeshBasicMaterial({ color: '#6b665e' });
-  const heads = new THREE.InstancedMesh(headGeo, headMat, Math.max(1, spots.length));
+  const heads = new THREE.InstancedMesh<THREE.BufferGeometry>(headGeo, headMat, Math.max(1, spots.length));
   const m = new THREE.Matrix4();
   spots.forEach((p, i) => {
     m.makeTranslation(p.x, p.y, p.z);
@@ -1077,8 +1080,31 @@ function streetLamps(map: GameMap, hf: HeightFn): Lamps {
   glow.visible = false;
   const off = new THREE.Color('#6b665e');
   const on = new THREE.Color('#ffe3a0');
+  // Gusseiserne Laterne (Mast mit Gestell und Dach, Glas eigens, damit es nachts leuchtet)
+  let fine: { pole: THREE.BufferGeometry; head: THREE.BufferGeometry } | null = null;
+  let level = 1;
+  const apply = () => {
+    const f = fine && level > 0 ? fine : null;
+    poles.geometry = f ? f.pole : poleGeo;
+    heads.geometry = f ? f.head : headGeo;
+    poles.boundingSphere = heads.boundingSphere = null;
+  };
+  loadShapes('props', 0.35)
+    .then((s) => {
+      const pole = s.get('laterne_mast');
+      const head = s.get('laterne_glas');
+      if (pole && head) {
+        fine = { pole, head };
+        apply();
+      }
+    })
+    .catch(() => {});
   return {
     objects: [poles, heads, glow],
+    setDetail(q: number) {
+      level = q;
+      apply();
+    },
     setLight(k: number) {
       headMat.color.copy(off).lerp(on, Math.min(1, k * 1.6));
       glow.visible = k > 0.05;
@@ -1373,6 +1399,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
       plants?.setDetail(q);
       kit?.setDetail(q);
       props?.setDetail(q);
+      lamps.setDetail(q);
     },
     tick(now: number, camera?: THREE.Vector3) {
       if (camera) {
