@@ -11,6 +11,7 @@ import type { GameMap, Zone } from '../game';
 import type { CityBox, CityTree } from './cityGenerator';
 
 import { loadShapes } from './glbShapes';
+import { at, curveOf } from './transitGeometry';
 import type { HeightFn } from './terrain3d';
 
 function hash(x: number, y: number, k = 0): number {
@@ -37,6 +38,8 @@ export interface Props {
   objects: THREE.Object3D[];
   /** Rechtecke, in denen die Generator-Klötze entfallen (Marktbuden) */
   clears: [number, number, number, number][];
+  /** Rechtecke, in denen auch die Bäume entfallen (Metro-Abgänge) */
+  treeClears: [number, number, number, number][];
   /** Generator-Klötze, die durch ein Modell ersetzt sind (Container) */
   replaced: Set<CityBox>;
   /** Stufe 0 ohne Kleinkram */
@@ -221,12 +224,55 @@ export function cliffs(z: Zone, hf: HeightFn): Spot[] {
   return out;
 }
 
+/**
+ * Metro-Abgänge: an jeder Metro-Haltestelle ein Treppenschacht in der größten Lücke zwischen den
+ * Straßen, die vom Feld abgehen (dort, wo sonst ein Haus an der Ecke stünde), Einstieg zum Feld hin.
+ */
+export function metroEntrances(map: GameMap): { spots: Spot[]; clears: Props['clears'] } {
+  const pos = new Map(map.nodes.map((n) => [n.id, n]));
+  const spots: Spot[] = [];
+  const clears: Props['clears'] = [];
+  const stations = new Set(map.edges.filter((e) => e.transport === 'metro').flatMap((e) => [e.a, e.b]));
+  for (const id of stations) {
+    const n = pos.get(id);
+    if (!n) continue;
+    // Richtungen, in die Straßen und Gleise das Feld verlassen
+    const dirs = map.edges
+      .filter((e) => (e.a === id || e.b === id) && (e.transport === 'rad' || e.transport === 'tram'))
+      .map((e) => {
+        const p = at(curveOf(e, pos, map), e.a === id ? 0.12 : 0.88);
+        return Math.atan2(p.y - n.y, p.x - n.x);
+      })
+      .sort((a, b) => a - b);
+    let ang = Math.PI / 4;
+    if (dirs.length) {
+      let best = -1;
+      dirs.forEach((a, i) => {
+        const b = i + 1 < dirs.length ? dirs[i + 1] : dirs[0] + 2 * Math.PI;
+        if (b - a > best) {
+          best = b - a;
+          ang = (a + b) / 2;
+        }
+      });
+    }
+    const x = n.x + Math.cos(ang) * 14;
+    const y = n.y + Math.sin(ang) * 14;
+    if (x < 8 || y < 8 || x > map.width - 8 || y > map.height - 8) continue;
+    // Einstieg (Vorderseite, lokal +z) zeigt zum Feld
+    spots.push({ kind: 'metro_eingang', x, y, rot: Math.atan2(n.x - x, n.y - y) });
+    clears.push([x - 8.5, y - 8.5, x + 8.5, y + 8.5]);
+  }
+  return { spots, clears };
+}
+
 export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
   const clears: Props['clears'] = [];
   const cont = containers(map, boxes);
   spots.push(...cont.spots);
+  const metro = metroEntrances(map);
+  spots.push(...metro.spots);
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
@@ -282,11 +328,12 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   const stallsLoaded = STALLS.some((k) => byKind.has(k));
   return {
     objects,
-    clears: stallsLoaded ? clears : [],
+    clears: [...(stallsLoaded ? clears : []), ...(byKind.has('metro_eingang') ? metro.clears : [])],
+    treeClears: byKind.has('metro_eingang') ? metro.clears : [],
     replaced: byKind.has('container') ? cont.replaced : new Set(),
     setDetail(level: number) {
       // Container ersetzen Klötze und bleiben daher auch in Stufe 0 stehen
-      for (const o of objects) o.visible = level > 0 || o.name === 'props-container';
+      for (const o of objects) o.visible = level > 0 || o.name === 'props-container' || o.name === 'props-metro_eingang';
     },
   };
 }

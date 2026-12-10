@@ -1352,6 +1352,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   // Kleinkram: Grabsteine, Bänke, Marktstände (die Stände ersetzen die Buden-Klötze)
   const props = await buildProps(map, parts.trees, hf, parts.boxes);
   if (props) parts.boxes = parts.boxes.filter((b) => !cleared(props.clears, b.cx, b.cy) && !props.replaced.has(b));
+  if (props?.treeClears.length) parts.trees = parts.trees.filter((t) => !cleared(props.treeClears, t.x, t.y));
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
   const tower = lighthouseFor(map, hf);
@@ -1363,6 +1364,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     lawns: (parts.lawns ?? []).filter((l) => !cleared(marks.clears, l.x, l.y)),
     boxes: parts.boxes,
     vines: parts.vines,
+    avoid: props?.treeClears,
   });
   // Fensterrahmen, Türen, Gauben, Balkone aus Blender (nur in Kameranähe)
   const kit = await buildHouseKit(map, parts.boxes, {

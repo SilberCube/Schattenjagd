@@ -455,6 +455,8 @@ export interface VegetationExtras {
   boxes: CityBox[];
   /** Rebstöcke der Weinberge (aus dem Stadtplan-Generator) */
   vines?: { x: number; y: number; ang: number }[];
+  /** Rechtecke [x0, y0, x1, y1], in denen nichts wächst (z. B. Metro-Abgänge) */
+  avoid?: [number, number, number, number][];
 }
 
 /** Rebstock: niedriges Heckenstück (Laubkarte), etwa 1,3 hoch, Zeilen überlappen leicht */
@@ -486,7 +488,9 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   const leafMat = cardMaterials();
   const pool = pools(map);
   const plants: Plant[] = [];
+  const avoid = extras?.avoid ?? [];
   const add: AddPlant = (x, y, kind, scale, k, rot) => {
+    if (avoid.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) return;
     plants.push({
       pos: new THREE.Vector3(x, hf(x, y), y),
       scale,

@@ -329,6 +329,64 @@ def holzzaun(lod):
     return P.finish()
 
 
+U_BLUE = '#5c9bf0'
+U_WHITE = '#f4f1ea'
+
+
+def metro_eingang():
+    """U-Bahn-Abgang: Treppenschacht mit Brüstung und Geländer, unten Dunkel (der Boden ist im Spiel
+    nicht zu öffnen – die Stufen werden nach hinten dunkler und täuschen die Tiefe vor), daneben
+    ein Mast mit blauem U-Schild. Vorderseite (-Y) = Treppeneinstieg."""
+    P = Part('metro_eingang')
+    hx, y0, y1, wall, wh = 2.2, -4.6, 4.6, 0.45, 1.5
+    # Brüstung an beiden Seiten und hinten (Einstieg vorn offen)
+    for s in (1, -1):
+        P.box(s * hx, s * (hx + wall), y0, y1 + wall, 0, wh, GRANITE, skip_back=False)
+        P.box(s * (hx - 0.05), s * (hx + wall + 0.05), y0 - 0.05, y1 + wall + 0.05, wh, wh + 0.15, SANDSTONE, skip_back=False)
+    P.box(-hx, hx, y1, y1 + wall, 0, wh, GRANITE, skip_back=False)
+    P.box(-hx - 0.05, hx + 0.05, y1 - 0.05, y1 + wall + 0.05, wh, wh + 0.15, SANDSTONE, skip_back=False)
+    # Stufen: von vorn nach hinten immer dunkler (Tiefe), mit hellen Kanten
+    n = 12
+    dy = (y1 - y0) / n
+    for k in range(n):
+        t = k / (n - 1)
+        a = y0 + k * dy
+        g = int(0x8a * (1 - t) ** 1.6 + 0x14 * t)
+        col = '#%02x%02x%02x' % (g, max(0, g - 3), max(0, g - 8))
+        z = 0.06 - 0.004 * k
+        P.face([(-hx, a, z), (hx, a, z), (hx, a + dy * 0.78, z), (-hx, a + dy * 0.78, z)][::-1], col)
+        edge = '#%02x%02x%02x' % (min(255, g + 40), min(255, g + 36), min(255, g + 30))
+        P.face([(-hx, a + dy * 0.78, z), (hx, a + dy * 0.78, z), (hx, a + dy, z), (-hx, a + dy, z)][::-1], edge)
+    # Innenwände des Schachts ebenfalls nach hinten dunkler
+    for s in (1, -1):
+        for k in range(4):
+            a, b = y0 + k * (y1 - y0) / 4, y0 + (k + 1) * (y1 - y0) / 4
+            g = int(0x9a - 0x70 * (k + 0.5) / 4)
+            col = '#%02x%02x%02x' % (g, g - 4, g - 10)
+            pts = [(s * hx, a, 0.06), (s * hx, b, 0.06), (s * hx, b, wh), (s * hx, a, wh)]
+            P.face(pts if s < 0 else pts[::-1], col)
+    # Handlauf-Geländer auf der Brüstung
+    for s in (1, -1):
+        x = s * (hx + wall / 2)
+        for y in (y0 + 0.2, (y0 + y1) / 2, y1):
+            P.box(x - 0.07, x + 0.07, y - 0.07, y + 0.07, wh + 0.15, wh + 1.25, IRON, skip_back=False)
+        P.beam((x, y0 + 0.2, wh + 1.25), (x, y1, wh + 1.25), 0.14, 0.14, IRON)
+    # Mast mit U-Schild an der vorderen linken Ecke
+    px, py = -(hx + wall / 2), y0 - 0.6
+    P.box(px - 0.18, px + 0.18, py - 0.18, py + 0.18, 0, 8.2, IRON, skip_back=False)
+    sz, sy = 1.3, 0.22
+    P.box(px - sz, px + sz, py - sy, py + sy, 8.2, 8.2 + 2 * sz, U_BLUE, skip_back=False)
+    # weißes U auf beiden Seiten
+    for s in (-1, 1):
+        y = py + s * (sy + 0.02)
+        ya, yb = (y - 0.02, y) if s < 0 else (y, y + 0.02)
+        zc = 8.2 + sz
+        P.box(px - 0.75, px - 0.45, ya, yb, zc - 0.75, zc + 0.85, U_WHITE, skip_back=False)
+        P.box(px + 0.45, px + 0.75, ya, yb, zc - 0.75, zc + 0.85, U_WHITE, skip_back=False)
+        P.box(px - 0.75, px + 0.75, ya, yb, zc - 0.85, zc - 0.55, U_WHITE, skip_back=False)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -350,6 +408,7 @@ BUILDERS = [
     lambda: lattenzaun('lo'),
     lambda: holzzaun('hi'),
     lambda: holzzaun('lo'),
+    metro_eingang,
 ]
 
 if __name__ == '__main__':
