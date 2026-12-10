@@ -35,6 +35,9 @@ export interface RoadUniforms {
   uMapSize: { value: THREE.Vector2 };
   /** Kontaktschatten (contactShade.ts) */
   uAo: { value: THREE.Texture };
+  /** Nässe 0–1 (Regen) und Tageslicht 0–1 (für die Himmelsspiegelung) */
+  uWet?: { value: number };
+  uDayLight?: { value: number };
 }
 
 /**
@@ -145,7 +148,10 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
   g.setIndex(idx);
   g.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
-  roadShader(mat, { uGround: { value: ground }, uMapSize: { value: new THREE.Vector2(map.width, map.height) }, uAo: { value: ao ?? noShade() } });
+  const wet = { uWet: { value: 0 }, uDayLight: { value: 1 } };
+  roadShader(mat, { uGround: { value: ground }, uMapSize: { value: new THREE.Vector2(map.width, map.height) }, uAo: { value: ao ?? noShade() }, ...wet });
+  // die Szene stellt Nässe und Tageslicht über diese Werte ein (scene3d.applyDaytime)
+  mat.userData.wet = wet;
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'ground-roads';
   mesh.receiveShadow = true;
@@ -193,7 +199,7 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
       .replace('#include <common>', '#include <common>\nattribute float aEdge;\nattribute float aAlong;\nvarying float vEdge;\nvarying float vAlong;\nvarying vec2 vRoadXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;\nvAlong = aAlong;\nvRoadXZ = transformed.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying float vAlong;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;')
+      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying float vAlong;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;\nuniform float uWet;\nuniform float uDayLight;\nfloat roadPud = 0.0;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -249,8 +255,35 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
   }
   // Kontaktschatten an Hauskanten und unter Bäumen (etwas schwächer als auf dem Boden)
   col *= mix(1.0, texture2D(uAo, vec2(vRoadXZ.x / uMapSize.x, 1.0 - vRoadXZ.y / uMapSize.y)).r, 0.8);
+  // Nässe: Pflaster und Platten dunkler; in Mulden (Rauschen) Pfützen, fast schwarz und glänzend
+  if (uWet > 0.001) {
+    vec2 pq = vRoadXZ * 0.11;
+    vec2 pi = floor(pq);
+    vec2 pf = fract(pq);
+    pf = pf * pf * (3.0 - 2.0 * pf);
+    float h00 = fract(sin(dot(pi, vec2(127.1, 311.7))) * 43758.5453);
+    float h10 = fract(sin(dot(pi + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+    float h01 = fract(sin(dot(pi + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+    float h11 = fract(sin(dot(pi + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+    float pn = mix(mix(h00, h10, pf.x), mix(h01, h11, pf.x), pf.y);
+    // Pfützen eher in der Fahrbahn und am Rinnstein als auf dem Gehweg
+    float lane = 1.0 - step(5.005, abs(vEdge)) * 0.6;
+    roadPud = smoothstep(0.66, 0.74, pn) * uWet * lane;
+    col *= mix(1.0, 0.7, uWet);
+    col = mix(col, col * 0.35, roadPud);
+  }
   diffuseColor.rgb *= col;
 }`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `// Pfützen und nasses Pflaster spiegeln den Himmel (flacher Blick = stärker)
+{
+  float facing = abs(dot(normalize(vViewPosition), normal));
+  float fres = pow(1.0 - facing, 2.0);
+  outgoingLight += (roadPud * 0.6 + uWet * 0.1) * (0.15 + 0.85 * fres) * vec3(0.58, 0.62, 0.66) * uDayLight;
+}
+#include <opaque_fragment>`,
       );
   };
   mat.customProgramCacheKey = () => 'roads';

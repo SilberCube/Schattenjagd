@@ -1023,6 +1023,13 @@ export class Scene3D {
     this.winterLights?.setLight(sky.lamps);
     this.kit.setNight(sky.lamps);
     this.mist?.setHour(hour ?? 12, night);
+    // nasse Straßen und Pfützen bei Regen
+    const roads = this.city?.group.getObjectByName('ground-roads') as THREE.Mesh | undefined;
+    const wetU = (roads?.material as THREE.Material | undefined)?.userData.wet as { uWet: { value: number }; uDayLight: { value: number } } | undefined;
+    if (wetU) {
+      wetU.uWet.value = this.weather?.wet ?? 0;
+      wetU.uDayLight.value = 1 - 0.85 * night;
+    }
     this.dark = sky.lamps;
     this.life?.setDark(sky.lamps);
     for (const piece of this.pieces.values()) this.nightPiece(piece);
