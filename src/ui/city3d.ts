@@ -834,6 +834,27 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
       if (!hip) for (const end of [-1, 1]) b.tri(Q(end * L, -D, roofTop), Q(end * L, D, roofTop), Q(end * L, 0, ridge), wall, qd(end, 0));
       b.kind = SURF.none;
 
+      // Doppel-/Reihenhaus: jede Einheit in eigener Putzfarbe, Brandwände ragen über das Dach
+      const units = box.look === 'reihen' ? rowUnits(box) : 0;
+      for (let j = 1; j < units; j++) {
+        const s0 = -L + (2 * L * j) / units;
+        const s1 = s0 + (2 * L) / units;
+        const c = shadeHex(PLASTER_3D[Math.floor(hash(i * 7 + j) * PLASTER_3D.length)], 0.9);
+        b.kind = SURF.plaster;
+        for (const side of [-1, 1]) b.quadV(Q(s0, side * (D + 0.02), top + PLINTH), Q(s1, side * (D + 0.02), top + PLINTH), Q(s1, side * (D + 0.02), roofTop), Q(s0, side * (D + 0.02), roofTop), shadeHex(c, 0.86), c, qd(0, side));
+        if (j === units - 1) {
+          b.quadV(Q(L + 0.02, -D, top + PLINTH), Q(L + 0.02, D, top + PLINTH), Q(L + 0.02, D, roofTop), Q(L + 0.02, -D, roofTop), shadeHex(c, 0.86), c, qd(1, 0));
+          b.tri(Q(L + 0.02, -D, roofTop), Q(L + 0.02, D, roofTop), Q(L + 0.02, 0, ridge), c, qd(1, 0));
+        }
+        b.kind = SURF.none;
+        const bw = shadeHex(wall, 0.8);
+        for (const side of [-1, 1]) {
+          for (const e of [-1, 1]) b.quad(Q(s0 + e * 0.14, side * to, eave), Q(s0 + e * 0.14, 0, ridge), Q(s0 + e * 0.14, 0, ridge + 0.35), Q(s0 + e * 0.14, side * to, eave + 0.35), bw, qd(e, 0));
+          b.quad(Q(s0 - 0.14, side * to, eave + 0.35), Q(s0 + 0.14, side * to, eave + 0.35), Q(s0 + 0.14, 0, ridge + 0.35), Q(s0 - 0.14, 0, ridge + 0.35), shadeHex(bw, 1.1), UP);
+          b.quad(Q(s0 - 0.14, side * to, eave), Q(s0 + 0.14, side * to, eave), Q(s0 + 0.14, side * to, eave + 0.35), Q(s0 - 0.14, side * to, eave + 0.35), bw, qd(0, side));
+        }
+      }
+
       // Schornstein: auf jedem Haus, aus dem es raucht, sonst auf etwa jedem dritten
       if (i % 12 === 0 || hash(i + 7) < 0.3) {
         const c = Math.min(0.75, D * 0.2);
@@ -1140,6 +1161,15 @@ export interface WindowSlot {
   ground: number;
 }
 
+/** Wie viele Einheiten ein Reihen-/Doppelhaus hat: die Fensterachsen der Längsseite müssen sich
+ *  gleichmäßig teilen lassen, jede Einheit mindestens 4 breit (0 = keine Teilung) */
+export function rowUnits(box: CityBox): number {
+  const len = Math.max(box.w, box.d);
+  const cols = Math.min(8, Math.floor(len / 3.6));
+  for (const k of [3, 2]) if (cols % k === 0 && len / k >= 4) return k;
+  return 0;
+}
+
 /**
  * Alle Fensterplätze eines Hauses – dasselbe Raster für das Nachtlicht (windowsMesh) und die
  * Rahmen aus dem Häuser-Baukasten. Die Tür sitzt an einer der beiden längeren Wände.
@@ -1159,6 +1189,8 @@ export function wallWindows(box: CityBox, hf: HeightFn): WindowSlot[] {
   // Türwand: die längere Seite, welche der beiden entscheidet der Ort
   const long = box.w >= box.d ? [0, 2] : [1, 3];
   const doorWall = long[Math.sin(box.cx * 3.1 + box.cy * 1.7) > 0 ? 0 : 1];
+  // Reihenhaus: eine Tür je Einheit
+  const units = box.look === 'reihen' ? rowUnits(box) : 0;
   for (let i = 0; i < 4; i++) {
     const [u0, v0] = corners[i];
     const [u1, v1] = corners[(i + 1) % 4];
@@ -1192,7 +1224,7 @@ export function wallWindows(box: CityBox, hf: HeightFn): WindowSlot[] {
           col: c,
           cols,
           wall: i,
-          door: i === doorWall && r === 0 && c === Math.floor(cols / 2) && len >= 5 && cellH >= 3.9,
+          door: i === doorWall && r === 0 && (units ? c % (cols / units) === Math.floor(cols / units / 2) : c === Math.floor(cols / 2)) && len >= 5 && cellH >= 3.9,
           luke: box.look === 'speicher' && i === doorWall && r >= 1 && c === Math.floor(cols / 2),
           ground: top,
         });
@@ -1704,6 +1736,17 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
       if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'neubau') n++;
     }
     if (hash(i + 93) < Math.max(0.05, (n / 9) * 0.9)) b.look = 'neubau';
+  });
+  // Wohnviertel: verputzte Satteldachhäuser werden zu Doppel- und Reihenhäusern (fließend)
+  parts.boxes.forEach((b, i) => {
+    if (b.look || b.roof.kind !== 'pitched' || !PLASTER_WALLS.has(b.roof.wall) || isOld(b, i, oldTown) || rowUnits(b) < 2) return;
+    let n = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k === 8 ? 0 : 30;
+      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'wohn') n++;
+    }
+    if (hash(i + 95) < Math.max(0.03, (n / 9) * 0.7)) b.look = 'reihen';
   });
   // Villenviertel: verputzte Satteldachhäuser bekommen Walmdach, teils Schiefer und Türmchen (fließend)
   parts.boxes.forEach((b, i) => {
