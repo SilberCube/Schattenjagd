@@ -643,9 +643,16 @@ function buildTuft(cell: number, fine: boolean, h: number, w: number, tintHex: s
   return G.build();
 }
 
+/**
+ * Feine und grobe Fassung entstehen aus derselben Zufallsfolge: die grobe behält nur jede
+ * zweite bzw. vierte Laubkarte (dafür größer) an genau derselben Stelle. So sieht der Baum beim
+ * Wechsel nah/fern gleich aus, statt sich komplett zu verändern.
+ */
 function buildTree(name: string, sp: Species, fine: boolean): THREE.BufferGeometry {
   const G = new Geo();
-  const r = rng([...name].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) + (fine ? 1 : 2));
+  // nicht übernommene Karten landen hier (sie verbrauchen trotzdem ihre Zufallszahlen)
+  const skip = new Geo();
+  const r = rng([...name].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) + 1);
   const bark = new THREE.Color(sp.bark);
   const tint = new THREE.Color(sp.tint);
   const sides = fine ? 7 : 4;
@@ -657,19 +664,21 @@ function buildTree(name: string, sp: Species, fine: boolean): THREE.BufferGeomet
 
   if (sp.kind === 'conifer') {
     limb(G, new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(0, sp.height, 0), sp.trunkR, 0.02, sides, bark);
-    const tiers = fine ? 11 : 6;
+    const tiers = 11;
     const crown = new THREE.Vector3(0, sp.height * 0.45, 0);
     for (let k = 0; k < tiers; k++) {
       const t = k / tiers;
       const y = 0.55 + t * (sp.height - 0.75);
       const R = sp.crownR[0] * (1 - t) ** 0.95 + 0.12;
-      const n = fine ? 7 : 4;
+      const n = 7;
       for (let i = 0; i < n; i++) {
+        const keep = fine || (i + k) % 2 === 0;
+        const grow = fine ? 1 : 1.25;
         const a = ((i + (k % 2) * 0.5) / n) * Math.PI * 2 + r() * 0.4;
         const dir = new THREE.Vector3(Math.cos(a), -0.35 - r() * 0.2, Math.sin(a));
         const len = R * (0.9 + r() * 0.25);
         const c = tint.clone().multiplyScalar(0.48 + 0.6 * t + r() * 0.12);
-        card(G, { cell: sp.leaf, center: new THREE.Vector3(0, y, 0), along: dir.clone().normalize().multiplyScalar(len), size: len * 0.85, aspect: len / (len * 0.85), crown, color: c }, r);
+        card(keep ? G : skip, { cell: sp.leaf, center: new THREE.Vector3(0, y, 0), along: dir.clone().normalize().multiplyScalar(len), size: len * 0.85 * grow, aspect: len / (len * 0.85), crown, color: c }, r);
       }
     }
     // Spitze
@@ -708,16 +717,17 @@ function buildTree(name: string, sp: Species, fine: boolean): THREE.BufferGeomet
       limb(G, from, b.c.clone().lerp(from, 0.35), sp.trunkR * 0.45, sp.trunkR * 0.15, fine ? 5 : 3, bark);
     }
   }
-  const perBlob = fine ? (sp.kind === 'pine' ? 12 : 14) : 3;
-  const size = fine ? 0.95 : 1.7;
+  const perBlob = sp.kind === 'pine' ? 12 : 14;
+  const size = fine ? 0.95 : 1.75;
   for (const b of blobs) {
     for (let i = 0; i < perBlob; i++) {
+      const keep = fine || i % 4 === 0;
       // Punkt eher außen in der Teilkrone (innen sieht man ohnehin nichts)
       const dir = new THREE.Vector3(r() - 0.5, (r() - 0.5) * 0.8, r() - 0.5).normalize();
       const p = b.c.clone().add(dir.multiplyScalar(b.r * (0.45 + 0.55 * Math.sqrt(r()))));
       const facing = p.clone().sub(crown).normalize().add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(1.4));
       const s = size * (sp.kind === 'pine' ? 0.9 : 1) * (0.8 + r() * 0.4) * (b.r / (sp.crownR[0] * 0.55));
-      card(G, { cell: sp.leaf, center: p, size: s, facing, crown, color: shade(p, crown, ry).multiplyScalar(0.92 + r() * 0.16) }, r);
+      card(keep ? G : skip, { cell: sp.leaf, center: p, size: s, facing, crown, color: shade(p, crown, ry).multiplyScalar(0.92 + r() * 0.16) }, r);
     }
   }
   return G.build();
