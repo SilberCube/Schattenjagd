@@ -23,6 +23,7 @@ import { buildVegetation } from './vegetation3d';
 import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
 import { buildRoads } from './roads3d';
+import { contactShadeTexture, noShade } from './contactShade';
 import { ferryRoute, resample } from './waterway';
 import { heightOf, isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
@@ -166,6 +167,8 @@ interface GroundUniforms {
   uGroundMask: { value: THREE.Texture };
   /** Größe eines Bildpunkts des Bodenbilds in UV */
   uTexel: { value: THREE.Vector2 };
+  /** Kontaktschatten (contactShade.ts), weiß = unverdeckt */
+  uAo: { value: THREE.Texture };
 }
 
 /**
@@ -176,6 +179,8 @@ interface GroundUniforms {
 function groundDetail(mat: THREE.MeshLambertMaterial, u: GroundUniforms) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
+    // für Prüfungen per tools/shot.mjs --eval (Uniforms nachsehen)
+    mat.userData.shader = shader;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vCityXZ;\nvarying float vCityY;\nvarying vec3 vGroundN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCityXZ = transformed.xz;\nvCityY = transformed.y;\nvGroundN = objectNormal;');
@@ -190,6 +195,7 @@ uniform sampler2D uGroundMask;
 uniform float uTime;
 uniform float uDay;
 uniform vec2 uTexel;
+uniform sampler2D uAo;
 // weiches Wertrauschen (für Gras, ohne sichtbares Raster)
 float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gNoise(vec2 p) {
@@ -283,6 +289,8 @@ diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * shar
   vec3 water = mix(shallowW, deepWater, deepW) * (0.9 + 0.16 * mid);
   diffuseColor.rgb = mix(diffuseColor.rgb, water, gMask.r * (1.0 - ink));
 }
+// Kontaktschatten: am Fuß der Häuser, in Gassen und unter Bäumen etwas dunkler (nicht auf dem Wasser)
+diffuseColor.rgb *= mix(1.0, texture2D(uAo, vMapUv).r, 1.0 - gMask.r);
 // Pflaster: versetzte Reihen, Fugen etwas dunkler, jeder Stein leicht anders
 vec2 cp = vCityXZ * vec2(0.62, 0.9);
 cp.x += mod(floor(cp.y), 2.0) * 0.5;
@@ -1302,6 +1310,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     uDay: { value: 1 },
     uGroundMask: { value: maskTex },
     uTexel: { value: new THREE.Vector2(1 / canvas.width, 1 / canvas.height) },
+    uAo: { value: noShade() },
   };
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1383,7 +1392,9 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   }, hf);
   if (kit) group.add(...kit.objects);
   // Straßen als echte Körper (scharf aus jeder Nähe)
-  group.add(...buildRoads(map, hf, tex));
+  // Kontaktschatten erst jetzt: Häuser und Bäume stehen fest (Wahrzeichen und Kleinkram haben Platz geschaffen)
+  groundU.uAo.value = contactShadeTexture(map, parts.boxes, parts.trees);
+  group.add(...buildRoads(map, hf, tex, groundU.uAo.value));
   group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...(plants?.objects ?? treeMeshes(parts.trees, hf)), ...transitMeshes(map, hf));
   if (!flat) group.add(skirt(map, hf));
   // Die einfache Burg nur, wenn das Blender-Modell nicht geladen hat

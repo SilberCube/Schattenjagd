@@ -13,6 +13,7 @@ import type { GameMap } from '../game';
 import { inkHex } from './inkStyle';
 import { at, roadCurves, tangentAt } from './transitGeometry';
 import { isFlat } from './terrain3d';
+import { noShade } from './contactShade';
 import type { HeightFn } from './terrain3d';
 
 /** Halbe Fahrbahn (Pflaster) und halbe Gesamtbreite mit Gehweg – wie im Stadtplan */
@@ -32,12 +33,14 @@ const PARAPET = inkHex('#cfc4ae', 0.4);
 export interface RoadUniforms {
   uGround: { value: THREE.Texture };
   uMapSize: { value: THREE.Vector2 };
+  /** Kontaktschatten (contactShade.ts) */
+  uAo: { value: THREE.Texture };
 }
 
 /**
  * Baut alle Straßen als einen Körper. `ground`: das Bodenbild (für Straßennamen).
  */
-export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture): THREE.Object3D[] {
+export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao?: THREE.Texture): THREE.Object3D[] {
   const geo = geoOf(map);
   // Am Hang etwas höher: das Bodennetz ist gröber als der Hang selbst
   const lift = isFlat(hf) ? 0 : 0.6;
@@ -125,7 +128,7 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture): T
   g.setIndex(idx);
   g.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
-  roadShader(mat, { uGround: { value: ground }, uMapSize: { value: new THREE.Vector2(map.width, map.height) } });
+  roadShader(mat, { uGround: { value: ground }, uMapSize: { value: new THREE.Vector2(map.width, map.height) }, uAo: { value: ao ?? noShade() } });
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'ground-roads';
   mesh.receiveShadow = true;
@@ -173,7 +176,7 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
       .replace('#include <common>', '#include <common>\nattribute float aEdge;\nvarying float vEdge;\nvarying vec2 vRoadXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;\nvRoadXZ = transformed.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;')
+      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -216,6 +219,8 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
     float ink = 1.0 - smoothstep(0.55, 0.78, l);
     col = mix(col, tex * 0.9, ink * (1.0 - smoothstep(${(LANE - 1.2).toFixed(2)}, ${(LANE - 0.4).toFixed(2)}, ae)));
   }
+  // Kontaktschatten an Hauskanten und unter Bäumen (etwas schwächer als auf dem Boden)
+  col *= mix(1.0, texture2D(uAo, vec2(vRoadXZ.x / uMapSize.x, 1.0 - vRoadXZ.y / uMapSize.y)).r, 0.8);
   diffuseColor.rgb *= col;
 }`,
       );
