@@ -1,6 +1,6 @@
 """
 Häuser-Baukasten der Modellstadt: Fensterrahmen, Fensterläden, Bogenstürze, Haustüren,
-Dachgauben und Balkone. Die Häuser selbst baut weiter city3d.ts (Größen, Fensterraster und
+Dachgauben, Balkone, Blumenkästen, Dachrinnen und Fallrohre. Die Häuser selbst baut weiter city3d.ts (Größen, Fensterraster und
 Nachtlicht hängen daran); diese Teile werden an die Fenster- und Türplätze gesetzt.
 
 Aufruf (aus dem Projektordner):
@@ -346,6 +346,67 @@ def blumenkasten(name, blossoms):
     return p.finish()
 
 
+# ---------- Dachentwässerung (Zink) ----------
+ZINK = '#8f969b'
+ZINK_DARK = '#6f767b'
+
+
+def extrude(p, prof, x0, x1, col, caps=True):
+    """Profil (Liste von (y, z), geschlossen) entlang X von x0 bis x1 ziehen."""
+    n = len(prof)
+    for i in range(n):
+        (ya, za), (yb, zb) = prof[i], prof[(i + 1) % n]
+        p.face([(x0, ya, za), (x0, yb, zb), (x1, yb, zb), (x1, ya, za)], col, 0.8 + 0.2 * ((i % 3) / 2))
+    if caps:
+        p.face([(x0, y, z) for y, z in prof][::-1], col, 0.85)
+        p.face([(x1, y, z) for y, z in prof], col, 0.85)
+
+
+def tube(p, pts, r, col, sides=6):
+    """Rohr (Sechskant) entlang eines Linienzugs in der Ebene x = 0, ohne Deckel."""
+    for (ya, za), (yb, zb) in zip(pts, pts[1:]):
+        a, b = Vector((0, ya, za)), Vector((0, yb, zb))
+        d = (b - a).normalized()
+        s = Vector((1, 0, 0))
+        u = d.cross(s).normalized()
+        ring = [s * math.cos(2 * math.pi * k / sides) * r + u * math.sin(2 * math.pi * k / sides) * r for k in range(sides)]
+        for k in range(sides):
+            k2 = (k + 1) % sides
+            p.face([a + ring[k], a + ring[k2], b + ring[k2], b + ring[k]], col, 0.8 + 0.2 * (k % 2))
+
+
+def dachrinne():
+    """Halbrunde Rinne unter der Traufe: Länge 1 (im Spiel auf die Trauflänge gestreckt),
+    Ursprung = Unterkante der Traufkante, -Y = nach außen."""
+    p = Part('dachrinne')
+    r, wall = 0.15, 0.03
+    yc, zc = -0.17, -0.03
+    outer = [(yc - r * math.cos(a), zc - r * math.sin(a)) for a in [math.pi * k / 5 for k in range(6)]]
+    inner = [(yc - (r - wall) * math.cos(a), zc - (r - wall) * math.sin(a)) for a in [math.pi * k / 5 for k in range(6)]]
+    # außen von der Vorderkante unten herum zur Hauswand, innen zurück: ein geschlossenes U-Profil
+    extrude(p, outer[::-1] + inner, -0.5, 0.5, ZINK, caps=False)
+    # Wulst an der Vorderkante
+    p.box(-0.5, 0.5, yc - r - 0.03, yc - r + 0.02, zc - 0.01, zc + 0.04, ZINK)
+    return p.finish()
+
+
+def fallrohr():
+    """Senkrechtes Fallrohr: Höhe 1 (im Spiel auf die Wandhöhe gestreckt), Ursprung = Wandfuß."""
+    p = Part('fallrohr')
+    tube(p, [(-0.13, 0.0), (-0.13, 1.0)], 0.075, ZINK)
+    return p.finish()
+
+
+def fallrohr_kopf():
+    """Schwanenhals von der Rinne zur Wand und Rohrschellen; Ursprung = Oberkante des Fallrohrs
+    an der Wand. Die Rinne liegt 0,86 vor der Wand und 0,48 über der Rohroberkante."""
+    p = Part('fallrohr_kopf')
+    tube(p, [(-0.13, -0.02), (-0.13, 0.1), (-0.86, 0.42), (-0.86, 0.56)], 0.075, ZINK)
+    # Rohrschelle an der Wand
+    p.box(-0.1, 0.1, 0.0, -0.2, -0.2, -0.14, ZINK_DARK)
+    return p.finish()
+
+
 BUILDERS = [
     fenster_klassik,
     lambda: fenster_laden('fenster_laden_gruen', '#4f7a52'),
@@ -362,6 +423,9 @@ BUILDERS = [
     balkon,
     lambda: blumenkasten('blumenkasten_rot', ['#c0392b', '#d9473a', '#b8322a', '#c94a3a']),
     lambda: blumenkasten('blumenkasten_bunt', ['#d65a8a', '#e8b33a', '#f2eee4', '#c0392b']),
+    dachrinne,
+    fallrohr,
+    fallrohr_kopf,
 ]
 
 

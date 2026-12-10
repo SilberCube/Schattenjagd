@@ -1365,6 +1365,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     roofTop: (box) => footing(box, hf).top + box.H * HOUSE_SCALE,
     roofColor: (i) => shadeHex(inkHex(parts.boxes[i].roof.color, 0.45), 0.94 + hash(i + 17) * 0.12),
     scale: HOUSE_SCALE,
+    eave: EAVE,
   }, hf);
   if (kit) group.add(...kit.objects);
   // Straßen als echte Körper (scharf aus jeder Nähe)

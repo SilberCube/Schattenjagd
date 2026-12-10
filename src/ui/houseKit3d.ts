@@ -1,7 +1,8 @@
 /**
  * Häuser-Baukasten aus Blender (tools/blender/hauskit.py → public/models/hauskit.glb):
  * Fensterrahmen mit Bank und Sturz, Fensterläden, Bogenstürze an Backsteinhäusern, Fachwerk,
- * Haustüren mit Treppe, Ladentüren mit Markise, Dachgauben und Balkone.
+ * Haustüren mit Treppe, Ladentüren mit Markise, Dachgauben, Balkone, Blumenkästen sowie Dachrinnen
+ * mit Fallrohren an den Traufen der Satteldächer.
  *
  * Die Häuser selbst baut city3d.ts; die Teile sitzen auf demselben Fensterraster wie das
  * Nachtlicht. Nur in der Nähe der Kamera (aus der Ferne sieht man sie ohnehin nicht) – je Teil ein
@@ -33,7 +34,13 @@ export interface HouseInfo {
   /** Dachfarbe wie im Hauskörper */
   roofColor(i: number): string;
   scale: number;
+  /** Dachüberstand an der Traufe (wie EAVE in city3d.ts) */
+  eave: number;
 }
+
+/** Die Rinne hängt 0,35 unter der Traufkante; ihre Sohle liegt so viel tiefer als die Rohroberkante hoch */
+const GUTTER_DROP = 0.35;
+const PIPE_BELOW_FASCIA = 0.69;
 
 const PLAIN = new Set(['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0']);
 const BRICK = new Set(['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72']);
@@ -138,6 +145,40 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
       }
     }
 
+    // Dachrinnen an beiden Traufen, Fallrohre an einem oder (lange Häuser) beiden Enden
+    if (pitched) {
+      const along = box.w >= box.d;
+      const L = (along ? box.w : box.d) / 2;
+      const D = (along ? box.d : box.w) / 2;
+      const top = info.roofTop(box);
+      // wie in city3d.ts: Traufe = Oberkante Wand minus Überstand × Dachneigung
+      const slope = (Math.min(box.w, box.d) * 0.42) / D;
+      const fascia = top - info.eave * slope - GUTTER_DROP;
+      const base = top - box.H * info.scale;
+      const pipeTop = fascia - PIPE_BELOW_FASCIA;
+      const cos = Math.cos(box.ang);
+      const sin = Math.sin(box.ang);
+      // s längs des Firsts, t quer dazu → Karte
+      const world = (sv: number, tv: number) => {
+        const [lu, lv] = along ? [sv, tv] : [tv, sv];
+        return [box.cx + lu * cos - lv * sin, box.cy + lu * sin + lv * cos];
+      };
+      for (const side of [-1, 1]) {
+        const [ox, oz] = world(0, side);
+        const nx = ox - box.cx;
+        const nz = oz - box.cy;
+        const [gx, gz] = world(0, side * (D + info.eave));
+        atWall('dachrinne', gx, fascia, gz, nx, nz, 2 * (L + info.eave), 1);
+        if (pipeTop - base < 1.5 || L < 2) continue;
+        const ends = 2 * L >= 16 ? [-1, 1] : [hash(box.cx + side, box.cy, 11) < 0.5 ? -1 : 1];
+        for (const end of ends) {
+          const [px, pz] = world(end * (L - 0.35), side * D);
+          atWall('fallrohr', px, base, pz, nx, nz, 1, pipeTop - base);
+          atWall('fallrohr_kopf', px, pipeTop, pz, nx, nz, 1, 1);
+        }
+      }
+    }
+
     // Gauben auf größeren Satteldächern
     if (pitched && hash(box.cx, box.cy, 5) < 0.6) {
       const along = box.w >= box.d;
@@ -187,8 +228,8 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     mesh.name = `hauskit-${kind}`;
     mesh.count = 0;
     mesh.frustumCulled = false;
-    // Fensterrahmen werfen keinen Schatten (spart, und man sieht es nicht)
-    mesh.castShadow = !kind.startsWith('fenster');
+    // Fensterrahmen, Rinnen und Rohre werfen keinen Schatten (spart, und man sieht es nicht)
+    mesh.castShadow = !kind.startsWith('fenster') && kind !== 'dachrinne' && !kind.startsWith('fallrohr');
     mesh.receiveShadow = true;
     // Instanzfarbe anlegen
     mesh.setColorAt(0, WHITE);
