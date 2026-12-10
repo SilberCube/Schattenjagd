@@ -548,9 +548,11 @@ function roofRise(box: CityBox, i: number, old: boolean): number {
   return Math.min(box.w, box.d) * (old ? 0.56 + hash(i + 53) * 0.14 : 0.42);
 }
 
-function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => boolean = () => false): { mesh: THREE.Mesh; smoke: THREE.Vector3[] } {
+function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => boolean = () => false): { mesh: THREE.Mesh; smoke: THREE.Vector3[]; wallLamps: THREE.Vector3[] } {
   const b = new Builder();
   const smoke: THREE.Vector3[] = [];
+  /** Glasmitte der Wandlaternen neben den Haustüren (leuchten nachts mit den Straßenlaternen) */
+  const wallLamps: THREE.Vector3[] = [];
   const UP: V3 = [0, 1, 0];
   const DOWN: V3 = [0, -1, 0];
   /** Liegt der Punkt in einem anderen (gedrehten) Hauskörper? */
@@ -731,6 +733,49 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
           b.quad(at(0.42, y + 0.75), at(0.46, y + 0.75), at(0.46, y + 0.97), at(0.42, y + 0.97), iron, n);
           b.quad(at(1.14, y + 0.75), at(1.18, y + 0.75), at(1.18, y + 0.97), at(1.14, y + 0.97), iron, n);
         }
+      }
+    }
+
+    // Wandlaterne neben der Haustür (Altstadt und Gründerzeit): schmiedeeiserner Arm, darunter das
+    // Gehäuse mit Dach; das Glas selbst kommt zu den Straßenlaternen (nachts leuchtend)
+    if ((old && hash(i + 131) < 0.55) || (box.look === 'gruenderzeit' && hash(i + 131) < 0.3)) {
+      const sl = wallWindows(box, hf).find((w) => w.door);
+      if (sl) {
+        // auf der anderen Seite als das Nasenschild
+        const sideSign = hash(i + 113) < 0.5 ? -1 : 1;
+        const side = old && hash(i + 111) < 0.35 ? -sideSign : hash(i + 133) < 0.5 ? -1 : 1;
+        const a0 = side * Math.min(1.25, sl.w * 0.75 + 0.3);
+        const at = (o: number, y: number, da = 0): V3 => [sl.x + sl.ax * (a0 + da) + sl.nx * o, y, sl.z + sl.az * (a0 + da) + sl.nz * o];
+        const y = sl.y + 1.0;
+        const iron = '#24201d';
+        const along: V3 = [sl.ax, 0, sl.az];
+        const back: V3 = [-sl.ax, 0, -sl.az];
+        const out: V3 = [sl.nx, 0, sl.nz];
+        // Wandplatte und Arm mit Schnörkel-Strebe
+        b.quad(at(0.02, y - 0.3, -0.12), at(0.02, y - 0.3, 0.12), at(0.02, y + 0.5, 0.12), at(0.02, y + 0.5, -0.12), iron, out);
+        for (const n of [along, back]) {
+          const d = n === along ? 0.03 : -0.03;
+          b.quad(at(0, y + 0.42, d), at(0.72, y + 0.42, d), at(0.72, y + 0.48, d), at(0, y + 0.48, d), iron, n);
+          b.quad(at(0, y - 0.2, d), at(0.45, y + 0.42, d), at(0.48, y + 0.42, d), at(0, y - 0.12, d), iron, n);
+        }
+        // Gehäuse: Dach als kleine Pyramide, Boden und Kugel darunter
+        const cx = 0.72;
+        const hy = y + 0.2;
+        const r = 0.24;
+        const apex = at(cx, hy + 0.3);
+        const cs: [number, number][] = [[-r, -r], [r, -r], [r, r], [-r, r]];
+        for (let k = 0; k < 4; k++) {
+          const [o0, a0b] = cs[k];
+          const [o1, a1b] = cs[(k + 1) % 4];
+          const p0 = at(cx + o0, hy, a0b);
+          const p1 = at(cx + o1, hy, a1b);
+          const mo = (o0 + o1) / 2;
+          const ma = (a0b + a1b) / 2;
+          b.tri(p0, p1, apex, iron, [sl.nx * mo + sl.ax * ma, 0.6, sl.nz * mo + sl.az * ma]);
+        }
+        b.quad(at(cx - 0.18, hy - 0.62, -0.18), at(cx + 0.18, hy - 0.62, -0.18), at(cx + 0.18, hy - 0.62, 0.18), at(cx - 0.18, hy - 0.62, 0.18), iron, DOWN);
+        const lamp = at(cx, hy - 0.3);
+        wallLamps.push(new THREE.Vector3(lamp[0], lamp[1], lamp[2]));
       }
     }
 
@@ -1075,7 +1120,7 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
   const mesh = b.mesh(houseMat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  return { mesh, smoke };
+  return { mesh, smoke, wallLamps };
 }
 
 /** Bäume, Nadelbäume und Felsen als Instanzen (je Art ein Zeichenaufruf). */
@@ -1511,7 +1556,7 @@ interface Lamps {
 }
 
 /** Straßenlaternen alle paar Dutzend Meter am Straßenrand; nachts glühen sie. */
-function streetLamps(map: GameMap, hf: HeightFn): Lamps {
+function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []): Lamps {
   const geo = geoOf(map);
   const spots: THREE.Vector3[] = [];
   let side = 1;
@@ -1566,6 +1611,15 @@ function streetLamps(map: GameMap, hf: HeightFn): Lamps {
   });
   const glow = new THREE.Points(glowGeo, glowMat);
   glow.visible = false;
+  // Wandlaternen an den Häusern: Glas als Instanzen (Farbe wie die Laternenköpfe), kleiner Schein
+  const wallGlassGeo = new THREE.BoxGeometry(0.4, 0.5, 0.4);
+  const wallGlass = new THREE.InstancedMesh<THREE.BufferGeometry>(wallGlassGeo, headMat, Math.max(1, wallLamps.length));
+  wallLamps.forEach((p, i) => wallGlass.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+  wallGlass.count = wallLamps.length;
+  const wallGlowMat = glowMat.clone();
+  wallGlowMat.size = 9;
+  const wallGlow = new THREE.Points(new THREE.BufferGeometry().setFromPoints(wallLamps), wallGlowMat);
+  wallGlow.visible = false;
   const off = new THREE.Color('#6b665e');
   const on = new THREE.Color('#ffe3a0');
   // Gusseiserne Laterne (Mast mit Gestell und Dach, Glas eigens, damit es nachts leuchtet)
@@ -1588,15 +1642,16 @@ function streetLamps(map: GameMap, hf: HeightFn): Lamps {
     })
     .catch(() => {});
   return {
-    objects: [poles, heads, glow],
+    objects: [poles, heads, glow, wallGlass, wallGlow],
     setDetail(q: number) {
       level = q;
       apply();
     },
     setLight(k: number) {
       headMat.color.copy(off).lerp(on, Math.min(1, k * 1.6));
-      glow.visible = k > 0.05;
+      glow.visible = wallGlow.visible = k > 0.05;
       glowMat.opacity = Math.min(1, k * 1.1);
+      wallGlowMat.opacity = Math.min(1, k * 0.9);
     },
   };
 }
@@ -1898,10 +1953,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     if (hash(i + 91) < Math.max(0.03, (n / 9) * 0.85)) b.look = 'villa';
   });
   const windows = windowsMesh(parts.boxes, hf);
-  const lamps = streetLamps(map, hf);
   const tower = lighthouseFor(map, hf);
   // Jedes zwölfte Haus mit Satteldach raucht aus seinem Schornstein
   const houses = buildingsMesh(parts.boxes, hf, oldTown);
+  const lamps = streetLamps(map, hf, houses.wallLamps);
   const chimneys = [...houses.smoke, ...marks.smoke];
   // Bäume aus Blender; lädt die Datei nicht, die einfachen Formen
   const plants = await buildVegetation(map, parts.trees, hf, {
