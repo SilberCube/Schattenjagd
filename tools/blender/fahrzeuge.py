@@ -228,7 +228,76 @@ def gondel_rest():
     return P.finish()
 
 
-BUILDERS = [faehre_rumpf, faehre_rest, faehre_glas, faehre_streifen, gondel_kabine, gondel_streifen, gondel_glas, gondel_rest]
+# ---------- Metro ----------
+# Fährt unter der Stadt und wird im Spiel durchscheinend über allem gezeichnet (ohne Tiefentest):
+# deshalb ein streng konvexer Kasten – von außen sieht man nur die zugewandten Flächen.
+# Ursprung = Gleishöhe; metro_kasten (Weiß → Metrofarbe), metro_glas, metro_streifen.
+
+M_HALF, M_BODY = 15.0, 12.6
+M_PROFIL = [(-2.6, 0.6), (2.6, 0.6), (3.0, 1.4), (3.0, 4.6), (2.6, 5.6), (1.6, 6.1),
+            (-1.6, 6.1), (-2.6, 5.6), (-3.0, 4.6), (-3.0, 1.4)]
+
+
+def m_kopf(y, z):
+    t = (z - 0.6) / 5.5
+    return (M_HALF - 1.1 * max(0.0, t - 0.3) / 0.7, y * (0.8 - 0.1 * t), z - 0.2 * t)
+
+
+def metro_kasten():
+    P = Part('metro_kasten')
+    a = [(-M_BODY, y, z) for y, z in M_PROFIL]
+    b = [(M_BODY, y, z) for y, z in M_PROFIL]
+    loft(P, a + [a[0]], b + [b[0]], TINT)
+    for s in (1, -1):
+        rand = [(s * M_BODY, y, z) for y, z in M_PROFIL]
+        stirn = [(s * x, yy, zz) for (x, yy, zz) in (m_kopf(y, z) for y, z in M_PROFIL)]
+        if s > 0:
+            loft(P, rand + [rand[0]], stirn + [stirn[0]], TINT)
+            P.face(stirn, TINT)
+        else:
+            loft(P, stirn + [stirn[0]], rand + [rand[0]], TINT)
+            P.face(stirn[::-1], TINT)
+    return P.finish()
+
+
+def metro_glas():
+    P = Part('metro_glas')
+    tueren = [-8.5, -2.5, 3.5, 9.5]
+    for side in (1, -1):
+        y = side * 3.03
+        # Fensterband zwischen den Türen, Türen mit hellem Rahmen
+        edges = [-M_BODY + 0.5] + [d for t in tueren for d in (t - 0.9, t + 0.9)] + [M_BODY - 0.5]
+        for x0, x1 in zip(edges[0::2], edges[1::2]):
+            pts = [(x0, y, 3.0), (x1, y, 3.0), (x1, y, 4.5), (x0, y, 4.5)]
+            P.face(pts if side < 0 else pts[::-1], GLASS)
+        for t in tueren:
+            pts = [(t - 0.8, y, 1.0), (t + 0.8, y, 1.0), (t + 0.8, y, 4.9), (t - 0.8, y, 4.9)]
+            P.face(pts if side < 0 else pts[::-1], '#c9c2d6')
+            g = [(t - 0.65, y * 1.002, 3.0), (t + 0.65, y * 1.002, 3.0), (t + 0.65, y * 1.002, 4.6), (t - 0.65, y * 1.002, 4.6)]
+            P.face(g if side < 0 else g[::-1], GLASS)
+    for s in (1, -1):
+        q = []
+        for yr, z in ((-0.75, 3.0), (0.75, 3.0), (0.7, 5.0), (-0.7, 5.0)):
+            x, yy, zz = m_kopf(3.0 * yr, z)
+            q.append((s * (x + 0.04), yy, zz))
+        P.face(q if s > 0 else q[::-1], GLASS)
+        for yr in (-0.6, 0.6):
+            x, yy, zz = m_kopf(3.0 * yr, 1.7)
+            pts = [(s * (x + 0.04), yy - 0.3, 1.5), (s * (x + 0.04), yy + 0.3, 1.5), (s * (x + 0.04), yy + 0.3, 1.9), (s * (x + 0.04), yy - 0.3, 1.9)]
+            P.face(pts if s > 0 else pts[::-1], LAMP)
+    return P.finish()
+
+
+def metro_streifen():
+    P = Part('metro_streifen')
+    # Dachband (Spielerfarbe bzw. hell)
+    pts = [(-9.0, -1.0, 6.12), (9.0, -1.0, 6.12), (9.0, 1.0, 6.12), (-9.0, 1.0, 6.12)]
+    P.face(pts, TINT, 1.08)
+    return P.finish()
+
+
+BUILDERS = [faehre_rumpf, faehre_rest, faehre_glas, faehre_streifen, gondel_kabine, gondel_streifen, gondel_glas, gondel_rest,
+            metro_kasten, metro_glas, metro_streifen]
 
 
 def vorschau(objs, path):
@@ -275,6 +344,8 @@ def vorschau(objs, path):
             ob.data.materials.append(normal)
         if ob.name.startswith('gondel'):
             ob.location = (0, 16, 14)
+        if ob.name.startswith('metro'):
+            ob.location = (0, -16, 0)
     sun_data = bpy.data.lights.new('sonne', 'SUN')
     sun_data.energy = 3.5
     sun = bpy.data.objects.new('sonne', sun_data)

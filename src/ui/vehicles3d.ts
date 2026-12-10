@@ -185,6 +185,9 @@ export class VehicleKit {
   private ferryPaint = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.faehre, vertexColors: true });
   private cabinPaint = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.seilbahn, vertexColors: true });
   private tramParts = new THREE.MeshLambertMaterial({ vertexColors: true });
+  /** Metro-Modell: durchscheinend über allem, nur die zugewandten Flächen (Kasten ist konvex) */
+  private metroPaint = new THREE.MeshBasicMaterial({ color: TRANSPORT_HEX.metro, vertexColors: true, transparent: true, opacity: 0.88, depthTest: false, depthWrite: false });
+  private metroPane = new THREE.MeshBasicMaterial({ color: '#c9b8ee', vertexColors: true, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false });
   private tramGlass = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   /** geladene Blender-Dateien (tram.glb, fahrzeuge.glb) */
   private shapes = new Map<string, Map<string, THREE.BufferGeometry>>();
@@ -248,6 +251,20 @@ export class VehicleKit {
     if (lod.kind === 'tram') return this.fillTram(g);
     const m = this.shapes.get('fahrzeuge');
     if (!m) return;
+    if (lod.kind === 'metro') {
+      const stripe = new THREE.MeshBasicMaterial({ color: lod.accent ?? '#e6d6ff', transparent: true, opacity: 0.9, depthTest: false, depthWrite: false });
+      const parts = [this.shapeMesh(m, 'metro_kasten', this.metroPaint, false), this.shapeMesh(m, 'metro_glas', this.metroPane, false), this.shapeMesh(m, 'metro_streifen', stripe, false)];
+      if (parts.some((p) => !p)) return;
+      const fine = new THREE.Group();
+      parts.forEach((p, i) => {
+        p!.renderOrder = 6 + i;
+        fine.add(p!);
+      });
+      lod.fine = fine;
+      g.add(fine);
+      showDetail(g, this.detail);
+      return;
+    }
     const ferry = lod.kind === 'faehre';
     const pre = ferry ? 'faehre' : 'gondel';
     const paint = ferry ? this.ferryPaint : this.cabinPaint;
@@ -330,12 +347,14 @@ export class VehicleKit {
       const win = this.part(this.metroGlass, 30.2, 1.6, 6.2, 0, 3.4, 0, false);
       body.renderOrder = 6;
       win.renderOrder = 7;
-      g.add(body, win);
+      const simple = new THREE.Group();
+      simple.add(body, win);
       if (stripe) {
         const s = this.part(new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.9, depthTest: false }), 18, 1.2, 4, 0, 6.2, 0, false);
         s.renderOrder = 8;
-        g.add(s);
+        simple.add(s);
       }
+      this.withModel(g, kind, simple, accent);
     } else if (kind === 'faehre') {
       const hull = new THREE.Mesh(this.hull, this.ferry);
       hull.castShadow = true;
@@ -377,7 +396,7 @@ export class VehicleKit {
   dispose() {
     this.box.dispose();
     this.hull.dispose();
-    for (const m of [this.glass, this.roof, this.dark, this.white, this.tram, this.ferry, this.cabin, this.metro, this.metroGlass, this.tramPaint, this.ferryPaint, this.cabinPaint, this.tramParts, this.tramGlass]) m.dispose();
+    for (const m of [this.glass, this.roof, this.dark, this.white, this.tram, this.ferry, this.cabin, this.metro, this.metroGlass, this.tramPaint, this.ferryPaint, this.cabinPaint, this.tramParts, this.tramGlass, this.metroPaint, this.metroPane]) m.dispose();
     this.models.clear();
   }
 }
