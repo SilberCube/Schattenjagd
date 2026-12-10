@@ -12,6 +12,7 @@ import { PARK_LAKE, geoOf, inShape, inWaterOf } from '../game';
 import type { GameMap } from '../game';
 import type { CityBox, CityLawn, CityTree } from './cityGenerator';
 import { loadShapes } from './glbShapes';
+import { moorWalk } from './props3d';
 import { CARD_KINDS, cardMaterials, cardTrees } from './treeCards';
 import type { HeightFn } from './terrain3d';
 import { at, roadCurves, tangentAt } from './transitGeometry';
@@ -169,6 +170,8 @@ function addReeds(map: GameMap, add: AddPlant) {
   const geo = geoOf(map);
   for (const z of geo.zones) {
     if (z.kind === 'moor') {
+      // auf dem Bohlensteg wächst kein Schilf
+      const walk = moorWalk(z, 1.5);
       const pts = z.shape.type === 'poly' ? z.shape.points : [[z.shape.cx - z.shape.rx, z.shape.cy - z.shape.ry], [z.shape.cx + z.shape.rx, z.shape.cy + z.shape.ry]];
       const xs = pts.map((p) => p[0]);
       const ys = pts.map((p) => p[1]);
@@ -180,7 +183,7 @@ function addReeds(map: GameMap, add: AddPlant) {
           if (group < 0.5 || hash(x, y, 42) > group * 0.9 - 0.1) continue;
           const px = x + (hash(x, y, 43) - 0.5) * STEP;
           const py = y + (hash(x, y, 44) - 0.5) * STEP;
-          if (!inShape([px, py], z.shape, -4)) continue;
+          if (!inShape([px, py], z.shape, -4) || walk.some((w) => Math.hypot(w.x - px, w.y - py) < 3.2)) continue;
           add(px, py, 'schilf', REED_SCALE * (0.7 + hash(x, y, 45) * 0.6), 11);
         }
       }

@@ -159,6 +159,29 @@ def container():
     return P.finish()
 
 
+def steg():
+    """Ein Stück Bohlensteg fürs Moor: 2,1 lang (X, Laufrichtung), 3 breit (Y), Bohlen quer auf zwei
+    Längsbalken, ein Pfostenpaar in der Mitte, das in den Boden reicht."""
+    P = Part('steg')
+    L, W = 2.1, 3.0
+    hl, hw = L / 2, W / 2
+    plank_cols = ['#8a6a46', '#7d5f3e', '#94744e', '#86663f', '#7a5c3a']
+    # Pfosten (reichen tief, damit sie auch am Hang im Boden stecken)
+    for y in (-hw + 0.3, hw - 0.3):
+        P.box(-0.12, 0.12, y - 0.12, y + 0.12, -0.8, 0.42, '#5e4630', skip_back=False)
+    # Längsbalken
+    for y in (-hw + 0.3, hw - 0.3):
+        P.box(-hl, hl, y - 0.11, y + 0.11, 0.24, 0.44, '#6b5036', skip_back=False)
+    # Bohlen quer mit schmalen Fugen, leicht unterschiedlich lang
+    n = 5
+    for i in range(n):
+        a = -hl + i * L / n + 0.02
+        b = a + L / n - 0.05
+        off = ((i * 37) % 5 - 2) * 0.04
+        P.box(a, b, -hw + off, hw + off, 0.44, 0.54, plank_cols[i % len(plank_cols)], skip_back=False)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -170,6 +193,7 @@ BUILDERS = [
     lambda: marktstand('marktstand_blau', BLUE),
     lambda: marktstand('marktstand_gruen', GREEN),
     container,
+    steg,
 ]
 
 if __name__ == '__main__':

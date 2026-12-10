@@ -145,6 +145,39 @@ function containers(map: GameMap, boxes: CityBox[]): { spots: Spot[]; replaced: 
   return { spots, replaced };
 }
 
+/**
+ * Bohlensteg durchs Moor – dieselbe Kurve wie der gestrichelte Weg im Stadtplan
+ * (cityGenerator, Fall 'moor'). Gibt Mittelpunkte und Richtung der Stegstücke zurück.
+ */
+export function moorWalk(z: Zone, step = 2.0): { x: number; y: number; ang: number }[] {
+  const b = shapeBounds(z.shape);
+  const [cx, cy] = shapeCenter(z.shape);
+  const p0 = [b.minX + 10, cy + 14];
+  const c = [cx, cy - 18];
+  const p2 = [b.maxX - 12, cy + 6];
+  const at = (t: number) => {
+    const u = 1 - t;
+    return [u * u * p0[0] + 2 * u * t * c[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p2[1]];
+  };
+  const N = 400;
+  const pts = Array.from({ length: N + 1 }, (_, i) => at(i / N));
+  const out: { x: number; y: number; ang: number }[] = [];
+  let next = step / 2;
+  let len = 0;
+  for (let i = 1; i <= N; i++) {
+    const [ax, ay] = pts[i - 1];
+    const [bx, by] = pts[i];
+    const d = Math.hypot(bx - ax, by - ay);
+    while (len + d >= next) {
+      const f = (next - len) / d;
+      out.push({ x: ax + (bx - ax) * f, y: ay + (by - ay) * f, ang: Math.atan2(by - ay, bx - ax) });
+      next += step;
+    }
+    len += d;
+  }
+  return out;
+}
+
 export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
@@ -153,6 +186,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...cont.spots);
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
+    else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
     else if (z.kind === 'park') spots.push(...benches(z, trees));
     else if (z.kind === 'markt') {
       const s = stalls(z);
