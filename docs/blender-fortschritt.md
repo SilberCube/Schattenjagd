@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 22:12
-Status: AKTIV
+Zuletzt aktiv: 2026-12-10 22:24
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -37,11 +37,11 @@ Status: AKTIV
   3. [x] erledigt (cdbce14, src/ui/diorama3d.ts) Diorama-Schnittkante am Kartenrand: Gelände sauber abgeschnitten mit Erdschichten, Fels, Wasser im Querschnitt (Modell auf dem Schreibtisch; ersetzt den Himmel).
   4. [x] erledigt (92e9ad8, src/ui/mist3d.ts) Bodennebel/Morgendunst in Tälern und über Wasser (kein Himmel nötig).
   5. [~] teils erledigt (dfcd4f1 Nachtfenster-Fehler behoben, 6cde9ca wärmeres Abendlicht; Leuchtturm kreist schon) Nachtstimmung: Laternen-Lichtkegel auf dem Pflaster, Tram-Scheinwerfer, drehender Leuchtturmstrahl, unterschiedlich warm beleuchtete Fenster.
-  6. Regen: nasse, glänzende Straßen und Pfützen mit Lichtspiegelungen (Regen gibt es schon).
+  6. [x] erledigt (676f959: nasse Straßen, Pfützen mit Himmelsspiegelung, Straßen-Shader uWet) Regen: nasse, glänzende Straßen und Pfützen mit Lichtspiegelungen (Regen gibt es schon).
   7. [x] erledigt (f6f98dc Fahrleitung/Masten/Schienen, 9f7392c Zebrastreifen/Gullys; Bordsteine gab es schon) Straßendetails: Tram-Fahrleitungen mit Masten, Schienen im Pflaster, Zebrastreifen, Bordsteine, Gullydeckel.
-  8. Schornsteinrauch, der langsam mit dem Wind zieht.
+  8. [x] erledigt (356b315, life3d.ts: Wind dreht, Böen) Schornsteinrauch, der langsam mit dem Wind zieht.
   9. Spielbezogen OHNE Logikänderung: Haltestellenschilder als echte Schilder auf Pfosten; erreichbare Felder als weicher Lichtfleck auf dem Boden statt Ring (Klickflächen/Erkennbarkeit unbedingt erhalten, am Tablet gut sichtbar).
-- [ ] NEU (Nutzerwunsch 2026-12-10): Mehr Charakter je Viertel (Stil aus geography.ts / city/*.ts: altstadt, blockrand, villen, kanal, industrie, neubau, wohn). Altstadt zuerst. Nur Bebauung/Aussehen ändern – Felder, Straßenverlauf, Viertelnamen NICHT.
+- [~] Viertel-Charakter: Altstadt (87aabcc: Fachwerk aus Geometrie, steile Ziegeldächer, fließend per 9-Proben-Anteil + Ausreißer) und Kanal/Hafen (f5ebca5: Speicher mit Ladeluken, Kranbalken, Schiefer; CityBox.look) erledigt – nur 3D, Generator/Stadtplan unverändert. Offen: blockrand, villen, neubau, industrie, wohn, Altstadt-Kleinkram (Nasenschilder, Wäscheleinen, Wandlaternen, Brunnen), Farbpalette/Straßenbelag je Viertel. NEU (Nutzerwunsch 2026-12-10): Mehr Charakter je Viertel (Stil aus geography.ts / city/*.ts: altstadt, blockrand, villen, kanal, industrie, neubau, wohn). Altstadt zuerst. Nur Bebauung/Aussehen ändern – Felder, Straßenverlauf, Viertelnamen NICHT.
   WICHTIG (Nutzer): Viertel dürfen NICHT abgegrenzt wirken – keine harten Grenzen, keine „Kacheln“/Quadrate, kein geplanter Schachbrett-Look. Übergänge fließend: Stilmerkmale, Farben, Hausgrößen und Beläge über 1–2 Blöcke ineinander mischen (gewichteter Zufall nach Abstand zum Viertelzentrum statt Ja/Nein), einzelne „Ausreißer“-Häuser anderer Stile, gewachsen und organisch wie eine echte Stadt.
   - altstadt (Altstadt, Burgviertel, Hafendorf, Kirchspiel): schmale hohe Giebelhäuser dicht an dicht, Fachwerk, vorkragende Obergeschosse, schiefe Dächer in leicht verschiedenen Höhen; enge krumme Gassen (prüfen, ob ohne Straßen-/Feldverschiebung machbar, sonst enge gerade), grobes Kopfsteinpflaster mit Rinnstein, Torbögen/Durchgänge; Marktplatz mit Brunnen, Rathaus mit Laubengang, Kirchturm; Nasenschilder (Bäcker, Schmied, Gasthaus), Blumenkästen, Wäscheleinen über Gassen; Wandlaternen.
   - blockrand (Nord-/Süd-/Unterstadt, Bahnhofs-, Parkviertel): Gründerzeit-Blocks mit Stuck, Erkern, Eckturm; Läden mit Markisen/Schaufenstern; breite Alleen, Litfaßsäulen, Kiosk; grüne Innenhöfe.
@@ -69,6 +69,18 @@ Status: AKTIV
 - [~] Materialien & Licht: Sonnenlauf erledigt (src/ui/sunPath3d.ts: Sonne wandert mit der Spieluhr, 13 Uhr = altes festes Licht, abends tief/golden mit langen Schatten, nachts Mondlicht von 38°), Himmelslicht kühler (#e9eef8), Bodenlicht erdig, Schattenkanten weicher (shadow.radius 2). Offen: Fassaden-Materialien, ggf. Umgebungslicht für Modelle
 - [ ] Leistung prüfen, Nachher-Bilder
 
+- [ ] Visuelle Ideen Runde 2 (Nutzer 2026-12-10: „Alle 10“; Tilt-Shift gibt es schon in src/ui/tiltshift3d.ts – nur prüfen/ggf. verfeinern, nicht neu bauen). Reihenfolge frei, jeweils mit shot.mjs prüfen, Tablet-Leistung beachten (teure Dinge an Qualitätsstufen koppeln):
+  - [ ] Leben in der Stadt: kleine Fußgängergruppen auf Plätzen, Möwenschwärme über dem Hafen, Tauben vor Kirchen (günstige Instanzen; Figuren dürfen nicht mit Spielfiguren verwechselt werden)
+  - [ ] Wind: Baumkronen, Reben, Schilf wiegen sich (Vertex-Shader), Fahnen und Wäscheleinen flattern
+  - [ ] Jahreszeiten-Schalter (Herbstlaub, Schnee auf Dächern, Frühlingsblüte) über Atlas-Umfärbung – Einstellung, Standard bleibt Sommer
+  - [ ] Plätze & Parks gestalten: Brunnen mit Wasserspiel, Bänke, Laternenreihen, Blumenbeete, Pavillon
+  - [ ] Hafenleben: Kräne, Kisten am Kai, vertäute Fischerboote schaukeln, Bojen, Leuchtturm mit drehendem Lichtstrahl nachts (Boote nur auf Wasser!)
+  - [ ] Patina: Moos/Flechten auf alten Dächern und Mauern, Regenschlieren unter Simsen, dunklere Sockel (Shader)
+  - [ ] Markisen, Blumenkästen, Ladenschilder im Erdgeschoss (Altstadt/Blockrand)
+  - [ ] Tilt-Shift: vorhanden – prüfen, ob in der Übersicht stimmig, am Tablet abschaltbar
+  - [ ] Ufer & Küste: Schaumkante an der Brandung, Kies/Felsen im Flachwasser, Stege, Sandbänke, fließender Übergang ins Wasser
+  - [ ] Felsenburg lebendiger: Zinnen und Fahnen an der Burg, Serpentinen mit Trockenmauern, Wasserfall in der Klamm, Weidetiere auf Almwiesen
+
 - [ ] GANZ ZULETZT (Nutzerwunsch 2026-12-10, erst wenn alles andere erledigt ist): 2D-Karten (Stadtplan) an die fertigen 3D-Karten angleichen (Viertelcharakter, Weinberge, Gewässer, Wahrzeichen usw.). Felder, Kanten und Spiellogik NICHT ändern. Bis dahin gilt: kleine 3D-Änderungen, die im Stadtplan sichtbar anders sein müssten (z. B. Weinberge statt Wald), im Stadtplan direkt mit anpassen.
 
 ## Freigegebene Modellpakete
@@ -85,6 +97,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
 
 ## Protokoll
+- 2026-12-10 22:25 (geplanter Auftrag, Ende der Sitzung ab 21:24): Regen-Pfützen, Rauch mit Wind, Altstadt-Fachwerk, Speicher im Kanal-/Hafenviertel. Alles per tools/shot.mjs geprüft, Tests grün, Build ok, nichts gepusht. Fotografier-Tipps: Regen per --eval "s.weather.rainAt = () => 0.9; s.applyDaytime(13)"; Häuser eines Stils finden: vorübergehend Zähler in globalThis schreiben und per --eval lesen (danach wieder entfernen). Leistung: Fotos zeigen 2,1–2,8 Mio. Dreiecke inkl. Schatten, 150–300 Aufrufe – Tablet-Prüfung durch den Nutzer steht aus.
 - 2026-12-10 22:12 (geplanter Auftrag, Fortsetzung): Fahrleitung + Schienen (Tram fährt jetzt auf Schienenhöhe railHeight), Zebrastreifen/Gullys (Straßen-Shader, Attribut aAlong), Nachtfenster-Fehler gefunden (Voll-Upload des Farbpuffers wurde vom Flackern im selben Bild durch Teil-Uploads ersetzt), Abendlicht wärmer, Ufer-Schaum, Bojen, Morgendunst. Hinweis: Nach git stash/pop hatten Dateien CRLF – Ersetzungsskripte vorher auf LF normalisieren. Bash-Heredocs verschlucken doppelte Backslashes – Skripte mit Backslashes lieber per Edit-Werkzeug.
 - 2026-12-10 21:56 (geplanter Auftrag, Fortsetzung): Metro-Abgänge (props metro_eingang, in der größten Straßenlücke jeder Metro-Station, räumt Häuser/Bäume/Pflanzen), Tram-Wartehäuschen (neben dem Gleis, meidet Häuser), Kontaktschatten (Bild 1 px/Einheit, Säume um Häuser + Flecken unter Bäumen, in Boden- und Straßen-Shader), Diorama-Schnittkante (ersetzt die alte Randwand skirt – die lag in derselben Ebene und flimmerte). Bilder: nachher-metro-eingang*.jpg, nachher-wartehaeuschen.jpg, vorher/nachher-kontaktschatten*.jpg, vorher/nachher-diorama*.jpg. Debug-Hilfe: Bodenmaterial hat userData.shader (Uniforms per --eval prüfbar).
 - 2026-12-10 21:40 (geplanter Auftrag): Tram aus Blender (Zweirichtungswagen, eigene Drehgestelle/Radsätze, poseTram) – wendet an Endhaltestellen nicht mehr (Zweirichtungswagen). Fähre (Spantenrumpf, unter Wasser verdeckt), Gondel (achteckige Kabine, Laufwerk auf beiden Tragseilen), Metro (konvex wegen Röntgen-Darstellung). Alle mit tools/shot.mjs geprüft (Tag, Nacht, Stufe 0), Bilder vorher-tram.jpg, nachher-tram-*.jpg, nachher-faehre/gondel/metro-modell.jpg. Je Fahrzeug 300–1300 Dreiecke. Hinweis: room.test.ts (online) schlug einmal fehl, bei Wiederholung grün – wackliger Zeit-Test, ohne Bezug. Tipp fürs Fotografieren fahrender Dinge: per --eval Traffic einmal ticken, dann tr.tick = () => {} und Kamera auf obj.position setzen (Beispiel im Protokoll dieser Sitzung: s.traffic.shuttles, .tram/.hang/.look).
@@ -108,7 +121,8 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-1. Verkehrsmittel aus Blender (Plan, Nutzerwunsch): Tram mit getrennten Drehgestellen/Rädern zuerst (Modell in tools/blender/, Einbau in VehicleKit.make in src/ui/vehicles3d.ts), dann realistische Tram-Fahrt (Nicken am Hang, Räder drehen, sanftes Anfahren), Metro, Gondel, Fähre; Metro-Eingänge. Fährfahrt nutzt jetzt Routes.ride (board-Bereich), Hintergrundverkehr Traffic.
-2. Gestaltungsideen 1 → 3 → 7, dann Viertel-Charakter (Plan).
-3. Nachtstimmung: graue Nachtfenster und Abendlicht prüfen (siehe Protokoll 21:25).
-Kleinigkeiten: Erker-Glas leuchtet nachts nicht; Leistung am Tablet (Fotos: bis ~2,7 Mio. Dreiecke inkl. Schatten nah; Weinberg +4412 Laubkarten in Felsenburg).
+1. Viertel-Charakter weiter (fließende Übergänge wie bei Altstadt/Speicher – Anteil aus 9 Proben districtAt + Ausreißer, nur 3D): blockrand (Gründerzeit: Stuckbänder, Eckturm, Läden mit Markisen, Litfaßsäule/Kiosk als props), villen (Walmdach, Türmchen, Wintergarten, Kiesauffahrt), neubau (Balkonreihen, helle Fassaden), industrie (Sägezahnhallen, Schornsteine mit Rauch), wohn (Reihenhäuser, Garagen); dann Altstadt-Kleinkram (Nasenschilder, Wäscheleinen, Wandlaternen, Brunnen) und Farbpalette/Straßenbelag je Viertel.
+2. Gestaltungsidee 5 Rest: Laternen-Lichtkegel auf dem Pflaster, Tram-Scheinwerfer, Erker-/Türglas nachts leuchtend.
+3. Gestaltungsidee 9 (Haltestellenschilder, Lichtfleck statt Ring) – berührt die Spielanzeige, Klickflächen/Erkennbarkeit unbedingt erhalten; vorsichtig und mit Vorher/Nachher-Bildern.
+4. Leistung am Tablet prüfen lassen (Liste im Protokoll), danach ggf. Fernstufen sparsamer.
+Kleinigkeiten: Pfützen spiegeln nachts keine Lampen; Bojen schaukeln nicht.
