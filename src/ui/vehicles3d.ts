@@ -180,27 +180,31 @@ export class VehicleKit {
   /** Metro fährt unter der Stadt: halb durchsichtig, scheint durch alles hindurch */
   readonly metro = new THREE.MeshBasicMaterial({ color: TRANSPORT_HEX.metro, transparent: true, opacity: 0.88, depthTest: false, depthWrite: false });
   readonly metroGlass = new THREE.MeshBasicMaterial({ color: '#3a2466', transparent: true, opacity: 0.9, depthTest: false, depthWrite: false });
-  /** Blender-Tram: Lack (in Tram-Farbe), Eckfarben-Teile, Glas (leuchtet nachts) */
+  /** Blender-Modelle: Lack (in der Farbe des Verkehrsmittels), Eckfarben-Teile, Glas (leuchtet nachts) */
   private tramPaint = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.tram, vertexColors: true });
+  private ferryPaint = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.faehre, vertexColors: true });
+  private cabinPaint = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.seilbahn, vertexColors: true });
   private tramParts = new THREE.MeshLambertMaterial({ vertexColors: true });
   private tramGlass = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  private tramShapes: Map<string, THREE.BufferGeometry> | null = null;
-  /** Alle gebauten Trams (bekommen das Blender-Modell, sobald es geladen ist) */
-  private trams = new Set<THREE.Group>();
+  /** geladene Blender-Dateien (tram.glb, fahrzeuge.glb) */
+  private shapes = new Map<string, Map<string, THREE.BufferGeometry>>();
+  /** Alle Fahrzeuge mit Blender-Modell (bekommen es, sobald die Datei geladen ist) */
+  private models = new Set<THREE.Group>();
   private detail = 2;
   private box = new THREE.BoxGeometry(1, 1, 1);
   private hull: THREE.ExtrudeGeometry;
   private night = -1;
 
   constructor() {
-    loadShapes('tram', 0.3)
-      .then((m) => {
-        this.tramShapes = m;
-        for (const g of this.trams) this.fillTram(g);
-      })
-      .catch(() => {
-        /* ohne Modell bleiben die einfachen Formen */
-      });
+    for (const file of ['tram', 'fahrzeuge'])
+      loadShapes(file, 0.3)
+        .then((m) => {
+          this.shapes.set(file, m);
+          for (const g of this.models) this.fill(g);
+        })
+        .catch(() => {
+          /* ohne Modell bleiben die einfachen Formen */
+        });
     // Bootsrumpf: spitzer Bug nach +x, Heck gerade
     const s = new THREE.Shape();
     s.moveTo(-13, -4.6);
@@ -226,23 +230,50 @@ export class VehicleKit {
   /** Grafikstufe: auf Stufe 0 fahren die einfachen Formen. */
   setDetail(q: number) {
     this.detail = q;
-    for (const g of this.trams) showTramDetail(g, q);
+    for (const g of this.models) showDetail(g, q);
+  }
+
+  private shapeMesh(m: Map<string, THREE.BufferGeometry>, name: string, mat: THREE.Material, shadow = true) {
+    const geo = m.get(name);
+    if (!geo) return null;
+    const o = new THREE.Mesh(geo, mat);
+    o.castShadow = shadow;
+    return o;
+  }
+
+  /** Setzt das Blender-Modell ein, sobald seine Datei geladen ist. */
+  private fill(g: THREE.Group) {
+    const lod = g.userData.lod as LodParts;
+    if (lod.fine) return;
+    if (lod.kind === 'tram') return this.fillTram(g);
+    const m = this.shapes.get('fahrzeuge');
+    if (!m) return;
+    const ferry = lod.kind === 'faehre';
+    const pre = ferry ? 'faehre' : 'gondel';
+    const paint = ferry ? this.ferryPaint : this.cabinPaint;
+    const stripe = lod.accent ? new THREE.MeshLambertMaterial({ color: lod.accent }) : ferry ? this.ferryPaint : this.roof;
+    const fine = new THREE.Group();
+    for (const o of [
+      this.shapeMesh(m, ferry ? 'faehre_rumpf' : 'gondel_kabine', paint),
+      this.shapeMesh(m, `${pre}_rest`, this.tramParts),
+      this.shapeMesh(m, `${pre}_glas`, this.tramGlass, false),
+      this.shapeMesh(m, `${pre}_streifen`, stripe, false),
+    ])
+      if (o) fine.add(o);
+    if (fine.children.length < 4) return;
+    lod.fine = fine;
+    g.add(fine);
+    showDetail(g, this.detail);
   }
 
   /** Setzt das Blender-Modell (Kasten, zwei Drehgestelle mit je zwei Radsätzen) in eine Tram. */
   private fillTram(g: THREE.Group) {
     const t = g.userData.tram as TramParts;
-    const m = this.tramShapes;
+    const m = this.shapes.get('tram');
     if (!m || t.fine) return;
     const fine = new THREE.Group();
     fine.name = 'tram-fein';
-    const mesh = (name: string, mat: THREE.Material, shadow = true) => {
-      const geo = m.get(name);
-      if (!geo) return null;
-      const o = new THREE.Mesh(geo, mat);
-      o.castShadow = shadow;
-      return o;
-    };
+    const mesh = (name: string, mat: THREE.Material, shadow = true) => this.shapeMesh(m, name, mat, shadow);
     const stripe = t.accent ? new THREE.MeshLambertMaterial({ color: t.accent }) : this.tramPaint;
     for (const o of [mesh('tram_lack', this.tramPaint), mesh('tram_rest', this.tramParts), mesh('tram_glas', this.tramGlass, false), mesh('tram_streifen', stripe, false)]) if (o) fine.add(o);
     for (const side of [1, -1]) {
@@ -262,7 +293,7 @@ export class VehicleKit {
     }
     t.fine = fine;
     g.add(fine);
-    showTramDetail(g, this.detail);
+    showDetail(g, this.detail);
   }
 
   private part(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z = 0, shadow = true) {
@@ -289,10 +320,11 @@ export class VehicleKit {
       );
       if (stripe) simple.add(this.part(stripe, 16, 1.1, 4.2, 0, 8.1));
       g.add(simple);
-      const parts: TramParts = { simple, fine: null, bogies: [], wheels: [], accent, lastS: NaN, lastT: 0, roll: 0 };
+      const parts: TramParts = { kind, simple, fine: null, bogies: [], wheels: [], accent, lastS: NaN, lastT: 0, roll: 0 };
       g.userData.tram = parts;
-      this.trams.add(g);
-      this.fillTram(g);
+      g.userData.lod = parts;
+      this.models.add(g);
+      this.fill(g);
     } else if (kind === 'metro') {
       const body = this.part(this.metro, 30, 5.6, 6, 0, 0.6, 0, false);
       const win = this.part(this.metroGlass, 30.2, 1.6, 6.2, 0, 3.4, 0, false);
@@ -307,33 +339,46 @@ export class VehicleKit {
     } else if (kind === 'faehre') {
       const hull = new THREE.Mesh(this.hull, this.ferry);
       hull.castShadow = true;
-      g.add(
+      const simple = new THREE.Group();
+      simple.add(
         hull,
         this.part(this.white, 26, 0.6, 9, -1, 4),
         this.part(this.white, 11, 4.5, 6.4, -3, 4.6),
         this.part(this.glass, 11.2, 1.6, 6.6, -3, 6.6, 0, false),
         this.part(this.dark, 1.6, 3, 1.6, -6, 9.1),
       );
-      if (stripe) g.add(this.part(stripe, 9, 0.8, 5, -3, 9.1));
+      if (stripe) simple.add(this.part(stripe, 9, 0.8, 5, -3, 9.1));
+      this.withModel(g, kind, simple, accent);
     } else {
       // Gondel hängt am Bügel unter dem Seil (Gruppenursprung = Seilhöhe), oben das Laufwerk,
       // das mit seinen Rollen auf den beiden Tragseilen läuft
-      g.add(
+      const simple = new THREE.Group();
+      simple.add(
         this.part(this.dark, 5, 1.3, 3.2, 0, -0.5),
         this.part(this.dark, 0.5, 5.4, 0.5, 0, -6, 0, false),
         this.part(this.cabin, 8, 6.4, 6.4, 0, -12.4),
         this.part(this.glass, 8.2, 2.2, 6.6, 0, -9.4, 0, false),
         this.part(stripe ?? this.roof, 7, 0.8, 5.4, 0, -6),
       );
+      this.withModel(g, kind, simple, accent);
     }
     return g;
+  }
+
+  /** Einfache Formen in `g`; das Blender-Modell kommt dazu, sobald es geladen ist. */
+  private withModel(g: THREE.Group, kind: Exclude<RideKind, 'walk'>, simple: THREE.Group, accent?: string) {
+    g.add(simple);
+    const lod: LodParts = { kind, simple, fine: null, accent };
+    g.userData.lod = lod;
+    this.models.add(g);
+    this.fill(g);
   }
 
   dispose() {
     this.box.dispose();
     this.hull.dispose();
-    for (const m of [this.glass, this.roof, this.dark, this.white, this.tram, this.ferry, this.cabin, this.metro, this.metroGlass, this.tramPaint, this.tramParts, this.tramGlass]) m.dispose();
-    this.trams.clear();
+    for (const m of [this.glass, this.roof, this.dark, this.white, this.tram, this.ferry, this.cabin, this.metro, this.metroGlass, this.tramPaint, this.ferryPaint, this.cabinPaint, this.tramParts, this.tramGlass]) m.dispose();
+    this.models.clear();
   }
 }
 
@@ -344,20 +389,25 @@ const TRAM_BOGIE = 7.0;
 const TRAM_AXLE = 1.25;
 const TRAM_WHEEL = 0.68;
 
-interface TramParts {
+/** Einfache Formen und (sobald geladen) Blender-Modell eines Fahrzeugs */
+interface LodParts {
+  kind: Exclude<RideKind, 'walk'>;
   simple: THREE.Group;
   fine: THREE.Group | null;
+  accent?: string;
+}
+
+interface TramParts extends LodParts {
   bogies: THREE.Object3D[];
   wheels: THREE.Object3D[];
-  accent?: string;
   /** zuletzt gefahrene Stelle und Zeit (für Raddrehung und Kurvenneigung) */
   lastS: number;
   lastT: number;
   roll: number;
 }
 
-function showTramDetail(g: THREE.Group, q: number) {
-  const t = g.userData.tram as TramParts;
+function showDetail(g: THREE.Group, q: number) {
+  const t = g.userData.lod as LodParts;
   const fine = !!t.fine && q > 0;
   t.simple.visible = !fine;
   if (t.fine) t.fine.visible = fine;
