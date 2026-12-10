@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { coastX, geoOf, shapeBounds, shapeCenter } from '../game';
+import { PARK_LAKE, coastX, geoOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import { inkHex } from './inkStyle';
 import type { HeightFn } from './terrain3d';
@@ -32,6 +32,9 @@ interface Placement {
   /** Bewegliches Teil (eigenes Modell), sitzt an `at` (Modellkoordinaten, y nach oben) und dreht sich */
   spin?: { model: string; at: [number, number, number]; axis: 'x' | 'y' | 'z'; speed: number; gondolas?: boolean };
 }
+
+/** Bootsverleih am Nordufer des Parksees (Nebelhafen): Steg-Ursprung an der Uferlinie, Steg läuft 18 nach Süden */
+export const PARK_JETTY = { x: PARK_LAKE.cx, y: PARK_LAKE.cy - PARK_LAKE.ry };
 
 /** Riesenrad: Radius bis zur Gondelaufhängung, Zahl der Gondeln (wie im Blender-Skript) */
 const WHEEL_R = 22;
@@ -95,6 +98,13 @@ function placesFor(map: GameMap): Placement[] {
     // Dom ersetzt die Klötze am Westrand des Marktplatzes, Rathaus steht an der Ostseite
     { model: 'dom', x: 543, y: 379.5, rot: 0, clear: [510, 362, 576, 397] },
     { model: 'rathaus', x: 574, y: 377, rot: 0, clear: [562, 364, 587, 391] },
+    // Bootsverleih: Steg mit Kassenhäuschen, Boote am Steg und draußen auf dem See
+    { model: 'bootssteg', x: PARK_JETTY.x, y: PARK_JETTY.y, rot: 0, clear: [PARK_JETTY.x - 6, PARK_JETTY.y - 9, PARK_JETTY.x + 9, PARK_JETTY.y] },
+    { model: 'ruderboot_gruen', x: PARK_JETTY.x - 3.4, y: PARK_JETTY.y + 9, rot: -Math.PI / 2 + 0.05, float: true },
+    { model: 'ruderboot_weiss', x: PARK_JETTY.x + 3.4, y: PARK_JETTY.y + 7, rot: -Math.PI / 2 - 0.04, float: true },
+    { model: 'ruderboot_blau', x: PARK_JETTY.x - 1.5, y: PARK_JETTY.y + 21.5, rot: Math.PI + 0.06, float: true },
+    { model: 'ruderboot_weiss', x: PARK_LAKE.cx - 26, y: PARK_LAKE.cy + 8, rot: 0.7, float: true },
+    { model: 'ruderboot_gruen', x: PARK_LAKE.cx + 24, y: PARK_LAKE.cy + 2, rot: 2.3, float: true },
     // Speicher am Westende des Containerhafens
     { model: 'speicher', x: 1276, y: 681, rot: 0, clear: [1263, 664, 1290, 699] },
     // Schiffe vor der Küste

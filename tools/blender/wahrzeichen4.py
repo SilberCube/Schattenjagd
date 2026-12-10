@@ -129,8 +129,74 @@ def rennbahn(rx=86.0, ry=48.0):
     return M.finish()
 
 
+WOOD = lambda: mat('holz', '#8a6a46')
+WOOD_DARK = lambda: mat('holz_dunkel', '#5e4630')
+INSIDE = lambda: mat('holz_innen', '#b08a5c')
+
+
+def ruderboot(name, hull_hex):
+    """Ruderboot, 6 lang (X, Bug nach +X), 2,2 breit, Wasserlinie z = 0. Schale mit Wandstärke,
+    Ruderbänke und zwei eingezogene Riemen."""
+    M = Model(name)
+    hull = mat('rumpf_' + name, hull_hex)
+    top = W.boat_outline(6.0, 2.2, 1.7)
+    bot = [(x * 0.82, y * 0.6) for x, y in top]
+    inn = [(x * 0.9, y * 0.82) for x, y in top]
+    z_top, z_bot, z_floor = 0.7, -0.35, 0.12
+    n = len(top)
+    for i in range(n):
+        j = (i + 1) % n
+        M.poly([(*bot[i], z_bot), (*bot[j], z_bot), (*top[j], z_top), (*top[i], z_top)], hull)
+        M.poly([(*top[i], z_top), (*top[j], z_top), (*inn[j], z_top), (*inn[i], z_top)], WOOD_DARK())
+        M.poly([(*inn[i], z_top), (*inn[j], z_top), (*inn[j], z_floor), (*inn[i], z_floor)], INSIDE())
+    M.poly([(*p, z_bot) for p in reversed(bot)], hull)
+    M.poly([(*p, z_floor) for p in inn], INSIDE())
+    # Ruderbänke
+    for x in (-1.6, 0.3):
+        M.box(x - 0.3, x + 0.3, -0.85, 0.85, 0.42, 0.52, WOOD())
+    # Riemen, eingezogen längs an der Bordwand
+    for s in (-1, 1):
+        M.beam((-2.2, s * 0.62, 0.6), (1.9, s * 0.55, 0.62), 0.09, WOOD())
+        M.box(1.9, 2.6, s * 0.55 - 0.15, s * 0.55 + 0.15, 0.57, 0.63, WOOD())
+    return M.finish()
+
+
+def bootssteg():
+    """Bootssteg vom Ufer (Ursprung, +Y = Land) 18 weit ins Wasser (−Y), mit Querstück am Ende,
+    Pollern und einem kleinen Kassenhäuschen am Ufer."""
+    M = Model('bootssteg')
+    y0, y1 = 4.0, -18.0
+    # Bohlen quer, leicht verschiedene Töne
+    cols = [WOOD, WOOD_DARK, WOOD]
+    k = 0
+    y = y0
+    while y - 0.9 > y1 + 2.4:
+        M.box(-1.5, 1.5, y - 0.9, y - 0.06, 0.75, 0.9, cols[k % 3]())
+        y -= 0.96
+        k += 1
+    # letzte Bohle bis ans Querstück
+    M.box(-1.5, 1.5, y1 + 2.4, y, 0.75, 0.9, cols[k % 3]())
+    M.box(-5.0, 5.0, y1 - 0.2, y1 + 2.4, 0.75, 0.9, WOOD())
+    # Pfähle bis unter Wasser, oben als Poller
+    for py in (-2.0, -8.0, -14.0):
+        for px in (-1.55, 1.55):
+            M.box(px - 0.16, px + 0.16, py - 0.16, py + 0.16, -1.5, 1.3, WOOD_DARK())
+    for px in (-4.8, -1.6, 1.6, 4.8):
+        M.box(px - 0.18, px + 0.18, y1 - 0.18, y1 + 0.18, -1.5, 1.3, WOOD_DARK())
+    # Kassenhäuschen
+    M.box(2.4, 6.0, 2.6, 6.2, 0, 3.0, mat('putz_weiss', '#f2ece0'))
+    M.gable(2.4, 6.0, 2.6, 6.2, 3.0, 1.3, mat('ziegel', '#a94b33'), mat('putz_weiss', '#f2ece0'), along='y', over=0.3, thick=0.12)
+    M.panel_x(2.4, 3.4, 5.4, 1.2, 2.3, mat('glow_fenster', '#ffe6a8', rough=0.3), out=-1)
+    M.box(2.2, 2.4, 3.3, 5.5, 1.0, 1.15, WOOD())
+    return M.finish()
+
+
 BUILDERS = {
     'rennbahn': rennbahn,
+    'ruderboot_gruen': lambda: ruderboot('ruderboot_gruen', '#3f7a52'),
+    'ruderboot_weiss': lambda: ruderboot('ruderboot_weiss', '#ece6d6'),
+    'ruderboot_blau': lambda: ruderboot('ruderboot_blau', '#3a6a9a'),
+    'bootssteg': bootssteg,
 }
 
 if __name__ == '__main__':

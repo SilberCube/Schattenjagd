@@ -13,6 +13,7 @@ import type { GameMap } from '../game';
 import type { CityBox, CityLawn, CityTree } from './cityGenerator';
 import { loadShapes } from './glbShapes';
 import { moorWalk } from './props3d';
+import { PARK_JETTY } from './landmarks3d';
 import { CARD_KINDS, cardMaterials, cardTrees } from './treeCards';
 import type { HeightFn } from './terrain3d';
 import { at, roadCurves, tangentAt } from './transitGeometry';
@@ -198,6 +199,8 @@ function addReeds(map: GameMap, add: AddPlant) {
         const d = -2.5 + hash(i, 1, 52) * 6;
         const px = L.cx + Math.cos(a) * (L.rx + d);
         const py = L.cy + Math.sin(a) * (L.ry + d);
+        // am Bootssteg (3 breit, Kassenhäuschen östlich daneben) kein Schilf
+        if (px > PARK_JETTY.x - 4 && px < PARK_JETTY.x + 8 && py < PARK_JETTY.y + 20) continue;
         add(px, py, 'schilf', REED_SCALE * (0.65 + hash(i, 2, 53) * 0.5), 12);
       }
     }
