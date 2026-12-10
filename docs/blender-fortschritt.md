@@ -4,7 +4,7 @@ Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln wer
 
 ## Herzschlag
 Zuletzt aktiv: 2026-12-10 18:54
-Status: AKTIV
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
