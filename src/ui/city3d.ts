@@ -11,7 +11,7 @@ import { coastX, geoOf, inShape, riverCenterY, riverHalfWidth } from '../game';
 import type { GameMap } from '../game';
 import { CityLabels } from './CityLayer';
 import { COLORS, generateCitySvg } from './cityGenerator';
-import type { CityBox, CityParts, CityTree } from './cityGenerator';
+import type { CityBox, CityLawn, CityParts, CityTree } from './cityGenerator';
 import { inkHex, inkify } from './inkStyle';
 import { TRANSPORT_HEX, resolveTransportVars } from './theme';
 import { TransitLayer } from './TransitLayer';
@@ -87,6 +87,39 @@ function groundMask(px: ImageData, map: GameMap): HTMLCanvasElement {
   return out;
 }
 
+/** Wie weit ein Gartenrasen in der Bodenmaske über seinen gezeichneten Kreis hinaus wächst, je Viertel */
+const GARDEN_SPREAD: Partial<Record<string, number>> = { villen: 2.1, wohn: 1.9, neubau: 1.8 };
+
+/**
+ * In Villen-, Wohn- und Neubauvierteln ist der Boden zwischen den Häusern im Stadtbild Papier
+ * (= gepflastert). Dort wird er rund um die gezeichneten Rasenflecken zu Wiese: Grün der Maske
+ * weg, Blau dazu, mit weichem Rand. Wasser bleibt unberührt; Straßen liegen ohnehin obenauf.
+ */
+function gardenLawns(mask: HTMLCanvasElement, lawns: CityLawn[]) {
+  const ctx = mask.getContext('2d')!;
+  const img = ctx.getImageData(0, 0, mask.width, mask.height);
+  const d = img.data;
+  for (const l of lawns) {
+    const k = GARDEN_SPREAD[l.style];
+    if (!k) continue;
+    const R = (l.r * k) / MASK_STEP;
+    const cx = l.x / MASK_STEP;
+    const cy = l.y / MASK_STEP;
+    for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(mask.height - 1, Math.ceil(cy + R)); y++) {
+      for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(mask.width - 1, Math.ceil(cx + R)); x++) {
+        const t = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / R;
+        if (t >= 1) continue;
+        const o = (y * mask.width + x) * 4;
+        if (d[o] > 0) continue;
+        const w = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+        d[o + 1] = Math.round(d[o + 1] * (1 - w));
+        d[o + 2] = Math.max(d[o + 2], Math.round(255 * w));
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 /** Boden als Bild: Stadtbild ohne Häuser in Tusche, darüber Straßen, Linien und Beschriftungen. */
 async function groundCanvas(map: GameMap, scale: number, parts: CityParts): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement }> {
   const svg = generateCitySvg(map, undefined, { ground: true, parts });
@@ -97,6 +130,7 @@ async function groundCanvas(map: GameMap, scale: number, parts: CityParts): Prom
   ctx.drawImage(await loadSvg(svg), 0, 0, canvas.width, canvas.height);
   const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const mask = groundMask(px, map);
+  gardenLawns(mask, parts.lawns ?? []);
   inkify(px);
   ctx.putImageData(px, 0, 0);
   // Linienfarben sind CSS-Variablen – im Bild gibt es die nicht, also feste Werte einsetzen

@@ -11,8 +11,8 @@
 import * as THREE from 'three';
 
 /** Zellen im Bildatlas (je 256 × 256, nebeneinander) */
-const CELL = { leaf: 0, small: 1, needle: 2, bark: 3, reed: 4, flower: 5, grass: 6 } as const;
-const CELLS = 7;
+const CELL = { leaf: 0, small: 1, needle: 2, bark: 3, reed: 4, flower: 5, grass: 6, hedge: 7 } as const;
+const CELLS = 8;
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -63,6 +63,37 @@ function drawLeaves(g: CanvasRenderingContext2D, ox: number, count: number, len:
     g.stroke();
     g.restore();
   }
+}
+
+/** Dichte, randlose Blattfläche (Heckenkörper): dunkler Grund, darüber viele kleine Blätter. */
+function drawLeafMat(g: CanvasRenderingContext2D, ox: number) {
+  const r = rng(23);
+  const S = 256;
+  g.save();
+  g.beginPath();
+  g.rect(ox, 0, S, S);
+  g.clip();
+  g.fillStyle = 'hsl(88, 30%, 17%)';
+  g.fillRect(ox, 0, S, S);
+  for (let i = 0; i < 900; i++) {
+    const light = i / 900;
+    const h = 76 + r() * 26;
+    const s = 22 + r() * 18;
+    const l = 18 + light * 26 + r() * 6;
+    const L = 9 + r() * 8;
+    const w = 3.5 + r() * 1.5;
+    g.save();
+    g.translate(ox + r() * S, r() * S);
+    g.rotate(r() * Math.PI * 2);
+    g.fillStyle = `hsl(${h}, ${s}%, ${l}%)`;
+    g.beginPath();
+    g.moveTo(-L / 2, 0);
+    g.quadraticCurveTo(0, -w, L / 2, 0);
+    g.quadraticCurveTo(0, w, -L / 2, 0);
+    g.fill();
+    g.restore();
+  }
+  g.restore();
 }
 
 function drawNeedles(g: CanvasRenderingContext2D, ox: number) {
@@ -276,6 +307,7 @@ export function treeAtlas(maxAniso = 4): THREE.Texture {
   drawReeds(g, 256 * CELL.reed);
   drawFlowers(g, 256 * CELL.flower);
   drawGrass(g, 256 * CELL.grass);
+  drawLeafMat(g, 256 * CELL.hedge);
   // Durchsichtige Bildpunkte bekommen die Durchschnittsfarbe ihrer Zelle – sonst entsteht beim
   // Verkleinern (Mipmaps) ein dunkler Saum um jedes Blatt
   const img = g.getImageData(0, 0, c.width, c.height);
@@ -459,6 +491,32 @@ function buildHedge(fine: boolean): THREE.BufferGeometry {
   const H = 0.9;
   const W = 0.7;
   const tint = new THREE.Color('#d6e4b4');
+  // Fester Heckenkörper (etwas eingerückt), damit die Hecke nicht nur aus losen Karten besteht:
+  // Längsseiten, Deckel und Stirnseiten aus der dichten Blattfläche, unten dunkler
+  const cw = W * 0.38;
+  const ch = H * 0.9;
+  const cl = L * 0.5;
+  const face = (o: THREE.Vector3, du: THREE.Vector3, dv: THREE.Vector3, n: THREE.Vector3, top: boolean) => {
+    const base = G.pos.length / 3;
+    const uv: [number, number][] = [
+      [0, 1],
+      [1, 1],
+      [1, 0],
+      [0, 0],
+    ];
+    for (const [u, v] of uv) {
+      const p = o.clone().add(du.clone().multiplyScalar(u)).add(dv.clone().multiplyScalar(1 - v));
+      const shade = top ? 1.0 : 0.55 + 0.45 * (p.y / ch);
+      G.vert(p, n, cellU(CELL.hedge, u), cellV(v), tint.clone().multiplyScalar(shade));
+    }
+    G.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  face(V(-cl, 0, cw), V(2 * cl, 0, 0), V(0, ch, 0), V(0, 0, 1), false);
+  face(V(cl, 0, -cw), V(-2 * cl, 0, 0), V(0, ch, 0), V(0, 0, -1), false);
+  face(V(-cl, ch, cw), V(2 * cl, 0, 0), V(0, 0, -2 * cw), V(0, 1, 0), true);
+  face(V(cl, 0, cw), V(0, 0, -2 * cw), V(0, ch, 0), V(1, 0, 0), false);
+  face(V(-cl, 0, -cw), V(0, 0, 2 * cw), V(0, ch, 0), V(-1, 0, 0), false);
   const n = fine ? 40 : 20;
   for (let i = 0; i < n; i++) {
     // Seite wählen: links, rechts (je 35 %) oder oben (30 %)
