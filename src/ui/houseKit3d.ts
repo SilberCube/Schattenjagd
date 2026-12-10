@@ -112,6 +112,8 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     const slots = info.slots(box);
     // Laden im Erdgeschoss: Altstadthäuser mit breiten Fensterachsen
     const shop = pitched && PLAIN.has(wall) && city !== 'nebelinsel' && hash(box.cx, box.cy, 3) < 0.18;
+    // Blumenkästen: Altbauten mit klassischen Fenstern oder Läden
+    const flowers = pitched && PLAIN.has(wall) && win !== 'fenster_modern' && hash(box.cx, box.cy, 8) < 0.35;
     // Balkone an manchen Neubauten
     const balconies = !pitched && !BRICK.has(wall) && hash(box.cx, box.cy, 4) < 0.5;
     for (const s of slots) {
@@ -124,6 +126,11 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
       // Fachwerk nur bei kleinen Häusern, sonst wird es unruhig
       const k = win === 'fenster_fachwerk' && s.row > 1 ? 'fenster_klassik' : win;
       atWall(k, s.x, s.y, s.z, s.nx, s.nz, s.w, s.h);
+      // Blumenkästen auf den Fensterbänken mancher Altbauten (nicht im Erdgeschoss)
+      if (flowers && s.row >= 1 && hash(s.x, s.z, 9) < 0.7) {
+        const kind = hash(s.x, s.z, 10) < 0.55 ? 'blumenkasten_rot' : 'blumenkasten_bunt';
+        atWall(kind, s.x, s.y - s.h * 0.55, s.z, s.nx, s.nz, s.w, 1);
+      }
       if (balconies && s.row >= 1 && s.col % 2 === 0 && s.wall % 2 === (box.w >= box.d ? 0 : 1)) {
         const H = box.H * info.scale;
         const { cellH } = info.storeys(H);

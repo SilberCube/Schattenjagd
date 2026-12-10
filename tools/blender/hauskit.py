@@ -333,6 +333,19 @@ def balkon():
     return p.finish()
 
 
+def blumenkasten(name, blossoms):
+    """Blumenkasten auf der Fensterbank: Breite 1 (im Spiel auf die Fensterbreite gestreckt),
+    Ursprung = Oberkante der Fensterbank an der Wand, -Y = nach außen."""
+    p = Part(name)
+    p.box(-0.55, 0.55, -0.06, -0.36, 0.0, 0.24, '#7a4e32')
+    # Laub hängt etwas über den Rand, Blüten als Polster darauf
+    p.box(-0.58, 0.58, -0.04, -0.4, 0.24, 0.36, '#4f8a3a')
+    for i, col in enumerate(blossoms):
+        x = -0.42 + i * 0.84 / (len(blossoms) - 1)
+        p.box(x - 0.11, x + 0.11, -0.1, -0.34, 0.33, 0.47, col)
+    return p.finish()
+
+
 BUILDERS = [
     fenster_klassik,
     lambda: fenster_laden('fenster_laden_gruen', '#4f7a52'),
@@ -347,6 +360,8 @@ BUILDERS = [
     tuer_laden,
     gaube,
     balkon,
+    lambda: blumenkasten('blumenkasten_rot', ['#c0392b', '#d9473a', '#b8322a', '#c94a3a']),
+    lambda: blumenkasten('blumenkasten_bunt', ['#d65a8a', '#e8b33a', '#f2eee4', '#c0392b']),
 ]
 
 
