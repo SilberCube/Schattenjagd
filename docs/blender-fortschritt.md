@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 18:34
-Status: AKTIV
+Zuletzt aktiv: 2026-12-10 18:35
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -54,6 +54,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 (keine)
 
 ## Protokoll
+- 2026-12-10 21:25: Parks im 3D-Modus gelichtet (Hälfte der Parkbäume entfällt, Stadtplan unverändert).
 - 2026-12-10 21:10: Häuser-Feinmuster eingebaut, nah und mittel geprüft (kein Flimmern). Bilder nachher-haeuser-ziegel.jpg, nachher-felsenburg-markt.jpg.
 - 2026-12-10 20:45: Kleinkram eingebaut, Friedhof (Nebelinsel) und Markt (Felsenburg) geprüft. Parks in Felsenburg/Nebelinsel sind dichter Wald – Bänke dort verdeckt; Idee: Lichtungen/Wege im Park freihalten.
 - 2026-12-10 20:15: Wahrzeichen 3. Runde in Felsenburg und Nebelinsel geprüft (Bilder nachher-wahrzeichen-burg/kloster/ruine.jpg). Burgberg Nebelhafen nicht eigens angesehen (gleiches Modell).
@@ -65,4 +66,4 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Häuser Stufe 2, Teil 2 (Regenrinnen/Fallrohre, Blumenkästen) oder Vegetation Stufe 2 (Schilf am Wasser, Hecken, Felder). Parks lichten (Wege/Wiesen freihalten), damit Bänke sichtbar werden. Danach Licht und Leistungsprüfung am Tablet.
+Häuser Stufe 2, Teil 2 (Regenrinnen/Fallrohre, Blumenkästen) oder Vegetation Stufe 2 (Schilf am Wasser, Hecken, Felder). Danach Licht und Leistungsprüfung am Tablet.

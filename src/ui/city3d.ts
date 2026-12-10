@@ -7,7 +7,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
-import { coastX, geoOf, riverCenterY, riverHalfWidth } from '../game';
+import { coastX, geoOf, inShape, riverCenterY, riverHalfWidth } from '../game';
 import type { GameMap } from '../game';
 import { CityLabels } from './CityLayer';
 import { COLORS, generateCitySvg } from './cityGenerator';
@@ -1143,6 +1143,13 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   const marks = await marksP;
   parts.boxes = parts.boxes.filter((b) => !cleared(marks.clears, b.cx, b.cy));
   parts.trees = parts.trees.filter((t) => !cleared(marks.clears, t.x, t.y));
+  // Parks etwas lichten: die Hälfte der Bäume weg, damit Wiesen, Wege und Bänke sichtbar werden
+  const parks = geoOf(map).zones.filter((z) => z.kind === 'park');
+  parts.trees = parts.trees.filter((t) => {
+    if (!parks.some((z) => inShape([t.x, t.y], z.shape))) return true;
+    const h = Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453;
+    return h - Math.floor(h) > 0.5;
+  });
   // Kleinkram: Grabsteine, Bänke, Marktstände (die Stände ersetzen die Buden-Klötze)
   const props = await buildProps(map, parts.trees, hf);
   if (props) parts.boxes = parts.boxes.filter((b) => !cleared(props.clears, b.cx, b.cy));
