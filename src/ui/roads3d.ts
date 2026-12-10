@@ -1,0 +1,225 @@
+/**
+ * Straßen der Modellstadt als echte Körper statt nur im Bodenbild: Fahrbahn mit Kopfsteinpflaster
+ * und Rinnstein, erhöhte Gehwege mit Bordstein, runde Plätze an jeder Kreuzung, Brücken mit
+ * Brüstung. Das Muster rechnet der Shader aus den Weltkoordinaten – es bleibt aus jeder Nähe
+ * scharf. Straßennamen und Beschriftungen aus dem Bodenbild scheinen durch.
+ *
+ * Verlauf und Breite sind dieselben wie im Stadtplan (roadCurves, Fahrbahn 10, Rand 13,5):
+ * an den Wegen des Spiels ändert sich nichts.
+ */
+import * as THREE from 'three';
+import { geoOf } from '../game';
+import type { GameMap } from '../game';
+import { inkHex } from './inkStyle';
+import { at, roadCurves, tangentAt } from './transitGeometry';
+import { isFlat } from './terrain3d';
+import type { HeightFn } from './terrain3d';
+
+/** Halbe Fahrbahn (Pflaster) und halbe Gesamtbreite mit Gehweg – wie im Stadtplan */
+const LANE = 5;
+const SIDE = 6.75;
+/** Höhe der Fahrbahn und des Gehwegs über dem Boden */
+const ROAD_Y = 0.3;
+/** Halbmesser der gepflasterten Kreuzungsplätze; so weit vor der Kreuzung enden die Gehwege */
+const PLAZA = 10;
+const WALK_Y = 0.55;
+
+const ROAD = inkHex('#d3cab8', 0.25);
+const WALK = inkHex('#efeae0', 0.25);
+const CURB = inkHex('#a9a397', 0.25);
+const PARAPET = inkHex('#cfc4ae', 0.4);
+
+export interface RoadUniforms {
+  uGround: { value: THREE.Texture };
+  uMapSize: { value: THREE.Vector2 };
+}
+
+/**
+ * Baut alle Straßen als einen Körper. `ground`: das Bodenbild (für Straßennamen).
+ */
+export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture): THREE.Object3D[] {
+  const geo = geoOf(map);
+  // Am Hang etwas höher: das Bodennetz ist gröber als der Hang selbst
+  const lift = isFlat(hf) ? 0 : 0.6;
+  const pos: number[] = [];
+  const edge: number[] = [];
+  const idx: number[] = [];
+  const rails: number[] = [];
+
+  /** Ein Punkt; `e` = Abstand von der Straßenmitte (für das Muster), y absolut */
+  const vert = (x: number, y: number, z: number, e: number) => {
+    pos.push(x, y, z);
+    edge.push(e);
+    return pos.length / 3 - 1;
+  };
+  const quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, a, c, d);
+
+  const roads = [...roadCurves(map).values()];
+  const ends = new Map<number, { x: number; y: number }>();
+  for (const { e, cv } of roads) {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
+    const n = Math.max(4, Math.ceil(len / 2.5));
+    // Querschnitt (von links nach rechts): Gehwegkante unten, Gehweg, Bordstein, Fahrbahn …
+    const cross: [number, number][] = [
+      [-SIDE, -0.6], [-SIDE, WALK_Y], [-LANE, WALK_Y], [-LANE, ROAD_Y],
+      [LANE, ROAD_Y], [LANE, WALK_Y], [SIDE, WALK_Y], [SIDE, -0.6],
+    ];
+    // Musterkennung je Querschnittspunkt: Gehweg/Bordstein |e| > LANE
+    const tag = [SIDE + 1, -SIDE, -LANE - 0.01, -LANE + 0.001, LANE - 0.001, LANE + 0.01, SIDE, SIDE + 1];
+    let prev: number[] | null = null;
+    let railPrev: [number, number, number, number, number, number] | null = null;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const p = at(cv, t);
+      const tg = tangentAt(cv, t);
+      const tl = Math.hypot(tg.x, tg.y) || 1;
+      const nx = -tg.y / tl;
+      const ny = tg.x / tl;
+      const bridge = geo.inRiver([p.x, p.y], 2);
+      // nahe der Kreuzung kein erhöhter Gehweg: dort liegt der Pflasterplatz
+      const open = Math.min(t, 1 - t) * len < PLAZA + 1.5;
+      const row = cross.map(([o, h0], k) => {
+        const h = open && h0 > 0 ? ROAD_Y : h0;
+        const x = p.x + nx * o;
+        const z = p.y + ny * o;
+        const base = hf(x, z) + lift;
+        // Brücke: Seitenwangen reichen tiefer ins Wasser
+        const y = h < 0 ? base + h - (bridge ? 1.5 : 0) : base + h;
+        return vert(x, y, z, open && h0 > 0 ? 0 : tag[k]);
+      });
+      if (prev) for (let k = 0; k < row.length - 1; k++) quad(prev[k], row[k], row[k + 1], prev[k + 1]);
+      prev = row;
+      // Brüstung auf Brücken: zwei Linien auf den Gehwegkanten
+      if (bridge) {
+        const l = [p.x - nx * SIDE, hf(p.x - nx * SIDE, p.y - ny * SIDE) + lift + WALK_Y, p.y - ny * SIDE] as const;
+        const r = [p.x + nx * SIDE, hf(p.x + nx * SIDE, p.y + ny * SIDE) + lift + WALK_Y, p.y + ny * SIDE] as const;
+        const cur: [number, number, number, number, number, number] = [...l, ...r];
+        if (railPrev) rails.push(...railPrev, ...cur);
+        railPrev = cur;
+      } else {
+        railPrev = null;
+      }
+    }
+    ends.set(e.a, cv.a);
+    ends.set(e.b, cv.b);
+  }
+
+  // Kreuzungen: runde Pflasterfläche, damit die Fahrbahnen ohne Lücke ineinander laufen
+  for (const [, c] of ends) {
+    const y = hf(c.x, c.y) + lift + ROAD_Y + 0.02;
+    const center = vert(c.x, y, c.y, 0);
+    const k = 28;
+    const ring: number[] = [];
+    for (let j = 0; j < k; j++) {
+      const a = (j / k) * Math.PI * 2;
+      const x = c.x + Math.cos(a) * PLAZA;
+      const z = c.y + Math.sin(a) * PLAZA;
+      ring.push(vert(x, hf(x, z) + lift + ROAD_Y + 0.02, z, 0));
+    }
+    for (let j = 0; j < k; j++) idx.push(center, ring[(j + 1) % k], ring[j]);
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+  roadShader(mat, { uGround: { value: ground }, uMapSize: { value: new THREE.Vector2(map.width, map.height) } });
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.name = 'ground-roads';
+  mesh.receiveShadow = true;
+  const out: THREE.Object3D[] = [mesh];
+
+  // Brüstungen als niedrige Mauern
+  if (rails.length) {
+    const rp: number[] = [];
+    const H = 1.1;
+    const W = 0.35;
+    for (let i = 0; i < rails.length; i += 12) {
+      for (const side of [0, 3]) {
+        const ax = rails[i + side], ay = rails[i + side + 1], az = rails[i + side + 2];
+        const bx = rails[i + 6 + side], by = rails[i + 6 + side + 1], bz = rails[i + 6 + side + 2];
+        // Mauer: Vorder-, Rückseite, Deckel (Breite quer zur Fahrtrichtung)
+        const dx = bx - ax, dz = bz - az;
+        const l = Math.hypot(dx, dz) || 1;
+        const ox = (-dz / l) * W, oz = (dx / l) * W;
+        const A = [ax - ox, ay, az - oz], B = [bx - ox, by, bz - oz], C = [bx + ox, by, bz + oz], D = [ax + ox, ay, az + oz];
+        const up = (p: number[]) => [p[0], p[1] + H, p[2]];
+        const faces = [[A, B, up(B), up(A)], [C, D, up(D), up(C)], [up(A), up(B), up(C), up(D)]];
+        for (const f of faces) rp.push(...f[0], ...f[1], ...f[2], ...f[0], ...f[2], ...f[3]);
+      }
+    }
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3));
+    rg.computeVertexNormals();
+    const rm = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: PARAPET, side: THREE.DoubleSide }));
+    rm.castShadow = true;
+    rm.receiveShadow = true;
+    out.push(rm);
+  }
+  return out;
+}
+
+/** Pflaster, Rinnstein, Bordstein und Gehwegplatten im Shader; Beschriftungen aus dem Bodenbild. */
+function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
+  const c = (hex: string) => {
+    const k = new THREE.Color(hex);
+    return `vec3(${k.r.toFixed(4)}, ${k.g.toFixed(4)}, ${k.b.toFixed(4)})`;
+  };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aEdge;\nvarying float vEdge;\nvarying vec2 vRoadXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;\nvRoadXZ = transformed.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+{
+  float ae = abs(vEdge);
+  vec3 col;
+  if (ae > ${(SIDE + 0.5).toFixed(2)}) {
+    // Seitenwange (Mauerwerk)
+    col = ${c(CURB)} * 0.92;
+  } else if (ae > ${(LANE + 0.005).toFixed(3)}) {
+    // Gehweg: große Platten; am Rand zur Fahrbahn der Bordstein
+    vec2 sp = vRoadXZ / 1.6;
+    vec2 sf = fract(sp);
+    vec2 se = min(sf, 1.0 - sf);
+    float near = 1.0 - smoothstep(0.15, 0.45, length(fwidth(sp)));
+    float joint = (1.0 - smoothstep(0.02, 0.07, min(se.x, se.y))) * near;
+    float tone = fract(sin(dot(floor(sp), vec2(41.3, 17.9))) * 9631.7);
+    col = ${c(WALK)} * (1.0 - joint * 0.16 - tone * 0.05 * near);
+    col = mix(col, ${c(CURB)}, 1.0 - smoothstep(${(LANE + 0.35).toFixed(2)}, ${(LANE + 0.45).toFixed(2)}, ae));
+  } else {
+    // Kopfsteinpflaster in versetzten Reihen, jeder Stein etwas anders, Fugen dunkler
+    vec2 cp = vRoadXZ * vec2(1.25, 1.7);
+    cp.x += mod(floor(cp.y), 2.0) * 0.5;
+    vec2 cf = fract(cp);
+    vec2 ce = min(cf, 1.0 - cf);
+    float near = 1.0 - smoothstep(0.18, 0.5, length(fwidth(cp)));
+    float seam = (1.0 - smoothstep(0.05, 0.16, min(ce.x, ce.y))) * near;
+    float stone = fract(sin(dot(floor(cp), vec2(12.9898, 78.233))) * 43758.5453);
+    // leicht gewölbte Steine: Mitte heller
+    float dome = (1.0 - length(cf - 0.5) * 1.2) * near;
+    col = ${c(ROAD)} * (0.94 - seam * 0.2 + stone * 0.08 * near + dome * 0.05);
+    // Rinnstein: zum Bordstein hin dunkler
+    col *= 1.0 - 0.14 * smoothstep(${(LANE - 0.9).toFixed(2)}, ${(LANE - 0.1).toFixed(2)}, ae);
+    // Fahrspuren: aus der Ferne ein Hauch dunkler in der Mitte (abgefahren)
+    col *= 1.0 - 0.04 * (1.0 - smoothstep(0.0, 2.5, abs(ae - 2.4)));
+    // Straßennamen und Beschriftungen aus dem Bodenbild
+    vec2 guv = vec2(vRoadXZ.x / uMapSize.x, 1.0 - vRoadXZ.y / uMapSize.y);
+    vec3 tex = texture2D(uGround, guv).rgb;
+    float l = dot(tex, vec3(0.3, 0.59, 0.11));
+    float ink = 1.0 - smoothstep(0.55, 0.78, l);
+    col = mix(col, tex * 0.9, ink * (1.0 - smoothstep(${(LANE - 1.2).toFixed(2)}, ${(LANE - 0.4).toFixed(2)}, ae)));
+  }
+  diffuseColor.rgb *= col;
+}`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'roads';
+  mat.needsUpdate = true;
+}

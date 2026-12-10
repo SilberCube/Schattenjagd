@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 18:08
+Zuletzt aktiv: 2026-12-10 18:12
 Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -31,6 +31,8 @@ Status: AKTIV
 - [ ] Vegetation, 2. Stufe: Hecken, Schilf am Wasser, Blumenbeete, Felder/Weinberge, Gras-Büschel
 - [x] Häuser-Baukasten, 1. Stufe: Fensterrahmen (klassisch, Läden in 3 Farben, Bogen, modern, Fachwerk), Türen (3 + Ladentür mit Markise), Gauben, Balkone (tools/blender/hauskit.py, src/ui/houseKit3d.ts; Raster aus wallWindows() in city3d.ts)
 - [ ] Häuser, 2. Stufe: Dachziegel-/Putz-/Backsteinstruktur im Shader, Erker, Dachrinnen, Fensterbank-Blumen, Hausnummern-Schilder
+- [x] Echte 3D-Straßen (Nutzerwunsch 2026-12-10 „richtige Straßen, ganze Map HD“): Kopfsteinpflaster, Rinnstein, Bordstein, Gehwegplatten, Kreuzungsplätze, Brückenbrüstungen – src/ui/roads3d.ts, Muster im Shader (scharf), Straßennamen aus dem Bodenbild
+- [ ] Boden in HD: Wiese/Park, Plätze, Wasser, Felder – Detail-Shader statt unscharfer Textur
 - [ ] Wahrzeichen Nebelhafen (Rest), Nebelinsel, Felsenburg
 - [ ] Kleinteile (Laternen, Bänke, Boote, Brücken, Kaimauern, Marktstände, Zäune)
 - [ ] Materialien & Licht
@@ -48,9 +50,10 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 (keine)
 
 ## Protokoll
+- 2026-12-10 18:25: 3D-Straßen eingebaut (ein Körper, ein Zeichenaufruf). snow3d: Programmschlüssel behält eigene Shader-Schlüssel (sonst teilten Boden/Straßen ein Programm). Straßen-Mesh heißt ground-roads (Schnee nur leicht).
 - 2026-12-10 18:10: Häuser-Baukasten eingebaut. Häuser bleiben Generator-Körper (Raster/Nachtlicht/Schnee), Teile werden auf wallWindows() gesetzt; Tür ersetzt das mittlere EG-Fenster einer Längsseite. Nur bis 170 um die Kamera (Stufe 1: 110, Stufe 0: aus); Bäume fein bis 210/140/0. City3D.setDetail(q) aus scene3d.applyQuality. Nachtlicht geprüft. Dreiecke Baukasten ~170k nah.
 - 2026-12-10 18:00: Vegetation aus Blender eingebaut. Fein bis 210 Einheiten um die Kamera, sonst grob; Verteilung je 250 ms neu. Dreiecke Bäume ~180k je Durchgang (alt ~210k). Arten je Karte in pools() (Nebelinsel mit Windkiefern). Fällt auf alte Formen zurück, wenn die Datei nicht lädt. Ein Testlauf hatte einmal 1 Fehlschlag, beim Wiederholen alles grün (wackliger Test? beobachten).
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Wahrzeichen: Nebelinsel (Leuchtturm, Burgruine, Windmühle, Kapelle, Fischerhafen), Felsenburg (Burg, Kloster, Strandbad), Nebelhafen-Rest (Bahnhof, Uni, Stadion, Riesenrad …). Dazu Positionen der Zonen in den Kartendaten nachsehen (geography/places).
+Boden in HD (groundDetail in city3d.ts erweitern: Gras-Halme/Rauschen in Grünflächen per Maske, schärfere Kanten), dann Wahrzeichen.

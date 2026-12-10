@@ -17,6 +17,8 @@ export type SnowUniform = { value: number };
  */
 export function snowify(mat: THREE.Material, cover: SnowUniform, cap = 1) {
   const prev = mat.onBeforeCompile;
+  // eigene Shader-Änderungen (Boden, Straßen) im Schlüssel behalten, sonst teilen sie sich ein Programm
+  const prevKey = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     prev?.call(mat, shader, renderer);
     shader.uniforms.uSnow = cover;
@@ -38,7 +40,7 @@ export function snowify(mat: THREE.Material, cover: SnowUniform, cap = 1) {
           'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.95, 0.98), clamp(snowK, 0.0, 1.0));',
       );
   };
-  mat.customProgramCacheKey = () => `snow${cap}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|snow${cap}`;
   mat.needsUpdate = true;
 }
 
@@ -52,7 +54,7 @@ export function snowifyCity(group: THREE.Object3D, cover: SnowUniform) {
     for (const m of mats) {
       if (done.has(m) || !(m instanceof THREE.MeshLambertMaterial || m instanceof THREE.MeshStandardMaterial)) continue;
       done.add(m);
-      snowify(m, cover, o.name === 'ground' ? 0.38 : 1);
+      snowify(m, cover, o.name.startsWith('ground') ? 0.38 : 1);
     }
   });
 }

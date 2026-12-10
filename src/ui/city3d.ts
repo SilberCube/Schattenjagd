@@ -20,6 +20,7 @@ import type { P } from './transitGeometry';
 import { buildLandmarks, cleared } from './landmarks3d';
 import { buildVegetation } from './vegetation3d';
 import { buildHouseKit } from './houseKit3d';
+import { buildRoads } from './roads3d';
 import { heightOf, isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
 
@@ -1016,6 +1017,8 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     scale: HOUSE_SCALE,
   }, hf);
   if (kit) group.add(...kit.objects);
+  // Straßen als echte Körper (scharf aus jeder Nähe)
+  group.add(...buildRoads(map, hf, tex));
   group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...(plants?.objects ?? treeMeshes(parts.trees, hf)), ...transitMeshes(map, hf));
   if (!flat) group.add(skirt(map, hf));
   const fort = castle(map, hf);
