@@ -318,6 +318,42 @@ export function tramShelters(map: GameMap, taken: Spot[] = [], boxes: CityBox[] 
   return { spots, clears };
 }
 
+/**
+ * Marktbrunnen (Radius 5,5 wie im Stadtplan): Steinbecken mit Wasser, Säule mit zwei Schalen und
+ * Knauf, aus den Schalen fällt Wasser als feiner Schleier. Drehkörper, je Teil eine Instanzgruppe.
+ */
+function fountainMeshes(spots: { x: number; y: number }[], hf: HeightFn): THREE.InstancedMesh[] {
+  const lathe = (pts: [number, number][], seg = 28) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  const stone = new THREE.MeshLambertMaterial({ color: '#b8ad98' });
+  const water = new THREE.MeshLambertMaterial({ color: '#6f97a2' });
+  const veil = new THREE.MeshLambertMaterial({ color: '#e8f1f4', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+  // Becken: Wand mit Deckplatte (außen gerundet), innen tiefer
+  const basin = lathe([[5.0, 0.2], [5.95, 0], [6.05, 0.95], [5.9, 1.2], [5.3, 1.2], [5.15, 1.0], [5.15, 0.3]]);
+  const pool = new THREE.CircleGeometry(5.16, 28).rotateX(-Math.PI / 2).translate(0, 0.85, 0);
+  // Säule mit großer und kleiner Schale, oben ein Knauf
+  const column = lathe([
+    [0.001, 0.8], [0.95, 0.8], [0.7, 1.2], [0.55, 2.5], [1.95, 2.75], [2.05, 3.0], [1.8, 3.05],
+    [0.5, 3.1], [0.42, 4.25], [1.0, 4.45], [1.05, 4.6], [0.35, 4.7], [0.3, 4.95], [0.001, 5.4],
+  ], 20);
+  const bowl = new THREE.CircleGeometry(1.82, 20).rotateX(-Math.PI / 2).translate(0, 2.98, 0);
+  // Wasserschleier von der großen Schale ins Becken und von der kleinen in die große
+  const fall = new THREE.CylinderGeometry(2.0, 2.6, 2.1, 24, 1, true).translate(0, 1.95, 0);
+  const fall2 = new THREE.CylinderGeometry(1.0, 1.4, 1.5, 18, 1, true).translate(0, 3.75, 0);
+  const parts: [THREE.BufferGeometry, THREE.Material, boolean][] = [
+    [basin, stone, true], [pool, water, false], [column, stone, true], [bowl, water, false], [fall, veil, false], [fall2, veil, false],
+  ];
+  const m = new THREE.Matrix4();
+  return parts.map(([g, mat, shadow]) => {
+    const mesh = new THREE.InstancedMesh(g, mat, spots.length);
+    spots.forEach((p, i) => mesh.setMatrixAt(i, m.makeTranslation(p.x, hf(p.x, p.y), p.y)));
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    mesh.name = 'props-brunnen';
+    mesh.computeBoundingSphere();
+    return mesh;
+  });
+}
+
 /** Höhe der Schienenoberkante über dem Boden (wie das Tramband in city3d.transitMeshes) */
 export function railHeight(hf: HeightFn): number {
   return 1.1 + (isFlat(hf) ? 0 : 1.2);
@@ -479,6 +515,12 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     mesh.computeBoundingSphere();
     objects.push(mesh);
   }
+  // Marktbrunnen: dort, wo der Stadtplan ihn als Wasserkreis zeichnet (cityGenerator, Fall 'markt')
+  const fountains = geo.zones.filter((z) => z.kind === 'markt').map((z) => {
+    const b = shapeBounds(z.shape);
+    return { x: b.maxX - 14, y: b.maxY - 12 };
+  });
+  if (fountains.length) objects.push(...fountainMeshes(fountains, hf));
   // Wartende an den Tram-Häuschen: ein bis drei Leute auf dem Gehweg davor, meist zum Gleis gewandt
   if (byKind.has('wartehaeuschen')) {
     const people: { x: number; y: number; yaw: number }[] = [];
