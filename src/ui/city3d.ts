@@ -781,6 +781,59 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
       }
     }
 
+    // Altstadt: Wäscheleine über eine enge Gasse oder einen Hof zum Nachbarhaus, mit bunter Wäsche.
+    // Nur wo gegenüber in 3–10 Einheiten wirklich eine Hauswand steht (keine Leine über die Straße).
+    if (old && rows >= 2 && hash(i + 141) < 0.5) {
+      const slots = wallWindows(box, hf).filter((w) => w.row === 1 && !w.door);
+      const start = Math.floor(hash(i + 143) * Math.max(1, slots.length));
+      for (let n = 0; n < Math.min(4, slots.length); n++) {
+        const sl = slots[(start + n * 3) % slots.length];
+        let hit = 0;
+        for (let t = 3; t <= 10; t += 0.5) {
+          if (insideHouse(sl.x + sl.nx * t, sl.z + sl.nz * t, i)) {
+            hit = t - 0.4;
+            break;
+          }
+        }
+        if (!hit) continue;
+        const y0 = sl.y + sl.h / 2 + 0.25;
+        const off = sl.w * 0.9 * (hash(i + 145) < 0.5 ? -1 : 1);
+        const P0: V3 = [sl.x + sl.ax * off + sl.nx * 0.05, y0, sl.z + sl.az * off + sl.nz * 0.05];
+        const P1: V3 = [sl.x + sl.ax * off + sl.nx * hit, y0 + (hash(i + 147) - 0.5) * 0.8, sl.z + sl.az * off + sl.nz * hit];
+        const sag = 0.35 + hit * 0.05;
+        const pt = (f: number): V3 => [P0[0] + (P1[0] - P0[0]) * f, P0[1] + (P1[1] - P0[1]) * f - Math.sin(f * Math.PI) * sag, P0[2] + (P1[2] - P0[2]) * f];
+        // quer zur Leine schauen die Flächen nach beiden Seiten
+        const fa: V3 = [sl.ax, 0, sl.az];
+        const fb: V3 = [-sl.ax, 0, -sl.az];
+        const across = (p: V3, d: number): V3 => [p[0] + sl.ax * d, p[1], p[2] + sl.az * d];
+        const segs = 6;
+        for (let k = 0; k < segs; k++) {
+          const a = pt(k / segs);
+          const c = pt((k + 1) / segs);
+          for (const nrm of [fa, fb]) b.quad(a, c, [c[0], c[1] - 0.05, c[2]], [a[0], a[1] - 0.05, a[2]], '#d8d2c4', nrm);
+        }
+        // Wäschestücke: Hemden, Tücher, Hosen in kräftigen und hellen Farben
+        const LAUNDRY = ['#f1ede4', '#c8473b', '#3f6b9a', '#e3c35a', '#f6f3ee', '#6f8f5a', '#d98aa0', '#ffffff'];
+        let f = 0.12 + hash(i + 149) * 0.08;
+        let k = 0;
+        while (f < 0.88) {
+          const w = (0.5 + hash(i * 3 + k) * 0.5) / hit;
+          const hgt = 0.6 + hash(i * 5 + k) * 0.6;
+          const a = pt(f);
+          const c = pt(Math.min(0.92, f + w));
+          const col = LAUNDRY[Math.floor(hash(i * 7 + k) * LAUNDRY.length)];
+          for (const [nrm, d] of [[fa, 0.02], [fb, -0.02]] as const) {
+            const a2 = across(a, d);
+            const c2 = across(c, d);
+            b.quad(a2, c2, [c2[0], c2[1] - hgt, c2[2]], [a2[0], a2[1] - hgt, a2[2]], shadeHex(col, d > 0 ? 1 : 0.9), nrm);
+          }
+          f += w + (0.06 + hash(i * 11 + k) * 0.12);
+          k++;
+        }
+        break;
+      }
+    }
+
     // Gründerzeit: Quaderputz im Erdgeschoss, Fensterfaschen mit Sohlbank, in der Beletage
     // Verdachungen (abwechselnd gerade und als Dreiecksgiebel), kräftiges Kranzgesims.
     // Nur an den Längsseiten – wie bei echten Häusern ist die Straßenfront geschmückt.
