@@ -93,6 +93,8 @@ interface Walk {
   start: number;
   dur: number;
   kind: RideKind;
+  /** Fähre: Wegstrecke (von, bis), auf der das Boot fährt – davor und danach geht die Figur zu Fuß */
+  board?: [number, number];
   /** Blickrichtung des Fahrzeugs (gedämpft) und Zeit des letzten Bildes */
   yaw: number;
   last: number;
@@ -694,14 +696,14 @@ export class Scene3D {
         // gezogen: zu Fuß die Straße entlang oder mit dem Fahrzeug, je nach Ticket
         const from = Number(prev.split('|')[0]);
         const kind = this.routes.kindFor(this.lastTicket(view, i), from, pl.position);
-        const pts = this.routes.path(from, pl.position, kind);
+        const { pts, board } = this.routes.ride(from, pl.position, kind);
         if (kind === 'walk' || kind === 'tram') {
           pts[0] = piece.group.position.clone();
           pts[0].y = this.h(pts[0].x, pts[0].z);
           pts[pts.length - 1] = dest;
         }
         this.endWalk(piece);
-        piece.walk = this.walk(pts, kind);
+        piece.walk = this.walk(pts, kind, board);
         this.board(piece, kind, playerColor(i, names), i === 0, pl.id);
         if (p.follow && !this.userMoving) this.followWalk(pl.id, pts);
       } else if (prev !== key || !piece.walk) {
@@ -757,14 +759,15 @@ export class Scene3D {
     return i === 0 ? view.log.at(-1)?.ticket : undefined;
   }
 
-  private walk(pts: THREE.Vector3[], kind: RideKind): Walk {
+  private walk(pts: THREE.Vector3[], kind: RideKind, board?: [number, number]): Walk {
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
     const len = cum[cum.length - 1];
+    const range: [number, number] | undefined = board ? [cum[board[0]], cum[board[1]]] : undefined;
     // Fahrzeuge fahren gemächlich an und bremsen (gut zwei bis knapp fünf Sekunden)
     const dur = kind === 'walk' ? Math.min(2600, Math.max(700, len * 4.2)) : Math.min(4800, Math.max(2200, len * 8 + 900));
     const start = performance.now();
-    return { pts, cum, start, dur, kind, yaw: NaN, last: start };
+    return { pts, cum, start, dur, kind, board: range, yaw: NaN, last: start };
   }
 
   /** Figur steigt ins Fahrzeug: Pöppel ausblenden, Fahrzeug zeigen (mit Dachstreifen in Spielerfarbe). */
@@ -1085,10 +1088,10 @@ export class Scene3D {
       const pick = [...conns].sort((a, b) => order.indexOf(a.transport) - order.indexOf(b.transport))[0];
       if (sp && pick) {
         const kind: RideKind = pick.transport === 'rad' ? 'walk' : pick.transport;
-        const pts = this.routes.path(node, pick.to, kind);
+        const { pts, board } = this.routes.ride(node, pick.to, kind);
         this.endWalk(sp);
         sp.group.visible = true;
-        sp.walk = this.walk(pts, kind);
+        sp.walk = this.walk(pts, kind, board);
         sp.walk.dur = 6500;
         this.board(sp, kind, SCHATTEN_RED, true);
         sp.label.visible = false;
@@ -1353,7 +1356,15 @@ export class Scene3D {
       const at = pointAt(w.pts, w.cum, s);
       const prev = piece.group.position.clone();
       piece.group.position.copy(at.pos);
-      if (w.kind === 'walk') piece.group.position.y += Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
+      // Fähre: zu Fuß zum Anleger, dann ins Boot, am anderen Ufer wieder aus
+      const afoot = w.kind === 'walk' || (!!w.board && (s < w.board[0] || s > w.board[1]));
+      if (w.board) {
+        const v = piece.rides[w.kind];
+        if (v) v.visible = !afoot;
+        piece.body.visible = afoot;
+        piece.ring.visible = afoot;
+      }
+      if (afoot) piece.group.position.y += Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
       else {
         const v = piece.rides[w.kind];
         if (v) {

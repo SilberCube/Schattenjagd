@@ -6,6 +6,7 @@ import { inkHex } from './inkStyle';
 import { TRANSPORT_COLOR } from './theme';
 import { at, curveOf, curvePath, pairKey, roadCurves, tramTracks } from './transitGeometry';
 import type { Curve, P } from './transitGeometry';
+import { ferryRoute } from './waterway';
 
 const d = curvePath;
 const poly = (pts: P[]) => 'M' + pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L');
@@ -42,7 +43,8 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
   const rad = [...roads.values()];
   const of = (t: Edge['transport']) => map.edges.filter((e) => e.transport === t).map((e) => ({ e, cv: curveOf(e, pos, map) }));
   const metro = of('metro');
-  const faehre = of('faehre');
+  // Fähre: übers Wasser bis zu den Anlegern, von dort ein Fußweg zum Feld (Boote fahren nie über Land)
+  const faehre = map.edges.filter((e) => e.transport === 'faehre').map((e) => ({ e, r: ferryRoute(map, e) }));
   const seilbahn = of('seilbahn');
   const geo = geoOf(map);
   const bridges = rad.map(({ cv }) => bridgePath(cv, geo)).filter((p): p is string => p !== null);
@@ -139,11 +141,22 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
       )}
 
       {/* Fähre */}
-      {faehre.map(({ e, cv }) => (
-        <path key={`fc-${key(e)}`} d={d(cv)} stroke={INK.lineEdge} strokeWidth={5.5} strokeDasharray="9 7" opacity={0.8} />
+      {faehre.map(({ e, r }) => (
+        <path
+          key={`fw-${key(e)}`}
+          d={`${poly(r.landA)} ${poly(r.landB)}`}
+          stroke={TRANSPORT_COLOR.faehre}
+          strokeWidth={1.6}
+          strokeDasharray="2 4"
+          strokeLinecap="round"
+          opacity={0.75}
+        />
       ))}
-      {faehre.map(({ e, cv }) => (
-        <path key={`f-${key(e)}`} d={d(cv)} stroke={TRANSPORT_COLOR.faehre} strokeWidth={3.5} strokeDasharray="9 7" />
+      {faehre.map(({ e, r }) => (
+        <path key={`fc-${key(e)}`} d={poly(r.water)} stroke={INK.lineEdge} strokeWidth={5.5} strokeDasharray="9 7" opacity={0.8} />
+      ))}
+      {faehre.map(({ e, r }) => (
+        <path key={`f-${key(e)}`} d={poly(r.water)} stroke={TRANSPORT_COLOR.faehre} strokeWidth={3.5} strokeDasharray="9 7" />
       ))}
     </g>
   );

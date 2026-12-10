@@ -23,6 +23,7 @@ import { buildVegetation } from './vegetation3d';
 import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
 import { buildRoads } from './roads3d';
+import { ferryRoute, resample } from './waterway';
 import { heightOf, isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
 
@@ -767,10 +768,14 @@ function transitMeshes(map: GameMap, hf: HeightFn): THREE.Object3D[] {
     add(rb(metro, 5.5, 1.3), TRANSPORT_HEX.metro, { ...xray, opacity: 0.7 }, 4);
     add(rb(metro, 1.6, 1.4, [6, 7]), '#e6d6ff', { ...xray, opacity: 0.9 }, 5);
   }
-  const ferry = sample('faehre');
+  // Fähre nur übers Wasser; vom Feld zum Anleger ein feiner Fußweg
+  const routes = map.edges.filter((e) => e.transport === 'faehre').map((e) => ferryRoute(map, e));
+  const ferry = routes.map((r) => resample(r.water, 8));
   if (ferry.length) {
     add(rb(ferry, 5.6, 1.0, [9, 7]), edge, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     add(rb(ferry, 3.6, 1.2, [9, 7]), TRANSPORT_HEX.faehre, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const paths = routes.flatMap((r) => [resample(r.landA, 4), resample(r.landB, 4)]);
+    add(rb(paths, 1.5, 1.2, [2, 4]), TRANSPORT_HEX.faehre, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, transparent: true, opacity: 0.8 });
   }
   const cable = sample('seilbahn');
   if (cable.length) add(rb(cable, 3.2, 1.2), TRANSPORT_HEX.seilbahn);

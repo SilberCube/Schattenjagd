@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PARK_LAKE, coastX, geoOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import { inkHex } from './inkStyle';
-import { at, curveOf } from './transitGeometry';
+import { ferryRoute, resample } from './waterway';
 import type { HeightFn } from './terrain3d';
 
 interface Placement {
@@ -104,13 +104,8 @@ const BOAT_COLORS = ['ruderboot_gruen', 'ruderboot_weiss', 'ruderboot_blau'];
 export function lakeBoats(map: GameMap): Placement[] {
   const geo = geoOf(map);
   if (geo.id !== 'felsenburg') return [];
-  const pos = new Map(map.nodes.map((n) => [n.id, n]));
-  const ferry: { x: number; y: number }[] = [];
-  for (const e of map.edges) {
-    if (e.transport !== 'faehre') continue;
-    const cv = curveOf(e, pos, map);
-    for (let i = 0; i <= 40; i++) ferry.push(at(cv, i / 40));
-  }
+  // Fährwege übers Wasser (wie die Boote sie fahren)
+  const ferry = map.edges.filter((e) => e.transport === 'faehre').flatMap((e) => resample(ferryRoute(map, e).water, 6));
   const free = (x: number, y: number) =>
     geo.inSea([x, y], -7) && ferry.every((q) => Math.hypot(q.x - x, q.y - y) > 26) && map.nodes.every((n) => Math.hypot(n.x - x, n.y - y) > 22);
   const out: Placement[] = [];
@@ -129,6 +124,11 @@ export function lakeBoats(map: GameMap): Placement[] {
     if (free(x, y)) out.push({ model: BOAT_COLORS[(i + 2) % 3], x, y, rot, float: true });
   });
   return out;
+}
+
+/** Alle schwimmenden Boote einer Karte (für die Prüfung, dass keins an Land liegt). */
+export function floatingPlaces(map: GameMap): Placement[] {
+  return placesFor(map).filter((p) => p.float);
 }
 
 function placesFor(map: GameMap): Placement[] {

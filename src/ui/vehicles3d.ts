@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Edge, GameMap, MapNode, MoveTicket, Transport } from '../game';
 import { TRANSPORT_HEX } from './theme';
 import { at, curveOf, tramTracks } from './transitGeometry';
+import { ferryRouteFrom, resample } from './waterway';
 import type { HeightFn } from './terrain3d';
 import { buildCableways, cableLayout } from './cableway3d';
 import type { CableLayout } from './cableway3d';
@@ -52,9 +53,29 @@ export class Routes {
 
   /** Punkte des Weges (y = Höhe im Raum, folgt dem Gelände; die Gondel hängt am Seil). */
   path(from: number, to: number, kind: RideKind): THREE.Vector3[] {
+    return this.ride(from, to, kind).pts;
+  }
+
+  /**
+   * Weg einer Fahrt. Bei der Fähre liegen die Anleger landeinwärts: board = Punktnummern, zwischen
+   * denen das Boot fährt (davor und danach geht die Figur zu Fuß zum bzw. vom Wasser).
+   */
+  ride(from: number, to: number, kind: RideKind): { pts: THREE.Vector3[]; board?: [number, number] } {
+    if (kind === 'faehre') {
+      const e = this.edges(from, to).find((x) => x.transport === 'faehre');
+      if (e) {
+        const r = ferryRouteFrom(this.map, e, from);
+        const v = (p: { x: number; y: number }) => new THREE.Vector3(p.x, this.h(p.x, p.y), p.y);
+        const landA = resample(r.landA, 6).map(v);
+        const water = resample(r.water, 6).map(v);
+        const landB = resample(r.landB, 6).map(v);
+        const pts = [...landA, ...water.slice(1), ...landB.slice(1)];
+        return { pts, board: [landA.length - 1, landA.length - 2 + water.length] };
+      }
+    }
     const pts = this.flatPath(from, to, kind);
     if (kind !== 'seilbahn') for (const p of pts) p.y += this.h(p.x, p.z);
-    return pts;
+    return { pts };
   }
 
   /** Seilbahn: Seil von Station zu Station (über die Stützen, mit Durchhang) in Fahrtrichtung. */
@@ -134,7 +155,9 @@ export class Routes {
     const pts: THREE.Vector3[] = [];
     const stopIdx: number[] = [0];
     for (let i = 0; i < stops.length - 1; i++) {
-      const seg = this.path(stops[i], stops[i + 1], kind);
+      const r = this.ride(stops[i], stops[i + 1], kind);
+      // Hintergrund-Fähren bleiben auf dem Wasser und halten an den Anlegern
+      const seg = r.board ? r.pts.slice(r.board[0], r.board[1] + 1) : r.pts;
       pts.push(...(i === 0 ? seg : seg.slice(1)));
       stopIdx.push(pts.length - 1);
     }

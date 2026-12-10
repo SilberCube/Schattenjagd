@@ -6,7 +6,8 @@
  *   node tools/shot.mjs <karte> <ausgabeordner> "x,z,abstand,neigung,drehung[,name]" ...
  *
  * karte: nebelhafen | nebelinsel | felsenburg. Optionen: --hour=13 (Tageszeit), --size=1280x800,
- * --quality=2 (Grafikstufe), --eval="JS" (vor jedem Foto im Spiel ausführen).
+ * --quality=2 (Grafikstufe), --eval="JS" (vor jedem Foto im Spiel ausführen; ein Ergebnis außer true wird
+ * ausgegeben), --plan (Stadtplan statt Modellstadt: ein Foto, Name aus dem ersten Fotoeintrag).
  * Beispiel: node tools/shot.mjs felsenburg C:/tmp/bilder "900,300,160,25,-30,uebersicht"
  * Gibt je Foto Dateiname, Dreiecke, Zeichenaufrufe und Bilder/s aus.
  */
@@ -117,6 +118,21 @@ try {
   await until(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Spiel starten'))`, 30000, 'Startseite');
   const mapLabel = { nebelhafen: 'Nebelhafen', nebelinsel: 'Nebelinsel', felsenburg: 'Felsenburg' }[map] ?? map;
   if (!(await click(mapLabel))) throw new Error('Karte nicht gefunden: ' + map);
+  if ('plan' in opt) {
+    // --plan: Stadtplan (2D) statt Modellstadt – ein Foto der ganzen Karte, Name aus dem ersten Foto
+    await click('Stadtplan');
+    await click('Spiel starten');
+    await sleep(1500);
+    await click('Umschlag');
+    await until(`!!document.querySelector('g.transit')`, 60000, 'Stadtplan');
+    await sleep(2500);
+    const name = (shots[0].split(',')[5] || shots[0]).trim() || 'plan';
+    const shot = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
+    const file = join(outDir, `${name}.jpg`);
+    writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
+    console.log(file);
+    process.exit(0);
+  }
   await click('Modellstadt 3D');
   await click('Spiel starten');
   await until(`!!window.__szene && !!window.__szene.city`, 120000, 'Modellstadt');
