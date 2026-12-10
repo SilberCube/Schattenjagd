@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 18:01
+Zuletzt aktiv: 2026-12-10 18:08
 Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -29,16 +29,15 @@ Status: AKTIV
 - [~] Vorher-Bilder: Felsenburg erledigt; Nebelhafen/Nebelinsel später aus einem main-Arbeitsbaum (git worktree) aufnehmen
 - [x] Bäume & Vegetation, 1. Stufe: 9 Baumarten, 2 Büsche, 3 Felsen, je fein/grob (tools/blender/vegetation.py → public/models/vegetation.glb, src/ui/vegetation3d.ts)
 - [ ] Vegetation, 2. Stufe: Hecken, Schilf am Wasser, Blumenbeete, Felder/Weinberge, Gras-Büschel
-- [ ] Häuser-Baukasten (Altstadt, Villen, Blockrand, Industrie, Kanal, Neubau)
+- [x] Häuser-Baukasten, 1. Stufe: Fensterrahmen (klassisch, Läden in 3 Farben, Bogen, modern, Fachwerk), Türen (3 + Ladentür mit Markise), Gauben, Balkone (tools/blender/hauskit.py, src/ui/houseKit3d.ts; Raster aus wallWindows() in city3d.ts)
+- [ ] Häuser, 2. Stufe: Dachziegel-/Putz-/Backsteinstruktur im Shader, Erker, Dachrinnen, Fensterbank-Blumen, Hausnummern-Schilder
 - [ ] Wahrzeichen Nebelhafen (Rest), Nebelinsel, Felsenburg
 - [ ] Kleinteile (Laternen, Bänke, Boote, Brücken, Kaimauern, Marktstände, Zäune)
 - [ ] Materialien & Licht
 - [ ] Leistung prüfen, Nachher-Bilder
 
 ## Freigegebene Modellpakete
-(noch keine – nur hier eingetragene Pakete dürfen heruntergeladen werden)
-
-Zur Freigabe vorgeschlagen (alle CC0, kostenloser Standard-Download, nie die bezahlten Stufen):
+Vom Nutzer am 2026-12-10 freigegeben („Alles freigegeben“) – nur diese, nur kostenlose Standard-Stufe:
 - Quaternius „Stylized Nature MegaKit“ Standard – quaternius.itch.io/stylized-nature-megakit – ca. 99 MB zip
 - Quaternius „Medieval Village MegaKit“ Standard – quaternius.itch.io/medieval-village-megakit – ca. 153 MB zip
 - Kenney „Nature Kit“ – kenney.nl/assets/nature-kit – Größe vor Download prüfen (erfahrungsgemäß klein)
@@ -46,11 +45,12 @@ Zur Freigabe vorgeschlagen (alle CC0, kostenloser Standard-Download, nie die bez
 Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben, als eigene .glb nach public/models; Lizenz/Quelle in `public/models/CREDITS.md`. Zip-Dateien bleiben außerhalb des Repos.
 
 ## Offene Fragen an den Nutzer
-- Freigabe der obigen Modellpakete
+(keine)
 
 ## Protokoll
+- 2026-12-10 18:10: Häuser-Baukasten eingebaut. Häuser bleiben Generator-Körper (Raster/Nachtlicht/Schnee), Teile werden auf wallWindows() gesetzt; Tür ersetzt das mittlere EG-Fenster einer Längsseite. Nur bis 170 um die Kamera (Stufe 1: 110, Stufe 0: aus); Bäume fein bis 210/140/0. City3D.setDetail(q) aus scene3d.applyQuality. Nachtlicht geprüft. Dreiecke Baukasten ~170k nah.
 - 2026-12-10 18:00: Vegetation aus Blender eingebaut. Fein bis 210 Einheiten um die Kamera, sonst grob; Verteilung je 250 ms neu. Dreiecke Bäume ~180k je Durchgang (alt ~210k). Arten je Karte in pools() (Nebelinsel mit Windkiefern). Fällt auf alte Formen zurück, wenn die Datei nicht lädt. Ein Testlauf hatte einmal 1 Fehlschlag, beim Wiederholen alles grün (wackliger Test? beobachten).
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Nebelhafen/Nebelinsel mit neuen Bäumen ansehen, dann Häuser-Baukasten (tools/blender/haeuser.py).
+Wahrzeichen: Nebelinsel (Leuchtturm, Burgruine, Windmühle, Kapelle, Fischerhafen), Felsenburg (Burg, Kloster, Strandbad), Nebelhafen-Rest (Bahnhof, Uni, Stadion, Riesenrad …). Dazu Positionen der Zonen in den Kartendaten nachsehen (geography/places).

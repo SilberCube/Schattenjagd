@@ -1556,6 +1556,7 @@ export class Scene3D {
       this.sun.shadow.map = null;
     }
     this.sun.castShadow = q > 0;
+    this.city?.setDetail(q);
     if (this.life) this.life.density = q === 2 ? 1 : q === 1 ? 0.5 : 0.25;
   }
 

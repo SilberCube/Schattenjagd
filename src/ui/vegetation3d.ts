@@ -8,15 +8,16 @@
  * den einfachen Formen aus city3d.ts.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { geoOf } from '../game';
 import type { GameMap } from '../game';
 import type { CityTree } from './cityGenerator';
-import { inkHex } from './inkStyle';
+import { loadShapes } from './glbShapes';
 import type { HeightFn } from './terrain3d';
 
 /** Bis zu dieser Entfernung von der Kamera zeigen Bäume ihre feine Fassung */
 const NEAR = 210;
+/** Nahbereich je Grafikstufe (0 = nur grobe Fassungen) */
+const NEAR_BY_QUALITY = [0, 140, NEAR];
 /** Neu verteilen, wenn die Kamera sich so weit bewegt hat */
 const MOVE = 18;
 
@@ -62,51 +63,6 @@ function pick(pool: Pool, u: number): string {
   return pool[pool.length - 1][0];
 }
 
-const loader = new GLTFLoader();
-let shapesP: Promise<Map<string, THREE.BufferGeometry>> | null = null;
-
-/** Lädt alle Fassungen einmal; Eckfarben werden in den Tuschestil umgerechnet. */
-function loadShapes(): Promise<Map<string, THREE.BufferGeometry>> {
-  if (!shapesP) {
-    shapesP = loader.loadAsync(`${import.meta.env.BASE_URL}models/vegetation.glb`).then((gltf) => {
-      const out = new Map<string, THREE.BufferGeometry>();
-      const ink = new Map<string, THREE.Color>();
-      const c = new THREE.Color();
-      gltf.scene.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const geo = mesh.geometry.clone();
-        mesh.updateWorldMatrix(true, false);
-        geo.applyMatrix4(mesh.matrixWorld);
-        const col = geo.getAttribute('color') as THREE.BufferAttribute | undefined;
-        if (col) {
-          // Eckfarben sind linear gespeichert – erst nach sRGB, dann Tusche, dann zurück
-          const rgb = new Float32Array(col.count * 3);
-          for (let i = 0; i < col.count; i++) {
-            c.setRGB(col.getX(i), col.getY(i), col.getZ(i), THREE.LinearSRGBColorSpace);
-            const hex = '#' + c.getHexString(THREE.SRGBColorSpace);
-            let t = ink.get(hex);
-            if (!t) {
-              t = new THREE.Color(inkHex(hex, 0.4));
-              ink.set(hex, t);
-            }
-            rgb[i * 3] = t.r;
-            rgb[i * 3 + 1] = t.g;
-            rgb[i * 3 + 2] = t.b;
-          }
-          geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-        }
-        out.set(mesh.name || o.name, geo);
-        // Name steht am Knoten; das Netz kann „.001“ tragen
-        out.set(o.name, geo);
-      });
-      return out;
-    });
-    shapesP.catch(() => (shapesP = null));
-  }
-  return shapesP;
-}
-
 interface Plant {
   pos: THREE.Vector3;
   scale: number;
@@ -119,13 +75,15 @@ export interface Vegetation {
   objects: THREE.Object3D[];
   /** In jedem Bild: bei Kamerabewegung fein/grob neu verteilen */
   update(camera: THREE.Vector3, now: number): void;
+  /** Grafikstufe 0–2: wie weit die feinen Fassungen reichen */
+  setDetail(q: number): void;
 }
 
 /** Baut die Vegetation – oder null, wenn die Modelle nicht laden (dann bleiben die alten Formen). */
 export async function buildVegetation(map: GameMap, trees: CityTree[], hf: HeightFn): Promise<Vegetation | null> {
   let shapes: Map<string, THREE.BufferGeometry>;
   try {
-    shapes = await loadShapes();
+    shapes = await loadShapes('vegetation');
   } catch {
     return null;
   }
@@ -195,7 +153,7 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   const s = new THREE.Vector3();
   const color = new THREE.Color();
   const last = new THREE.Vector3(Infinity, 0, 0);
-  const near2 = NEAR * NEAR;
+  let near2 = NEAR * NEAR;
 
   const place = (m: THREE.InstancedMesh, i: number, p: Plant) => {
     q.setFromAxisAngle(up, p.rot);
@@ -232,6 +190,14 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
       lastAt = now;
       last.copy(camera);
       distribute(camera);
+    },
+    setDetail(q: number) {
+      const n = NEAR_BY_QUALITY[q] ?? NEAR;
+      if (n * n === near2) return;
+      near2 = n * n;
+      // beim nächsten Bild neu verteilen
+      last.set(Infinity, 0, 0);
+      lastAt = 0;
     },
   };
 }

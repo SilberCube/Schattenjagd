@@ -1,0 +1,224 @@
+/**
+ * Häuser-Baukasten aus Blender (tools/blender/hauskit.py → public/models/hauskit.glb):
+ * Fensterrahmen mit Bank und Sturz, Fensterläden, Bogenstürze an Backsteinhäusern, Fachwerk,
+ * Haustüren mit Treppe, Ladentüren mit Markise, Dachgauben und Balkone.
+ *
+ * Die Häuser selbst baut city3d.ts; die Teile sitzen auf demselben Fensterraster wie das
+ * Nachtlicht. Nur in der Nähe der Kamera (aus der Ferne sieht man sie ohnehin nicht) – je Teil ein
+ * Zeichenaufruf, alle paar hundert Millisekunden neu verteilt. Reine Kulisse.
+ */
+import * as THREE from 'three';
+import { geoOf } from '../game';
+import type { GameMap } from '../game';
+import type { CityBox } from './cityGenerator';
+import { loadShapes } from './glbShapes';
+import type { HeightFn } from './terrain3d';
+
+/** Bis hierhin (Abstand zur Kamera) zeigen Häuser ihre Baukasten-Teile */
+const NEAR = 170;
+const NEAR_BY_QUALITY = [0, 110, NEAR];
+const MOVE = 14;
+
+/** Was city3d.ts über ein Haus weiß (wird hereingereicht, damit beide Dateien dasselbe rechnen). */
+export interface HouseInfo {
+  slots(box: CityBox): {
+    x: number; y: number; z: number; nx: number; nz: number;
+    w: number; h: number; row: number; col: number; cols: number; wall: number; door: boolean; ground: number;
+  }[];
+  storeys(H: number): { rows: number; cellH: number };
+  /** Höhe der Hausoberkante (Traufe) in Weltkoordinaten */
+  roofTop(box: CityBox): number;
+  /** Dachfarbe wie im Hauskörper */
+  roofColor(i: number): string;
+  scale: number;
+}
+
+const PLAIN = new Set(['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0']);
+const BRICK = new Set(['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72']);
+
+function hash(x: number, y: number, k = 0): number {
+  const s = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+interface Item {
+  kind: string;
+  m: THREE.Matrix4;
+  color: THREE.Color;
+  /** Mittelpunkt für den Abstand zur Kamera */
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface HouseKit {
+  objects: THREE.Object3D[];
+  update(camera: THREE.Vector3, now: number): void;
+  /** Grafikstufe 0–2: Stufe 0 ohne Baukasten */
+  setDetail(q: number): void;
+}
+
+const WHITE = new THREE.Color(1, 1, 1);
+
+export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseInfo, _hf: HeightFn): Promise<HouseKit | null> {
+  let shapes: Map<string, THREE.BufferGeometry>;
+  try {
+    shapes = await loadShapes('hauskit', 0.45);
+  } catch {
+    return null;
+  }
+  const city = geoOf(map).id;
+  const items: Item[] = [];
+  const X = new THREE.Vector3();
+  const Y = new THREE.Vector3(0, 1, 0);
+  const Z = new THREE.Vector3();
+  const S = new THREE.Vector3();
+
+  /** Teil an einer Wand: Ursprung auf der Wandfläche, Z nach außen */
+  const atWall = (kind: string, x: number, y: number, z: number, nx: number, nz: number, sx: number, sy: number, color = WHITE) => {
+    Z.set(nx, 0, nz);
+    X.set(nz, 0, -nx);
+    const m = new THREE.Matrix4().makeBasis(X, Y, Z).scale(S.set(sx, sy, 1)).setPosition(x, y, z);
+    items.push({ kind, m, color, x, y, z });
+  };
+
+  boxes.forEach((box, i) => {
+    const u = hash(box.cx, box.cy);
+    const wall = box.roof.wall;
+    const pitched = box.roof.kind === 'pitched';
+    // Stil des Hauses → Fenster- und Türform
+    let win: string;
+    let door: string;
+    if (BRICK.has(wall)) {
+      win = 'fenster_bogen';
+      door = 'tuer_gruen';
+    } else if (!PLAIN.has(wall) || !pitched) {
+      win = 'fenster_modern';
+      door = 'tuer_vordach';
+    } else if (city === 'nebelinsel') {
+      win = ['fenster_laden_blau', 'fenster_laden_gruen', 'fenster_laden_rot', 'fenster_klassik'][Math.floor(u * 4)];
+      door = u < 0.5 ? 'tuer_gruen' : 'tuer_klassik';
+    } else if (city === 'felsenburg') {
+      win = u < 0.3 ? 'fenster_fachwerk' : u < 0.55 ? 'fenster_laden_gruen' : u < 0.65 ? 'fenster_laden_rot' : 'fenster_klassik';
+      door = 'tuer_klassik';
+    } else {
+      win = u < 0.7 ? 'fenster_klassik' : u < 0.85 ? 'fenster_laden_gruen' : 'fenster_laden_blau';
+      door = u < 0.6 ? 'tuer_klassik' : 'tuer_gruen';
+    }
+    const slots = info.slots(box);
+    // Laden im Erdgeschoss: Altstadthäuser mit breiten Fensterachsen
+    const shop = pitched && PLAIN.has(wall) && city !== 'nebelinsel' && hash(box.cx, box.cy, 3) < 0.18;
+    // Balkone an manchen Neubauten
+    const balconies = !pitched && !BRICK.has(wall) && hash(box.cx, box.cy, 4) < 0.5;
+    for (const s of slots) {
+      if (s.door) {
+        // Ladentür braucht eine breite Fensterachse (Fenster 1,7 breit = Achse ≥ 3,4)
+        const kind = shop && s.w >= 1.7 ? 'tuer_laden' : door;
+        atWall(kind, s.x, s.ground, s.z, s.nx, s.nz, 1, 1);
+        continue;
+      }
+      // Fachwerk nur bei kleinen Häusern, sonst wird es unruhig
+      const k = win === 'fenster_fachwerk' && s.row > 1 ? 'fenster_klassik' : win;
+      atWall(k, s.x, s.y, s.z, s.nx, s.nz, s.w, s.h);
+      if (balconies && s.row >= 1 && s.col % 2 === 0 && s.wall % 2 === (box.w >= box.d ? 0 : 1)) {
+        const H = box.H * info.scale;
+        const { cellH } = info.storeys(H);
+        atWall('balkon', s.x, s.ground + 0.8 + cellH * s.row + 0.15, s.z, s.nx, s.nz, 1, 1);
+      }
+    }
+
+    // Gauben auf größeren Satteldächern
+    if (pitched && hash(box.cx, box.cy, 5) < 0.6) {
+      const along = box.w >= box.d;
+      const L = (along ? box.w : box.d) / 2;
+      const D = (along ? box.d : box.w) / 2;
+      const rh = Math.min(box.w, box.d) * 0.42;
+      const ss = 2 * L >= 14 ? [-L * 0.45, L * 0.45] : 2 * L >= 8 ? [0] : [];
+      if (!ss.length) return;
+      const k = Math.min(1, Math.max(0.55, (0.63 * D) / 2.8));
+      const top = info.roofTop(box);
+      const cos = Math.cos(box.ang);
+      const sin = Math.sin(box.ang);
+      const roof = new THREE.Color(info.roofColor(i));
+      const sides = hash(box.cx, box.cy, 6) < 0.35 ? [-1, 1] : [hash(box.cx, box.cy, 7) < 0.5 ? -1 : 1];
+      for (const side of sides) {
+        for (const s0 of ss) {
+          const t = side * D * 0.75;
+          const [lu, lv] = along ? [s0, t] : [t, s0];
+          const [ou, ov] = along ? [0, side] : [side, 0];
+          const x = box.cx + lu * cos - lv * sin;
+          const z = box.cy + lu * sin + lv * cos;
+          const nx = ou * cos - ov * sin;
+          const nz = ou * sin + ov * cos;
+          const y = top + rh * 0.25;
+          Z.set(nx, 0, nz);
+          X.set(nz, 0, -nx);
+          const m = new THREE.Matrix4().makeBasis(X, Y, Z).scale(S.setScalar(k)).setPosition(x, y, z);
+          items.push({ kind: 'gaube_front', m, color: WHITE, x, y, z });
+          items.push({ kind: 'gaube_dach', m: m.clone(), color: roof, x, y, z });
+        }
+      }
+    }
+  });
+
+  // je Teil ein InstancedMesh
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const byKind = new Map<string, Item[]>();
+  for (const it of items) {
+    if (!shapes.has(it.kind)) continue;
+    let l = byKind.get(it.kind);
+    if (!l) byKind.set(it.kind, (l = []));
+    l.push(it);
+  }
+  const groups: { list: Item[]; mesh: THREE.InstancedMesh }[] = [];
+  for (const [kind, list] of byKind) {
+    const mesh = new THREE.InstancedMesh(shapes.get(kind)!, material, list.length);
+    mesh.name = `hauskit-${kind}`;
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    // Fensterrahmen werfen keinen Schatten (spart, und man sieht es nicht)
+    mesh.castShadow = !kind.startsWith('fenster');
+    mesh.receiveShadow = true;
+    // Instanzfarbe anlegen
+    mesh.setColorAt(0, WHITE);
+    groups.push({ list, mesh });
+  }
+
+  let near2 = NEAR * NEAR;
+  const last = new THREE.Vector3(Infinity, 0, 0);
+  let lastAt = 0;
+  const distribute = (cam: THREE.Vector3) => {
+    for (const g of groups) {
+      let n = 0;
+      for (const it of g.list) {
+        const dx = it.x - cam.x;
+        const dy = it.y - cam.y;
+        const dz = it.z - cam.z;
+        if (dx * dx + dy * dy + dz * dz > near2) continue;
+        g.mesh.setMatrixAt(n, it.m);
+        g.mesh.setColorAt(n, it.color);
+        n++;
+      }
+      g.mesh.count = n;
+      g.mesh.instanceMatrix.needsUpdate = true;
+      if (g.mesh.instanceColor) g.mesh.instanceColor.needsUpdate = true;
+    }
+  };
+
+  return {
+    objects: groups.map((g) => g.mesh),
+    update(camera: THREE.Vector3, now: number) {
+      if (now - lastAt < 250 || camera.distanceToSquared(last) < MOVE * MOVE) return;
+      lastAt = now;
+      last.copy(camera);
+      distribute(camera);
+    },
+    setDetail(q: number) {
+      const n = NEAR_BY_QUALITY[q] ?? NEAR;
+      if (n * n === near2) return;
+      near2 = n * n;
+      last.set(Infinity, 0, 0);
+      lastAt = 0;
+    },
+  };
+}

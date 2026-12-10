@@ -19,6 +19,7 @@ import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
 import { buildLandmarks, cleared } from './landmarks3d';
 import { buildVegetation } from './vegetation3d';
+import { buildHouseKit } from './houseKit3d';
 import { heightOf, isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
 
@@ -546,6 +547,91 @@ const GLASS_DAY = new THREE.Color('#5a5d62');
 const GLASS_NIGHT = new THREE.Color('#23252c');
 const WARM = ['#ffd98a', '#ffc76a', '#ffe7b0', '#ffb45a'].map((c) => new THREE.Color(c));
 
+/** Ein Fensterplatz an einer Hauswand (Weltkoordinaten). */
+export interface WindowSlot {
+  /** Mitte der Öffnung auf der Wandfläche */
+  x: number;
+  y: number;
+  z: number;
+  /** nach außen (waagerecht, Länge 1) */
+  nx: number;
+  nz: number;
+  /** entlang der Wand (Länge 1) */
+  ax: number;
+  az: number;
+  /** Breite und Höhe der Öffnung */
+  w: number;
+  h: number;
+  row: number;
+  col: number;
+  cols: number;
+  /** Wand 0–3 (0 und 2 sind die Längsseiten in u-Richtung) */
+  wall: number;
+  /** Hier ist statt des Fensters die Haustür (unterstes Geschoss, mittlere Spalte einer Wand) */
+  door: boolean;
+  /** Bodenhöhe am Haus (oberste Ecke) */
+  ground: number;
+}
+
+/**
+ * Alle Fensterplätze eines Hauses – dasselbe Raster für das Nachtlicht (windowsMesh) und die
+ * Rahmen aus dem Häuser-Baukasten. Die Tür sitzt an einer der beiden längeren Wände.
+ */
+export function wallWindows(box: CityBox, hf: HeightFn): WindowSlot[] {
+  const out: WindowSlot[] = [];
+  const H = box.H * HOUSE_SCALE;
+  const cos = Math.cos(box.ang);
+  const sin = Math.sin(box.ang);
+  const hw = box.w / 2;
+  const hd = box.d / 2;
+  const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+  const { top } = footing(box, hf);
+  const { rows, cellH } = storeys(H);
+  // Türwand: die längere Seite, welche der beiden entscheidet der Ort
+  const long = box.w >= box.d ? [0, 2] : [1, 3];
+  const doorWall = long[Math.sin(box.cx * 3.1 + box.cy * 1.7) > 0 ? 0 : 1];
+  for (let i = 0; i < 4; i++) {
+    const [u0, v0] = corners[i];
+    const [u1, v1] = corners[(i + 1) % 4];
+    const len = Math.hypot(u1 - u0, v1 - v0);
+    const cols = Math.min(8, Math.floor(len / 3.6));
+    if (cols < 1) continue;
+    const nu = (u0 + u1) / 2;
+    const nv = (v0 + v1) / 2;
+    const nl = Math.hypot(nu, nv) || 1;
+    const au = (u1 - u0) / len;
+    const av = (v1 - v0) / len;
+    const ww = Math.min(1.7, (len / cols) * 0.5);
+    const wh = Math.min(2.3, cellH * 0.5);
+    for (let r = 0; r < rows; r++) {
+      const yc = 0.8 + cellH * (r + 0.55);
+      for (let c = 0; c < cols; c++) {
+        const sc = (c + 0.5) / cols;
+        const u = u0 + (u1 - u0) * sc;
+        const v = v0 + (v1 - v0) * sc;
+        out.push({
+          x: box.cx + u * cos - v * sin,
+          y: top + yc,
+          z: box.cy + u * sin + v * cos,
+          nx: ((nu / nl) * cos - (nv / nl) * sin),
+          nz: ((nu / nl) * sin + (nv / nl) * cos),
+          ax: au * cos - av * sin,
+          az: au * sin + av * cos,
+          w: ww,
+          h: wh,
+          row: r,
+          col: c,
+          cols,
+          wall: i,
+          door: i === doorWall && r === 0 && c === Math.floor(cols / 2) && len >= 5 && cellH >= 3.9,
+          ground: top,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 interface Windows {
   mesh: THREE.Mesh;
   setLight(k: number): void;
@@ -560,45 +646,16 @@ function windowsMesh(boxes: CityBox[], hf: HeightFn): Windows {
   const pos: number[] = [];
   const idx: number[] = [];
   for (const box of boxes) {
-    const H = box.H * HOUSE_SCALE;
-    const cos = Math.cos(box.ang);
-    const sin = Math.sin(box.ang);
-    const hw = box.w / 2;
-    const hd = box.d / 2;
-    const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
-    const { top } = footing(box, hf);
-    const { rows, cellH } = storeys(H);
-    for (let i = 0; i < 4; i++) {
-      const [u0, v0] = corners[i];
-      const [u1, v1] = corners[(i + 1) % 4];
-      const len = Math.hypot(u1 - u0, v1 - v0);
-      const cols = Math.min(8, Math.floor(len / 3.6));
-      if (cols < 1) continue;
-      // nach außen, knapp vor die Wand
-      const nu = (u0 + u1) / 2;
-      const nv = (v0 + v1) / 2;
-      const nl = Math.hypot(nu, nv) || 1;
-      const ou = (nu / nl) * 0.09;
-      const ov = (nv / nl) * 0.09;
-      const ww = Math.min(1.7, (len / cols) * 0.5) / len;
-      const wh = Math.min(2.3, cellH * 0.5);
-      const pt = (s: number, y: number) => {
-        const u = u0 + (u1 - u0) * s + ou;
-        const v = v0 + (v1 - v0) * s + ov;
-        pos.push(box.cx + u * cos - v * sin, y + top, box.cy + u * sin + v * cos);
-      };
-      for (let r = 0; r < rows; r++) {
-        const yc = 0.8 + cellH * (r + 0.55);
-        for (let c = 0; c < cols; c++) {
-          const sc = (c + 0.5) / cols;
-          const base = pos.length / 3;
-          pt(sc - ww / 2, yc - wh / 2);
-          pt(sc + ww / 2, yc - wh / 2);
-          pt(sc + ww / 2, yc + wh / 2);
-          pt(sc - ww / 2, yc + wh / 2);
-          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-        }
+    for (const w of wallWindows(box, hf)) {
+      if (w.door) continue;
+      const base = pos.length / 3;
+      // knapp vor die Wand
+      const ox = w.x + w.nx * 0.09;
+      const oz = w.z + w.nz * 0.09;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        pos.push(ox + (w.ax * a * w.w) / 2, w.y + (b * w.h) / 2, oz + (w.az * a * w.w) / 2);
       }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }
   const n = pos.length / 12;
@@ -885,6 +942,8 @@ export interface City3D {
   setLight(k: number): void;
   /** In jedem Bild: Lichter, die an- und ausgehen, kreisender Leuchtturm; Kameraort für die Baumfassungen */
   tick(now: number, camera?: THREE.Vector3): void;
+  /** Grafikstufe 0–2: Nahbereich für feine Bäume und den Häuser-Baukasten */
+  setDetail(q: number): void;
   dispose(): void;
 }
 
@@ -948,6 +1007,15 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   const chimneys = [...houses.smoke, ...marks.smoke];
   // Bäume aus Blender; lädt die Datei nicht, die einfachen Formen
   const plants = await buildVegetation(map, parts.trees, hf);
+  // Fensterrahmen, Türen, Gauben, Balkone aus Blender (nur in Kameranähe)
+  const kit = await buildHouseKit(map, parts.boxes, {
+    slots: (box) => wallWindows(box, hf),
+    storeys,
+    roofTop: (box) => footing(box, hf).top + box.H * HOUSE_SCALE,
+    roofColor: (i) => shadeHex(inkHex(parts.boxes[i].roof.color, 0.45), 0.94 + hash(i + 17) * 0.12),
+    scale: HOUSE_SCALE,
+  }, hf);
+  if (kit) group.add(...kit.objects);
   group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...(plants?.objects ?? treeMeshes(parts.trees, hf)), ...transitMeshes(map, hf));
   if (!flat) group.add(skirt(map, hf));
   const fort = castle(map, hf);
@@ -972,8 +1040,15 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
       lamps.setLight(k);
       tower?.setLight(k);
     },
+    setDetail(q: number) {
+      plants?.setDetail(q);
+      kit?.setDetail(q);
+    },
     tick(now: number, camera?: THREE.Vector3) {
-      if (camera) plants?.update(camera, now);
+      if (camera) {
+        plants?.update(camera, now);
+        kit?.update(camera, now);
+      }
       groundU.uTime.value = (now / 1000) % 3600;
       windows.tick(now);
       marks.tick(now);
