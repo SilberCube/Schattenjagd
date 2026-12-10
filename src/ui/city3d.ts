@@ -427,6 +427,9 @@ const PLASTER_WALLS = new Set(['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecd
 const TIMBER = '#4a3326';
 const INFILL = ['#f2ead9', '#efe3c8', '#f4ecdc', '#eadbb8', '#f0e0c4', '#e9d9bf'];
 const OLD_ROOFS = ['#8f4a36', '#9a5540', '#7f4636', '#8a5a44', '#744538', '#94503a'];
+/** Speicher: Schieferdächer, Ladeluken aus Holz */
+const SLATE = ['#4d5257', '#565b60', '#474a4f', '#5b5a58'];
+const LUKE = ['#5d6e4f', '#6e5139', '#506170'];
 const PLASTER_3D = ['#f1ebdf', '#efe4cc', '#ead7ac', '#e7cd96', '#ecd2bc', '#e4bea2', '#d9dcc6', '#cfd6d2', '#dcd6c8', '#e6dcc0', '#f0dcb4', '#d8c7a6'];
 
 /**
@@ -529,6 +532,7 @@ function houseWall(box: CityBox, i: number, old: boolean): string {
 }
 /** Dachfarbe eines Hauses in 3D (leicht unterschiedlich getönt) */
 function houseRoof(box: CityBox, i: number, old: boolean): string {
+  if (box.look === 'speicher') return shadeHex(SLATE[Math.floor(hash(i + 43) * SLATE.length)], 0.92 + hash(i + 17) * 0.14);
   if (old) return shadeHex(OLD_ROOFS[Math.floor(hash(i + 41) * OLD_ROOFS.length)], 0.9 + hash(i + 17) * 0.16);
   return shadeHex(inkHex(box.roof.color, 0.45), 0.94 + hash(i + 17) * 0.12);
 }
@@ -640,6 +644,41 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
             }
           }
         }
+      }
+    }
+
+    // Speicher: Ladeluken übereinander in der mittleren Achse, oben der Kranbalken mit Seil und Haken
+    if (box.look === 'speicher') {
+      const lukes = wallWindows(box, hf).filter((sl) => sl.luke);
+      const wood = LUKE[Math.floor(hash(i + 61) * LUKE.length)];
+      let topLuke: WindowSlot | null = null;
+      for (const sl of lukes) {
+        const out: V3 = [sl.nx, 0, sl.nz];
+        const at = (a: number, y: number, o: number): V3 => [sl.x + sl.ax * a + sl.nx * o, y, sl.z + sl.az * a + sl.nz * o];
+        const lw = Math.min(2.2, sl.w * 1.3) / 2;
+        const lh = Math.min(3.0, sl.h * 1.35) / 2;
+        // Gewände aus hellem Stein, darin zwei Holzflügel mit dunkler Fuge
+        b.quad(at(-lw - 0.25, sl.y - lh - 0.25, 0.1), at(lw + 0.25, sl.y - lh - 0.25, 0.1), at(lw + 0.25, sl.y + lh + 0.25, 0.1), at(-lw - 0.25, sl.y + lh + 0.25, 0.1), shadeHex(wall, 1.25), out);
+        b.quad(at(-lw, sl.y - lh, 0.16), at(-0.04, sl.y - lh, 0.16), at(-0.04, sl.y + lh, 0.16), at(-lw, sl.y + lh, 0.16), wood, out);
+        b.quad(at(0.04, sl.y - lh, 0.16), at(lw, sl.y - lh, 0.16), at(lw, sl.y + lh, 0.16), at(0.04, sl.y + lh, 0.16), shadeHex(wood, 0.9), out);
+        if (!topLuke || sl.y > topLuke.y) topLuke = sl;
+      }
+      if (topLuke) {
+        const sl = topLuke;
+        const y = Math.min(roofTop - 0.4, sl.y + Math.min(3.0, sl.h * 1.35) / 2 + 0.8);
+        const at = (a: number, yy: number, o: number): V3 => [sl.x + sl.ax * a + sl.nx * o, yy, sl.z + sl.az * a + sl.nz * o];
+        // Balken: Kasten 0,35 × 0,35, 1,8 aus der Wand
+        const s0 = -0.18, s1 = 0.18, y0 = y - 0.18, y1 = y + 0.18;
+        const beamCol = shadeHex(wood, 0.8);
+        b.quad(at(s0, y1, 0), at(s1, y1, 0), at(s1, y1, 1.8), at(s0, y1, 1.8), beamCol, UP);
+        b.quad(at(s0, y0, 0), at(s1, y0, 0), at(s1, y0, 1.8), at(s0, y0, 1.8), shadeHex(beamCol, 0.6), DOWN);
+        b.quad(at(s0, y0, 1.8), at(s1, y0, 1.8), at(s1, y1, 1.8), at(s0, y1, 1.8), beamCol, [sl.nx, 0, sl.nz]);
+        b.quad(at(s0, y0, 0), at(s0, y0, 1.8), at(s0, y1, 1.8), at(s0, y1, 0), shadeHex(beamCol, 0.85), [-sl.ax, 0, -sl.az]);
+        b.quad(at(s1, y0, 0), at(s1, y0, 1.8), at(s1, y1, 1.8), at(s1, y1, 0), shadeHex(beamCol, 0.85), [sl.ax, 0, sl.az]);
+        // Seil mit Haken
+        const ry = y0 - 1.6;
+        b.quad(at(-0.04, ry, 1.6), at(0.04, ry, 1.6), at(0.04, y0, 1.6), at(-0.04, y0, 1.6), '#2b2724', [sl.nx, 0, sl.nz]);
+        b.quad(at(-0.14, ry - 0.3, 1.6), at(0.14, ry - 0.3, 1.6), at(0.14, ry, 1.6), at(-0.14, ry, 1.6), '#2b2724', [sl.nx, 0, sl.nz]);
       }
     }
 
@@ -936,6 +975,8 @@ export interface WindowSlot {
   wall: number;
   /** Hier ist statt des Fensters die Haustür (unterstes Geschoss, mittlere Spalte einer Wand) */
   door: boolean;
+  /** Speicher: statt des Fensters eine Ladeluke (mittlere Achse der Türwand, ab erstem Stock) */
+  luke?: boolean;
   /** Bodenhöhe am Haus (oberste Ecke) */
   ground: number;
 }
@@ -993,6 +1034,7 @@ export function wallWindows(box: CityBox, hf: HeightFn): WindowSlot[] {
           cols,
           wall: i,
           door: i === doorWall && r === 0 && c === Math.floor(cols / 2) && len >= 5 && cellH >= 3.9,
+          luke: box.look === 'speicher' && i === doorWall && r >= 1 && c === Math.floor(cols / 2),
           ground: top,
         });
       }
@@ -1018,7 +1060,7 @@ function windowsMesh(boxes: CityBox[], hf: HeightFn): Windows {
   const idx: number[] = [];
   for (const box of boxes) {
     for (const w of wallWindows(box, hf)) {
-      if (w.door) continue;
+      if (w.door || w.luke) continue;
       const base = pos.length / 3;
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         nor.push(w.nx, 0, w.nz);
@@ -1467,6 +1509,17 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     return n / 9;
   });
   const oldTown = (i: number) => hash(i + 71) < Math.max(0.03, oldShare[i] * 0.85);
+  // Kanal- und Hafenviertel: Backsteinhäuser ab zwei Geschossen werden zu Speichern (fließend wie oben)
+  parts.boxes.forEach((b, i) => {
+    if (!BRICK_WALLS.has(b.roof.wall) || b.roof.kind !== 'pitched' || storeys(b.H * HOUSE_SCALE).rows < 2) return;
+    let n = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k === 8 ? 0 : 30;
+      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'kanal') n++;
+    }
+    if (hash(i + 83) < Math.max(0.04, (n / 9) * 0.8)) b.look = 'speicher';
+  });
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
   const tower = lighthouseFor(map, hf);

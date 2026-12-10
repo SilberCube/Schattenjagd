@@ -149,6 +149,8 @@ export interface CityBox {
   d: number;
   H: number;
   roof: Roof;
+  /** Nur 3D: besonderes Aussehen (Speicher mit Ladeluken), vom Generator nicht gesetzt */
+  look?: 'speicher';
 }
 
 /** Baum, Nadelbaum oder Felsbrocken für die 3D-Ansicht. */

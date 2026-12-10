@@ -26,7 +26,7 @@ const MOVE = 8;
 export interface HouseInfo {
   slots(box: CityBox): {
     x: number; y: number; z: number; nx: number; nz: number;
-    w: number; h: number; row: number; col: number; cols: number; wall: number; door: boolean; ground: number;
+    w: number; h: number; row: number; col: number; cols: number; wall: number; door: boolean; ground: number; luke?: boolean;
   }[];
   storeys(H: number): { rows: number; cellH: number };
   /** Höhe der Hausoberkante (Traufe) in Weltkoordinaten */
@@ -140,7 +140,8 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
       win = u < 0.7 ? 'fenster_klassik' : u < 0.85 ? 'fenster_laden_gruen' : 'fenster_laden_blau';
       door = u < 0.6 ? 'tuer_klassik' : 'tuer_gruen';
     }
-    const slots = info.slots(box);
+    // Ladeluken der Speicher bekommen keine Fensterrahmen
+    const slots = info.slots(box).filter((sl) => !sl.luke);
     // Laden im Erdgeschoss: Altstadthäuser mit breiten Fensterachsen
     const shop = pitched && PLAIN.has(wall) && city !== 'nebelinsel' && hash(box.cx, box.cy, 3) < 0.18;
     // Blumenkästen: Altbauten mit klassischen Fenstern oder Läden
