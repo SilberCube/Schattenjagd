@@ -29,6 +29,10 @@ const ROAD = inkHex('#d3cab8', 0.25);
 const WALK = inkHex('#efeae0', 0.25);
 const CURB = inkHex('#a9a397', 0.25);
 const PARAPET = inkHex('#cfc4ae', 0.4);
+const ASPHALT = inkHex('#6a6b6e', 0.1);
+
+/** Wie sehr ein Viertelstil Kopfsteinpflaster hat (1) statt Asphalt (0) */
+const COBBLE: Record<string, number> = { altstadt: 1, kanal: 0.9, blockrand: 0.55, villen: 0.45, industrie: 0.25, wohn: 0.15, neubau: 0 };
 
 export interface RoadUniforms {
   uGround: { value: THREE.Texture };
@@ -52,12 +56,31 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
   const along: number[] = [];
   const idx: number[] = [];
   const rails: number[] = [];
+  const pave: number[] = [];
+  // Belag fließend nach dem Viertelanteil in der Umgebung (9 Proben, Radius 40), grob zwischengespeichert
+  const paveCache = new Map<number, number>();
+  const paveAt = (x: number, z: number) => {
+    const key = Math.round(x / 12) * 4096 + Math.round(z / 12);
+    let v = paveCache.get(key);
+    if (v === undefined) {
+      let sum = 0;
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const r = k === 8 ? 0 : 40;
+        sum += COBBLE[geo.districtAt([x + Math.cos(a) * r, z + Math.sin(a) * r]).style] ?? 0.5;
+      }
+      v = 1 - sum / 9;
+      paveCache.set(key, v);
+    }
+    return v;
+  };
 
   /** Ein Punkt; `e` = Abstand von der Straßenmitte (für das Muster), y absolut */
   const vert = (x: number, y: number, z: number, e: number, a = 999) => {
     pos.push(x, y, z);
     edge.push(e);
     along.push(a);
+    pave.push(paveAt(x, z));
     return pos.length / 3 - 1;
   };
   const quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, a, c, d);
@@ -145,6 +168,7 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1));
   g.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1));
+  g.setAttribute('aPave', new THREE.Float32BufferAttribute(pave, 1));
   g.setIndex(idx);
   g.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
@@ -196,10 +220,10 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aEdge;\nattribute float aAlong;\nvarying float vEdge;\nvarying float vAlong;\nvarying vec2 vRoadXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;\nvAlong = aAlong;\nvRoadXZ = transformed.xz;');
+      .replace('#include <common>', '#include <common>\nattribute float aEdge;\nattribute float aAlong;\nattribute float aPave;\nvarying float vEdge;\nvarying float vAlong;\nvarying float vPave;\nvarying vec2 vRoadXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPave = aPave;\nvEdge = aEdge;\nvAlong = aAlong;\nvRoadXZ = transformed.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying float vAlong;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;\nuniform float uWet;\nuniform float uDayLight;\nfloat roadPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying float vAlong;\nvarying float vPave;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;\nuniform float uWet;\nuniform float uDayLight;\nfloat roadPud = 0.0;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -235,6 +259,31 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
     col *= 1.0 - 0.14 * smoothstep(${(LANE - 0.9).toFixed(2)}, ${(LANE - 0.1).toFixed(2)}, ae);
     // Fahrspuren: aus der Ferne ein Hauch dunkler in der Mitte (abgefahren)
     col *= 1.0 - 0.04 * (1.0 - smoothstep(0.0, 2.5, abs(ae - 2.4)));
+    // Asphalt statt Pflaster (Neubau, Wohnviertel …): Grenze ausgefranst wie bei echten Ausbesserungen,
+    // feines Korn, Flickstellen, Reifenspuren; am Bordstein bleibt ein schmaler Pflaster-Rinnstein
+    {
+      vec2 aq = vRoadXZ * 0.07;
+      vec2 ai = floor(aq);
+      vec2 af = fract(aq);
+      af = af * af * (3.0 - 2.0 * af);
+      float a00 = fract(sin(dot(ai, vec2(269.5, 183.3))) * 43758.5453);
+      float a10 = fract(sin(dot(ai + vec2(1.0, 0.0), vec2(269.5, 183.3))) * 43758.5453);
+      float a01 = fract(sin(dot(ai + vec2(0.0, 1.0), vec2(269.5, 183.3))) * 43758.5453);
+      float a11 = fract(sin(dot(ai + vec2(1.0, 1.0), vec2(269.5, 183.3))) * 43758.5453);
+      float n0 = mix(mix(a00, a10, af.x), mix(a01, a11, af.x), af.y);
+      float asph = smoothstep(0.42, 0.5, vPave + (n0 - 0.5) * 0.5) * (1.0 - smoothstep(${(LANE - 0.75).toFixed(2)}, ${(LANE - 0.6).toFixed(2)}, ae));
+      if (asph > 0.001) {
+        vec2 gq = vRoadXZ * 9.0;
+        float grain = fract(sin(dot(floor(gq), vec2(12.9898, 78.233))) * 43758.5453) * (1.0 - smoothstep(0.3, 0.8, length(fwidth(gq))));
+        vec3 ac = ${c(ASPHALT)} * (0.96 + grain * 0.07);
+        // Flickstellen: rechteckige, etwas dunklere Felder
+        vec2 pc = floor(vRoadXZ / vec2(6.0, 4.0));
+        ac *= 1.0 - step(0.86, fract(sin(dot(pc, vec2(7.13, 3.71))) * 2941.3)) * 0.07;
+        // Reifenspuren: zwei leicht dunklere Bänder je Fahrspur
+        ac *= 1.0 - 0.05 * (1.0 - smoothstep(0.2, 0.7, abs(ae - 1.6))) - 0.05 * (1.0 - smoothstep(0.2, 0.7, abs(ae - 3.4)));
+        col = mix(col, ac, asph);
+      }
+    }
     // Zebrastreifen kurz vor der Kreuzung: Balken in Fahrtrichtung, quer über die Fahrbahn verteilt
     float zb = step(${(PLAZA + 1.0).toFixed(1)}, vAlong) * (1.0 - step(${(PLAZA + 4.2).toFixed(1)}, vAlong));
     float stripe = step(0.5, fract((vEdge + ${LANE.toFixed(1)}) / 1.25 + 0.25)) * step(ae, ${(LANE - 0.5).toFixed(2)});
