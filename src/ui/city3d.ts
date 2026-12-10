@@ -670,6 +670,34 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
       }
     }
 
+    // Altstadt: Nasenschild (Bäcker, Gasthaus, Schmied …) an einem schmiedeeisernen Ausleger neben der Tür
+    if (old && hash(i + 111) < 0.35) {
+      const sl = wallWindows(box, hf).find((w) => w.door);
+      if (sl) {
+        const side = hash(i + 113) < 0.5 ? -1 : 1;
+        const a0 = side * Math.min(1.5, sl.w * 0.9 + 0.4);
+        const at = (o: number, y: number, da = 0): V3 => [sl.x + sl.ax * (a0 + da) + sl.nx * o, y, sl.z + sl.az * (a0 + da) + sl.nz * o];
+        const y = sl.y + 1.1;
+        const iron = '#26221f';
+        const along: V3 = [sl.ax, 0, sl.az];
+        const back: V3 = [-sl.ax, 0, -sl.az];
+        // Ausleger mit Strebe
+        b.quad(at(0, y + 0.95), at(1.35, y + 0.95), at(1.35, y + 1.03), at(0, y + 1.03), iron, along);
+        b.quad(at(0, y + 0.95), at(1.35, y + 0.95), at(1.35, y + 1.03), at(0, y + 1.03), iron, back);
+        b.quad(at(0, y + 0.35), at(0.9, y + 0.95), at(0.9, y + 1.0), at(0, y + 0.42), iron, along);
+        // Schild an zwei Ketten, beidseitig sichtbar, mit dunklem Rand
+        const sign = ['#6e2f2a', '#2f5a45', '#b08a3a', '#34465e', '#5b3b28'][Math.floor(hash(i + 117) * 5)];
+        for (const n of [along, back]) {
+          const d = n === along ? 0.03 : -0.03;
+          b.quad(at(0.3, y - 0.05, d), at(1.3, y - 0.05, d), at(1.3, y + 0.75, d), at(0.3, y + 0.75, d), '#1f1b18', n);
+          b.quad(at(0.38, y + 0.03, d * 1.6), at(1.22, y + 0.03, d * 1.6), at(1.22, y + 0.67, d * 1.6), at(0.38, y + 0.67, d * 1.6), sign, n);
+          b.quad(at(0.55, y + 0.25, d * 2.2), at(1.05, y + 0.25, d * 2.2), at(1.05, y + 0.45, d * 2.2), at(0.55, y + 0.45, d * 2.2), '#d8b25a', n);
+          b.quad(at(0.42, y + 0.75), at(0.46, y + 0.75), at(0.46, y + 0.97), at(0.42, y + 0.97), iron, n);
+          b.quad(at(1.14, y + 0.75), at(1.18, y + 0.75), at(1.18, y + 0.97), at(1.14, y + 0.97), iron, n);
+        }
+      }
+    }
+
     // Gründerzeit: Quaderputz im Erdgeschoss, Fensterfaschen mit Sohlbank, in der Beletage
     // Verdachungen (abwechselnd gerade und als Dreiecksgiebel), kräftiges Kranzgesims.
     // Nur an den Längsseiten – wie bei echten Häusern ist die Straßenfront geschmückt.
