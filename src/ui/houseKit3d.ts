@@ -124,6 +124,9 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     if (info.oldTown?.(i)) {
       win = u < 0.55 ? 'fenster_fachwerk' : u < 0.75 ? 'fenster_laden_gruen' : u < 0.88 ? 'fenster_laden_rot' : 'fenster_klassik';
       door = u < 0.5 ? 'tuer_klassik' : 'tuer_gruen';
+    } else if (box.look === 'gruenderzeit') {
+      win = u < 0.8 ? 'fenster_klassik' : 'fenster_laden_gruen';
+      door = 'tuer_klassik';
     } else if (BRICK.has(wall)) {
       win = 'fenster_bogen';
       door = 'tuer_gruen';
@@ -143,16 +146,18 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     // Ladeluken der Speicher bekommen keine Fensterrahmen
     const slots = info.slots(box).filter((sl) => !sl.luke);
     // Laden im Erdgeschoss: Altstadthäuser mit breiten Fensterachsen
-    const shop = pitched && PLAIN.has(wall) && city !== 'nebelinsel' && hash(box.cx, box.cy, 3) < 0.18;
+    // Gründerzeit: viele Läden mit Markise in der Ladenzeile
+    const gz = box.look === 'gruenderzeit';
+    const shop = gz ? hash(box.cx, box.cy, 3) < 0.45 : pitched && PLAIN.has(wall) && city !== 'nebelinsel' && hash(box.cx, box.cy, 3) < 0.18;
     // Blumenkästen: Altbauten mit klassischen Fenstern oder Läden
-    const flowers = pitched && PLAIN.has(wall) && win !== 'fenster_modern' && hash(box.cx, box.cy, 8) < 0.35;
+    const flowers = (gz || (pitched && PLAIN.has(wall))) && win !== 'fenster_modern' && hash(box.cx, box.cy, 8) < 0.35;
     // Balkone an manchen Neubauten
-    const balconies = !pitched && !BRICK.has(wall) && hash(box.cx, box.cy, 4) < 0.5;
+    const balconies = !gz && !pitched && !BRICK.has(wall) && hash(box.cx, box.cy, 4) < 0.5;
     // Erker über der Haustür mancher Altbauten ab drei Geschossen (nicht über Läden mit Markise);
     // er reicht vom ersten bis zum vorletzten Obergeschoss, das Dach bleibt unter der Traufe
     const { rows, cellH } = info.storeys(box.H * info.scale);
     const entry = slots.find((s) => s.door);
-    const erker = pitched && PLAIN.has(wall) && !shop && rows >= 3 && !!entry && entry.cols >= 3 && hash(box.cx, box.cy, 12) < 0.45 && openFront(entry.x, entry.z, entry.nx, entry.nz, i) ? entry : null;
+    const erker = (gz || (pitched && PLAIN.has(wall))) && !shop && rows >= 3 && !!entry && entry.cols >= 3 && hash(box.cx, box.cy, 12) < 0.45 && openFront(entry.x, entry.z, entry.nx, entry.nz, i) ? entry : null;
     for (const s of slots) {
       if (erker && s.wall === erker.wall && s.col === erker.col && s.row >= 1 && s.row <= rows - 2) continue;
       if (s.door) {

@@ -430,6 +430,8 @@ const OLD_ROOFS = ['#8f4a36', '#9a5540', '#7f4636', '#8a5a44', '#744538', '#9450
 /** Speicher: Schieferdächer, Ladeluken aus Holz */
 const SLATE = ['#4d5257', '#565b60', '#474a4f', '#5b5a58'];
 const LUKE = ['#5d6e4f', '#6e5139', '#506170'];
+/** Gründerzeit: Sandstein, Ocker, Graugrün, Altrosa, Steingrau, Creme – Stuck jeweils heller */
+const GZ_WALLS = ['#dcc7a0', '#d6bb88', '#c9ccb6', '#dcbfab', '#cfc8ba', '#e4d6ba', '#cdb58f', '#c6c0b0'];
 const PLASTER_3D = ['#f1ebdf', '#efe4cc', '#ead7ac', '#e7cd96', '#ecd2bc', '#e4bea2', '#d9dcc6', '#cfd6d2', '#dcd6c8', '#e6dcc0', '#f0dcb4', '#d8c7a6'];
 
 /**
@@ -528,6 +530,7 @@ const isOld = (box: CityBox, i: number, oldTown: (i: number) => boolean) => PLAS
 /** Wandfarbe eines Hauses in 3D */
 function houseWall(box: CityBox, i: number, old: boolean): string {
   if (old) return shadeHex(INFILL[Math.floor(hash(i + 29) * INFILL.length)], 0.92);
+  if (box.look === 'gruenderzeit') return shadeHex(GZ_WALLS[Math.floor(hash(i + 31) * GZ_WALLS.length)], 0.9 + hash(i + 33) * 0.08);
   return PLASTER_WALLS.has(box.roof.wall) ? shadeHex(PLASTER_3D[Math.floor(hash(i + 29) * PLASTER_3D.length)], 0.9) : inkHex(box.roof.wall, 0.45);
 }
 /** Dachfarbe eines Hauses in 3D (leicht unterschiedlich getönt) */
@@ -645,6 +648,50 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
           }
         }
       }
+    }
+
+    // Gründerzeit: Quaderputz im Erdgeschoss, Fensterfaschen mit Sohlbank, in der Beletage
+    // Verdachungen (abwechselnd gerade und als Dreiecksgiebel), kräftiges Kranzgesims.
+    // Nur an den Längsseiten – wie bei echten Häusern ist die Straßenfront geschmückt.
+    if (box.look === 'gruenderzeit') {
+      const trim = shadeHex(wall, 1.14);
+      const firstFloor = top + 0.8 + cellH;
+      if (rows >= 2) {
+        b.kind = SURF.stone;
+        ring(0.05, top + PLINTH, firstFloor - 0.22, shadeHex(wall, 0.9), shadeHex(wall, 0.98));
+        b.kind = SURF.none;
+      }
+      const longWalls = box.w >= box.d ? [0, 2] : [1, 3];
+      for (const sl of wallWindows(box, hf)) {
+        if (sl.door || sl.row === 0 || !longWalls.includes(sl.wall)) continue;
+        const at = (a: number, y: number, o: number): V3 => [sl.x + sl.ax * a + sl.nx * o, y, sl.z + sl.az * a + sl.nz * o];
+        const out: V3 = [sl.nx, 0, sl.nz];
+        // Leiste vor der Wand: Vorderseite und Oberseite
+        const ledge = (a: number, y0: number, y1: number, o: number, c: string) => {
+          b.quad(at(-a, y0, o), at(a, y0, o), at(a, y1, o), at(-a, y1, o), shadeHex(c, 0.9), out);
+          b.quad(at(-a, y1, o), at(a, y1, o), at(a, y1, 0), at(-a, y1, 0), c, UP);
+        };
+        const fw = sl.w / 2 + 0.26;
+        const fh = sl.h / 2 + 0.26;
+        b.quad(at(-fw, sl.y - fh, 0.04), at(fw, sl.y - fh, 0.04), at(fw, sl.y + fh, 0.04), at(-fw, sl.y + fh, 0.04), trim, out);
+        ledge(fw + 0.12, sl.y - fh - 0.2, sl.y - fh, 0.22, trim);
+        if (sl.row === 1 && rows >= 3) {
+          const y1 = sl.y + fh + 0.24;
+          ledge(fw + 0.16, sl.y + fh, y1, 0.3, trim);
+          if ((sl.col + sl.wall) % 2 === 0) {
+            // Dreiecksgiebel mit zwei schrägen Deckflächen
+            const yt = y1 + 0.55;
+            const a = fw + 0.12;
+            b.tri(at(-a, y1, 0.3), at(a, y1, 0.3), at(0, yt, 0.3), trim, out);
+            b.quad(at(-a, y1, 0.3), at(0, yt, 0.3), at(0, yt, 0), at(-a, y1, 0), shadeHex(trim, 1.04), UP);
+            b.quad(at(0, yt, 0.3), at(a, y1, 0.3), at(a, y1, 0), at(0, yt, 0), shadeHex(trim, 0.96), UP);
+          }
+        }
+      }
+      // Kranzgesims mit Fries darunter
+      ring(0.14, roofTop - 1.05, roofTop - 0.72, shadeHex(trim, 0.82));
+      // beim Satteldach bleibt die Oberkante unter dem Dachüberstand
+      ring(0.3, roofTop - 0.72, roofTop - (box.roof.kind === 'pitched' ? 0.2 : 0.15), trim);
     }
 
     // Speicher: Ladeluken übereinander in der mittleren Achse, oben der Kranbalken mit Seil und Haken
@@ -1519,6 +1566,21 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
       if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'kanal') n++;
     }
     if (hash(i + 83) < Math.max(0.04, (n / 9) * 0.8)) b.look = 'speicher';
+  });
+  // Blockrand (Gründerzeit): verputzte Altbauten und flache Mietshäuser ab zwei Geschossen bekommen
+  // Stuck, Quaderputz und Gründerzeitfarben – ebenso fließend nach dem Anteil in der Umgebung
+  parts.boxes.forEach((b, i) => {
+    if (b.look || isOld(b, i, oldTown) || BRICK_WALLS.has(b.roof.wall) || storeys(b.H * HOUSE_SCALE).rows < 2) return;
+    if (b.roof.kind !== 'pitched' && b.roof.kind !== 'flat') return;
+    let n = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k === 8 ? 0 : 30;
+      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'blockrand') n++;
+    }
+    // flache Mietshäuser nur in Blockrand-Nähe (ein Ausreißer im Neubaugebiet sähe falsch aus)
+    const p = b.roof.kind === 'flat' && n === 0 ? 0 : Math.max(0.03, (n / 9) * 0.85);
+    if (hash(i + 89) < p) b.look = 'gruenderzeit';
   });
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
