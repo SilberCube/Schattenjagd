@@ -434,14 +434,15 @@ def preview(objs, path):
     bpy.ops.render.render(write_still=True)
 
 
-clear_scene()
-made = []
-for build in BUILDERS:
-    r = build()
-    for ob in (r if isinstance(r, list) else [r]):
-        print(f'{ob.name}: {tri_count(ob)} Dreiecke')
-        made.append(ob)
-export_all(os.path.join(OUT, 'hauskit.glb'))
-if PREVIEW:
-    os.makedirs(PREVIEW, exist_ok=True)
-    preview(made, os.path.join(PREVIEW, 'hauskit.png'))
+if __name__ == '__main__':
+    clear_scene()
+    made = []
+    for build in BUILDERS:
+        r = build()
+        for ob in (r if isinstance(r, list) else [r]):
+            print(f'{ob.name}: {tri_count(ob)} Dreiecke')
+            made.append(ob)
+    export_all(os.path.join(OUT, 'hauskit.glb'))
+    if PREVIEW:
+        os.makedirs(PREVIEW, exist_ok=True)
+        preview(made, os.path.join(PREVIEW, 'hauskit.png'))

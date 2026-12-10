@@ -1,0 +1,135 @@
+"""
+Kleinkram der Modellstadt: Grabsteine, Grabkreuze, Parkbänke und Marktstände.
+Eckfarben wie im Häuser-Baukasten (hauskit.py); alles in echten Karteneinheiten.
+
+Aufruf (aus dem Projektordner):
+  blender -b --factory-startup --python tools/blender/props.py -- public/models [vorschau-ordner]
+
+Achsen (Blender): Z nach oben, -Y = Vorderseite (wird im Spiel zu +Z, also Karten-Süden).
+Ursprung = Mitte der Grundfläche.
+"""
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hauskit as H  # noqa: E402
+from hauskit import Part  # noqa: E402
+
+GRANITE = '#9a968c'
+SANDSTONE = '#c9bea5'
+MARBLE = '#e4e0d6'
+MOSS = '#7d8f5c'
+WOOD = '#7a5132'
+IRON = '#34373b'
+CANVAS = '#f4efe2'
+RED = '#e35a4c'
+BLUE = '#5e9fd6'
+GREEN = '#6db56f'
+CRATE = '#a77c4c'
+APPLE = '#c23b2c'
+PUMPKIN = '#e08a2e'
+GREENS = '#6fa344'
+
+
+def grabstein_rund(name, col):
+    P = Part(name)
+    P.box(-0.75, 0.75, -0.3, 0.3, 0, 1.5, col, skip_back=False)
+    # runder Kopf als Fächer
+    n = 6
+    pts_f = [(0.75 * math.cos(math.pi * i / n), -0.3, 1.5 + 0.45 * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    pts_b = [(x, 0.3, z) for (x, _, z) in pts_f]
+    P.face(pts_f, col)
+    P.face(pts_b[::-1], col)
+    for i in range(n):
+        P.face([pts_f[i + 1], pts_f[i], pts_b[i], pts_b[i + 1]], col, 1.05)
+    P.box(-0.95, 0.95, -0.45, 0.45, 0, 0.25, H.STONE_DARK, skip_back=False)
+    return P.finish()
+
+
+def grabkreuz():
+    P = Part('grabkreuz')
+    P.box(-0.15, 0.15, -0.15, 0.15, 0, 2.1, IRON, skip_back=False)
+    P.box(-0.65, 0.65, -0.15, 0.15, 1.35, 1.6, IRON, skip_back=False)
+    P.box(-0.6, 0.6, -0.5, 0.5, 0, 0.3, SANDSTONE, skip_back=False)
+    return P.finish()
+
+
+def grabplatte():
+    """Liegender Stein mit Einfassung und Grün."""
+    P = Part('grabplatte')
+    P.box(-0.9, 0.9, -1.6, 1.6, 0, 0.18, H.STONE_DARK, skip_back=False)
+    P.box(-0.7, 0.7, -1.4, 1.4, 0.18, 0.32, MOSS, skip_back=False)
+    P.box(-0.7, 0.7, 1.0, 1.4, 0, 1.2, GRANITE, skip_back=False)
+    return P.finish()
+
+
+def bank():
+    P = Part('bank')
+    # Sitz aus drei Latten, Lehne aus zwei, gusseiserne Seitenteile
+    for k in range(3):
+        y = -0.45 + k * 0.3
+        P.box(-1.6, 1.6, y - 0.12, y + 0.12, 0.85, 0.95, WOOD, skip_back=False)
+    for k in range(2):
+        z = 1.25 + k * 0.35
+        P.box(-1.6, 1.6, 0.42, 0.52, z, z + 0.22, WOOD, skip_back=False)
+    for x in (-1.3, 1.3):
+        P.box(x - 0.08, x + 0.08, -0.5, -0.38, 0, 0.85, IRON, skip_back=False)
+        P.box(x - 0.08, x + 0.08, 0.38, 0.52, 0, 1.9, IRON, skip_back=False)
+        P.box(x - 0.08, x + 0.08, -0.55, 0.5, 0.75, 0.85, IRON, skip_back=False)
+    return P.finish()
+
+
+def marktstand(name, stripe):
+    """Stand mit Tresen nach +Y (Platzseite im Spiel), Markise in Streifen, Waren in Kisten."""
+    P = Part(name)
+    W, D = 4.5, 3.0
+    # Pfosten
+    for x in (-W + 0.2, W - 0.2):
+        for y in (-D + 0.2, D - 0.2):
+            P.box(x - 0.12, x + 0.12, y - 0.12, y + 0.12, 0, 3.4 if y > 0 else 2.9, WOOD, skip_back=False)
+    # Tresen und Rückwand
+    P.box(-W, W, D - 1.2, D, 0, 1.1, WOOD, skip_back=False)
+    P.box(-W + 0.1, W - 0.1, D - 1.2, D - 0.05, 1.1, 1.18, CRATE, skip_back=False)
+    P.box(-W, W, -D, -D + 0.12, 0, 2.2, CANVAS, skip_back=False)
+    # Ware auf dem Tresen: Kisten mit Äpfeln, Kürbissen, Grünzeug
+    goods = [APPLE, PUMPKIN, GREENS, APPLE]
+    for i, g in enumerate(goods):
+        x = -W + 1.2 + i * 2.1
+        P.box(x - 0.8, x + 0.8, D - 1.1, D - 0.1, 1.18, 1.5, CRATE, skip_back=False)
+        P.box(x - 0.7, x + 0.7, D - 1.0, D - 0.2, 1.5, 1.72, g, skip_back=False)
+    # Markise: schräg von hinten (2.9) nach vorn (3.4), Streifen
+    n = 9
+    for i in range(n):
+        x0 = -W - 0.3 + i * (2 * W + 0.6) / n
+        x1 = x0 + (2 * W + 0.6) / n
+        col = stripe if i % 2 == 0 else CANVAS
+        P.face([(x0, -D - 0.3, 2.9), (x1, -D - 0.3, 2.9), (x1, D + 0.5, 3.5), (x0, D + 0.5, 3.5)], col)
+        # Volant vorn
+        P.face([(x0, D + 0.5, 3.0), (x1, D + 0.5, 3.0), (x1, D + 0.5, 3.5), (x0, D + 0.5, 3.5)], col)
+    return P.finish()
+
+
+BUILDERS = [
+    lambda: grabstein_rund('grabstein_grau', GRANITE),
+    lambda: grabstein_rund('grabstein_hell', MARBLE),
+    lambda: grabstein_rund('grabstein_sand', SANDSTONE),
+    grabkreuz,
+    grabplatte,
+    bank,
+    lambda: marktstand('marktstand_rot', RED),
+    lambda: marktstand('marktstand_blau', BLUE),
+    lambda: marktstand('marktstand_gruen', GREEN),
+]
+
+if __name__ == '__main__':
+    H.clear_scene()
+    made = []
+    for build in BUILDERS:
+        ob = build()
+        print(f'{ob.name}: {H.tri_count(ob)} Dreiecke')
+        made.append(ob)
+    H.export_all(os.path.join(H.OUT, 'props.glb'))
+    if H.PREVIEW:
+        os.makedirs(H.PREVIEW, exist_ok=True)
+        H.preview(made, os.path.join(H.PREVIEW, 'props.png'))

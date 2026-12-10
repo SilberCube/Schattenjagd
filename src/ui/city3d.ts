@@ -18,6 +18,7 @@ import { TransitLayer } from './TransitLayer';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
 import { buildLandmarks, cleared } from './landmarks3d';
+import { buildProps } from './props3d';
 import { buildVegetation } from './vegetation3d';
 import { buildHouseKit } from './houseKit3d';
 import { buildRoads } from './roads3d';
@@ -1038,6 +1039,9 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   const marks = await marksP;
   parts.boxes = parts.boxes.filter((b) => !cleared(marks.clears, b.cx, b.cy));
   parts.trees = parts.trees.filter((t) => !cleared(marks.clears, t.x, t.y));
+  // Kleinkram: Grabsteine, Bänke, Marktstände (die Stände ersetzen die Buden-Klötze)
+  const props = await buildProps(map, parts.trees, hf);
+  if (props) parts.boxes = parts.boxes.filter((b) => !cleared(props.clears, b.cx, b.cy));
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
   const tower = lighthouseFor(map, hf);
@@ -1064,6 +1068,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   if (fort) group.add(fort);
   if (tower) group.add(tower.group);
   group.add(marks.group);
+  if (props) group.add(...props.objects);
   marks.setLight(0);
   windows.setLight(0);
   lamps.setLight(0);
@@ -1085,6 +1090,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     setDetail(q: number) {
       plants?.setDetail(q);
       kit?.setDetail(q);
+      props?.setDetail(q);
     },
     tick(now: number, camera?: THREE.Vector3) {
       if (camera) {
