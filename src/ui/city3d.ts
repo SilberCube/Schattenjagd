@@ -105,10 +105,21 @@ async function groundCanvas(map: GameMap, scale: number, parts: CityParts): Prom
       'svg',
       { xmlns: 'http://www.w3.org/2000/svg', width: map.width, height: map.height, viewBox: `0 0 ${map.width} ${map.height}` },
       createElement(TransitLayer, { map }),
-      createElement(CityLabels, { map }),
     ),
   ));
   ctx.drawImage(await loadSvg(overlay), 0, 0, canvas.width, canvas.height);
+  // Beschriftungen ohne Papier-Hof und voll deckend: der Boden-Shader erkennt die dunkle Schrift
+  // und lässt sie stehen, alles Helle drumherum wird zu Wiese, Erde oder Fels
+  const labels = renderToStaticMarkup(
+    createElement(
+      'svg',
+      { xmlns: 'http://www.w3.org/2000/svg', width: map.width, height: map.height, viewBox: `0 0 ${map.width} ${map.height}` },
+      createElement(CityLabels, { map }),
+    ),
+  )
+    .replace(/stroke:[^;"]+;stroke-width:[^;"]+/g, 'stroke:none')
+    .replace(/opacity="0.85"/g, 'opacity="1"');
+  ctx.drawImage(await loadSvg(labels), 0, 0, canvas.width, canvas.height);
   return { canvas, mask };
 }
 
@@ -130,13 +141,15 @@ function groundDetail(mat: THREE.MeshLambertMaterial, u: GroundUniforms) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vCityXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCityXZ = transformed.xz;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCityXZ;\nvarying float vCityY;\nvarying vec3 vGroundN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCityXZ = transformed.xz;\nvCityY = transformed.y;\nvGroundN = objectNormal;');
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
 varying vec2 vCityXZ;
+varying float vCityY;
+varying vec3 vGroundN;
 uniform sampler2D uGroundMask;
 uniform float uTime;
 uniform float uDay;
@@ -148,7 +161,23 @@ float gNoise(vec2 p) {
   vec2 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}`,
+}
+// fraktales Rauschen; Oktaven, die kleiner als ein Bildpunkt wären, blenden aus (kein Flimmern)
+float gFbm(vec2 p, float px) {
+  float v = 0.0;
+  float a = 0.5;
+  float sum = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float vis = 1.0 - smoothstep(0.25, 0.7, px);
+    v += a * mix(0.5, gNoise(p), vis);
+    sum += a;
+    p = mat2(1.6, 1.2, -1.2, 1.6) * p;
+    px *= 2.0;
+    a *= 0.5;
+  }
+  return v / sum;
+}
+vec3 gLin(vec3 c) { return pow(c, vec3(2.2)); }`,
       )
       .replace(
         '#include <map_fragment>',
@@ -160,12 +189,56 @@ float sharp = 1.0 - smoothstep(0.6, 1.4, mag);
 vec3 nb = (texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb + texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb
   + texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb + texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb) * 0.25;
 diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * sharp, 0.0, 1.0);
-// Wiese: Flecken in zwei Größen und feine Büschel (nur aus der Nähe, sonst flimmert es)
-float gNear = 1.0 - smoothstep(0.25, 0.8, length(fwidth(vCityXZ * 1.8)));
-float gBig = gNoise(vCityXZ * 0.09) * 0.6 + gNoise(vCityXZ * 0.33) * 0.4;
-float gFine = gNoise(vCityXZ * 1.8) * 0.6 + gNoise(vCityXZ * vec2(4.1, 3.3)) * 0.4;
-vec3 grassTint = mix(vec3(0.92, 0.97, 0.85), vec3(1.06, 1.04, 0.92), gBig);
-diffuseColor.rgb *= mix(vec3(1.0), grassTint * (0.93 + gFine * 0.14 * gNear), gMask.b);
+// ---------- Natur: Wiese, Erde, Sand und Fels statt der gezeichneten Papierfläche ----------
+{
+  vec3 src = diffuseColor.rgb;
+  float lum = dot(src, vec3(0.2126, 0.7152, 0.0722));
+  float hi = max(src.r, max(src.g, src.b));
+  float lo = min(src.r, min(src.g, src.b));
+  // Schrift (Ortsnamen) bleibt stehen: sehr dunkle Bildpunkte
+  float ink = 1.0 - smoothstep(0.05, 0.11, lum);
+  // hoch am Berg ist nichts gepflastert, auch wenn das Bild dort grau-hell ist
+  float paved = gMask.g * (1.0 - smoothstep(140.0, 175.0, vCityY));
+  float nat = (1.0 - gMask.r) * (1.0 - paved) * (1.0 - 0.6 * ink);
+  // was das Bodenbild an dieser Stelle meint
+  float isGreen = max(gMask.b, smoothstep(0.01, 0.06, src.g - max(src.r, src.b)));
+  float isSand = smoothstep(0.12, 0.25, src.r - src.b) * smoothstep(0.45, 0.6, lum) * (1.0 - isGreen) * (1.0 - smoothstep(18.0, 35.0, vCityY));
+  float isRock = smoothstep(0.08, 0.02, hi - lo) * smoothstep(0.55, 0.35, lum) * (1.0 - isGreen);
+  vec3 n = normalize(vGroundN);
+  float slope = 1.0 - n.y;
+  float px = length(fwidth(vCityXZ));
+  // Flecken großer und kleiner Ordnung
+  float macro = gFbm(vCityXZ * 0.012, px * 0.012);
+  float mid = gFbm(vCityXZ * 0.09 + 13.7, px * 0.09);
+  float fine = gFbm(vCityXZ * 0.7 + 3.1, px * 0.7);
+  float micro = gFbm(vCityXZ * vec2(3.2, 2.6) + 7.3, px * 3.2);
+  // Wiese: saftig – trocken – dunkel gemischt
+  vec3 lush = gLin(vec3(0.36, 0.43, 0.22));
+  vec3 dry = gLin(vec3(0.55, 0.53, 0.36));
+  vec3 dark = gLin(vec3(0.22, 0.29, 0.15));
+  vec3 grass = mix(lush, dry, smoothstep(0.35, 0.75, macro) * (1.0 - 0.6 * isGreen));
+  grass = mix(grass, dark, smoothstep(0.5, 0.8, mid) * 0.55);
+  grass *= 0.82 + 0.3 * fine;
+  grass *= 0.86 + 0.28 * micro;
+  // Erde in Kahlstellen
+  vec3 soil = gLin(vec3(0.42, 0.34, 0.24)) * (0.8 + 0.4 * fine);
+  float bare = smoothstep(0.62, 0.78, mid * 0.6 + micro * 0.4) * (1.0 - isGreen) * 0.6;
+  vec3 ground = mix(grass, soil, bare);
+  // Sand (Strand, Uferwege)
+  vec3 sand = gLin(vec3(0.80, 0.72, 0.55)) * (0.9 + 0.15 * fine + 0.08 * micro);
+  ground = mix(ground, sand, isSand);
+  // Fels: am Steilhang, in der Höhe und wo das Bild Fels meint – mit Schichten und Rissen
+  float strata = gNoise(vec2(dot(vCityXZ, vec2(0.05, 0.03)), vCityY * 0.45 + mid * 2.0));
+  vec3 rock = mix(gLin(vec3(0.45, 0.43, 0.40)), gLin(vec3(0.62, 0.60, 0.56)), strata);
+  rock *= 0.75 + 0.35 * fine;
+  rock *= 0.85 + 0.25 * micro;
+  float alpine = smoothstep(150.0, 215.0, vCityY + mid * 30.0);
+  float rockW = clamp(smoothstep(0.28, 0.45, slope + (mid - 0.5) * 0.25) + isRock + alpine * 0.6, 0.0, 1.0);
+  ground = mix(ground, rock, rockW);
+  // Mulden etwas dunkler, Kuppen heller (Großform)
+  ground *= 0.9 + 0.2 * macro;
+  diffuseColor.rgb = mix(src, ground, nat);
+}
 // Pflaster: versetzte Reihen, Fugen etwas dunkler, jeder Stein leicht anders
 vec2 cp = vCityXZ * vec2(0.62, 0.9);
 cp.x += mod(floor(cp.y), 2.0) * 0.5;
@@ -174,7 +247,7 @@ vec2 ce = min(cf, 1.0 - cf);
 float seam = 1.0 - smoothstep(0.04, 0.13, min(ce.x, ce.y));
 float stone = fract(sin(dot(floor(cp), vec2(12.9898, 78.233))) * 43758.5453);
 float near = 1.0 - smoothstep(0.2, 0.5, length(fwidth(cp)));
-diffuseColor.rgb *= 1.0 - gMask.g * near * (seam * 0.15 + stone * 0.06);
+diffuseColor.rgb *= 1.0 - gMask.g * (1.0 - smoothstep(140.0, 175.0, vCityY)) * near * (seam * 0.15 + stone * 0.06);
 // Wasser: langsame Dünung, hell und dunkel im Wechsel
 float swell = sin(dot(vCityXZ, vec2(0.09, 0.05)) + uTime * 1.1) + sin(dot(vCityXZ, vec2(-0.06, 0.11)) + uTime * 0.8)
   + 0.5 * sin(dot(vCityXZ, vec2(0.21, 0.17)) - uTime * 1.7);

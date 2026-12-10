@@ -12,6 +12,7 @@ import { geoOf } from '../game';
 import type { GameMap } from '../game';
 import type { CityTree } from './cityGenerator';
 import { loadShapes } from './glbShapes';
+import { CARD_KINDS, cardMaterials, cardTrees } from './treeCards';
 import type { HeightFn } from './terrain3d';
 
 /** Bis zu dieser Entfernung von der Kamera zeigen Bäume ihre feine Fassung */
@@ -46,6 +47,29 @@ function pools(map: GameMap): { leafy: Pool; conifer: Pool; rock: Pool } {
     conifer: [['fichte', 3], ['tanne', 2], ['kiefer', 1]],
     rock,
   };
+}
+
+/** Normalen über gleiche Eckpunkte mitteln (die Farben je Fläche bleiben). */
+function smoothNormals(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = src.index ? src.toNonIndexed() : src.clone();
+  g.computeVertexNormals();
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  const sum = new Map<string, THREE.Vector3>();
+  const key = (i: number) => `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
+  for (let i = 0; i < pos.count; i++) {
+    const k = key(i);
+    const v = sum.get(k) ?? new THREE.Vector3();
+    v.x += nor.getX(i);
+    v.y += nor.getY(i);
+    v.z += nor.getZ(i);
+    sum.set(k, v);
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const v = sum.get(key(i))!.clone().normalize();
+    nor.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
 }
 
 /** Fester Zufall je Ort (gleiche Stadt bei jedem Laden) */
@@ -83,10 +107,16 @@ export interface Vegetation {
 export async function buildVegetation(map: GameMap, trees: CityTree[], hf: HeightFn): Promise<Vegetation | null> {
   let shapes: Map<string, THREE.BufferGeometry>;
   try {
-    shapes = await loadShapes('vegetation');
+    // Felsen aus Blender; Bäume und Büsche als Laubkarten (treeCards.ts)
+    shapes = new Map(await loadShapes('vegetation'));
   } catch {
     return null;
   }
+  for (const [k, g] of cardTrees()) shapes.set(k, g);
+  // Felsen: glatte Normalen statt sichtbarer Dreiecksflächen
+  for (const [k, g] of shapes) if (k.startsWith('fels')) shapes.set(k, smoothNormals(g));
+  const cards = new Set(CARD_KINDS);
+  const leafMat = cardMaterials();
   const pool = pools(map);
   const plants: Plant[] = [];
   const add = (x: number, y: number, kind: string, scale: number, k: number) => {
@@ -132,8 +162,10 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   const groups: Group[] = [];
   const objects: THREE.Object3D[] = [];
   for (const [kind, list] of byKind) {
+    const isCard = cards.has(kind);
     const make = (geo: THREE.BufferGeometry) => {
-      const m = new THREE.InstancedMesh(geo, material, list.length);
+      const m = new THREE.InstancedMesh(geo, isCard ? leafMat.material : material, list.length);
+      if (isCard) m.customDepthMaterial = leafMat.depth;
       m.castShadow = true;
       m.receiveShadow = true;
       m.count = 0;

@@ -1,0 +1,413 @@
+/**
+ * Realistische Bäume aus Laubkarten: Stamm und Äste als runde, glatte Körper, die Krone aus
+ * vielen kleinen Karten mit gezeichneten Blättern (Alphatest). Die Normalen der Karten zeigen
+ * von der Kronenmitte nach außen – so liegt Licht und Schatten weich über der ganzen Krone statt
+ * auf einzelnen Dreiecken. Nadelbäume aus hängenden Zweig-Etagen.
+ *
+ * Die Blatt-, Nadel- und Rindenbilder werden einmal beim Laden auf eine Leinwand gezeichnet.
+ * Je Art gibt es eine feine (nah) und eine grobe Fassung (fern), Höhen wie die alten Modelle:
+ * Laubbäume ≈ 3,5, Nadelbäume ≈ 4,3 Einheiten (das Spiel skaliert mit dem Baumradius).
+ */
+import * as THREE from 'three';
+
+/** Zellen im Bildatlas (je 256 × 256, nebeneinander) */
+const CELL = { leaf: 0, small: 1, needle: 2, bark: 3 } as const;
+const CELLS = 4;
+
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- Bildatlas ----------
+
+function drawLeaves(g: CanvasRenderingContext2D, ox: number, count: number, len: [number, number], wid: number, seed: number) {
+  const r = rng(seed);
+  const S = 256;
+  // dunkle zuerst, helle obenauf – gibt der Blattmasse Tiefe
+  const leaves = Array.from({ length: count }, () => {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r()) * S * 0.44;
+    return { x: S / 2 + Math.cos(a) * d, y: S / 2 + Math.sin(a) * d, rot: r() * Math.PI * 2, l: len[0] + r() * (len[1] - len[0]), light: r() * 0.6 + (1 - d / (S * 0.44)) * 0.4 };
+  }).sort((p, q) => p.light - q.light);
+  for (const lf of leaves) {
+    const h = 74 + r() * 30;
+    const s = 20 + r() * 18;
+    const l = 26 + lf.light * 26;
+    g.save();
+    g.translate(ox + lf.x, lf.y);
+    g.rotate(lf.rot);
+    g.fillStyle = `hsl(${h}, ${s}%, ${l}%)`;
+    g.beginPath();
+    g.moveTo(-lf.l / 2, 0);
+    g.quadraticCurveTo(0, -wid * (lf.l / len[1]), lf.l / 2, 0);
+    g.quadraticCurveTo(0, wid * (lf.l / len[1]), -lf.l / 2, 0);
+    g.fill();
+    // Mittelrippe und eine helle Kante oben
+    g.strokeStyle = `hsla(${h}, ${s}%, ${l - 9}%, 0.7)`;
+    g.lineWidth = 0.8;
+    g.beginPath();
+    g.moveTo(-lf.l / 2, 0);
+    g.lineTo(lf.l / 2, 0);
+    g.stroke();
+    g.strokeStyle = `hsla(${h - 10}, ${s + 10}%, ${l + 16}%, 0.45)`;
+    g.beginPath();
+    g.moveTo(-lf.l / 2.4, -wid * 0.35);
+    g.quadraticCurveTo(0, -wid * 0.75, lf.l / 2.4, -wid * 0.3);
+    g.stroke();
+    g.restore();
+  }
+}
+
+function drawNeedles(g: CanvasRenderingContext2D, ox: number) {
+  const r = rng(77);
+  const S = 256;
+  // Zweig von links (Stamm) nach rechts (Spitze), mit Seitenzweigen; Nadeln quer dazu
+  const twig = (x0: number, y0: number, x1: number, y1: number, nl: number, light: number) => {
+    const n = Math.hypot(x1 - x0, y1 - y0);
+    const dx = (x1 - x0) / n;
+    const dy = (y1 - y0) / n;
+    for (let t = 0; t < n; t += 1.6) {
+      const k = 1 - (t / n) * 0.6;
+      for (const side of [-1, 1]) {
+        const px = ox + x0 + dx * t;
+        const py = y0 + dy * t;
+        const a = Math.atan2(dy, dx) + side * (0.9 + r() * 0.4);
+        const L = nl * k * (0.75 + r() * 0.5);
+        g.strokeStyle = `hsl(${128 + r() * 22}, ${28 + r() * 18}%, ${14 + light * 20 + r() * 10}%)`;
+        g.lineWidth = 1.1;
+        g.beginPath();
+        g.moveTo(px, py);
+        g.lineTo(px + Math.cos(a) * L, py + Math.sin(a) * L);
+        g.stroke();
+      }
+    }
+    g.strokeStyle = '#3b2c1e';
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(ox + x0, y0);
+    g.lineTo(ox + x1, y1);
+    g.stroke();
+  };
+  for (let layer = 0; layer < 3; layer++) {
+    const light = layer / 2;
+    const y = S / 2 + (r() - 0.5) * 30;
+    twig(6, y, S - 10, y + (r() - 0.5) * 20, 22 - layer * 3, light);
+    for (let i = 0; i < 7; i++) {
+      const x = 30 + i * 30 + r() * 10;
+      const side = i % 2 ? -1 : 1;
+      twig(x, y, x + 50 + r() * 30, y + side * (40 + r() * 40), 14, light);
+    }
+  }
+}
+
+function drawBark(g: CanvasRenderingContext2D, ox: number) {
+  const r = rng(13);
+  const S = 256;
+  g.fillStyle = '#b3a493';
+  g.fillRect(ox, 0, S, S);
+  for (let i = 0; i < 260; i++) {
+    const x = ox + r() * S;
+    const y = r() * S;
+    const l = 14 + r() * 40;
+    g.strokeStyle = r() < 0.5 ? `rgba(40,28,18,${0.3 + r() * 0.4})` : `rgba(160,140,115,${0.15 + r() * 0.25})`;
+    g.lineWidth = 1 + r() * 2.5;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (r() - 0.5) * 4, y + l);
+    g.stroke();
+  }
+}
+
+let atlas: THREE.Texture | null = null;
+
+/** Der gemeinsame Bildatlas (einmal gezeichnet). */
+export function treeAtlas(maxAniso = 4): THREE.Texture {
+  if (atlas) return atlas;
+  const c = document.createElement('canvas');
+  c.width = 256 * CELLS;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  drawLeaves(g, 256 * CELL.leaf, 230, [16, 30], 8, 1);
+  drawLeaves(g, 256 * CELL.small, 360, [10, 18], 5, 2);
+  drawNeedles(g, 256 * CELL.needle);
+  drawBark(g, 256 * CELL.bark);
+  // Durchsichtige Bildpunkte bekommen die Durchschnittsfarbe ihrer Zelle – sonst entsteht beim
+  // Verkleinern (Mipmaps) ein dunkler Saum um jedes Blatt
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  for (let cell = 0; cell < CELLS; cell++) {
+    let r = 0, gg = 0, b = 0, n = 0;
+    for (let y = 0; y < 256; y++) {
+      for (let x = cell * 256; x < cell * 256 + 256; x++) {
+        const o = (y * c.width + x) * 4;
+        if (d[o + 3] > 200) {
+          r += d[o];
+          gg += d[o + 1];
+          b += d[o + 2];
+          n++;
+        }
+      }
+    }
+    if (!n) continue;
+    for (let y = 0; y < 256; y++) {
+      for (let x = cell * 256; x < cell * 256 + 256; x++) {
+        const o = (y * c.width + x) * 4;
+        if (d[o + 3] < 128) {
+          d[o] = r / n;
+          d[o + 1] = gg / n;
+          d[o + 2] = b / n;
+        }
+      }
+    }
+  }
+  const t = new THREE.DataTexture(d, c.width, c.height, THREE.RGBAFormat);
+  t.needsUpdate = true;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  atlas = t;
+  return t;
+}
+
+// ---------- Geometrie ----------
+
+class Geo {
+  pos: number[] = [];
+  nor: number[] = [];
+  uv: number[] = [];
+  col: number[] = [];
+  idx: number[] = [];
+
+  vert(p: THREE.Vector3, n: THREE.Vector3, u: number, v: number, c: THREE.Color) {
+    this.pos.push(p.x, p.y, p.z);
+    this.nor.push(n.x, n.y, n.z);
+    this.uv.push(u, v);
+    this.col.push(c.r, c.g, c.b);
+    return this.pos.length / 3 - 1;
+  }
+
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+const cellU = (cell: number, u: number) => (cell + 0.02 + u * 0.96) / CELLS;
+const cellV = (v: number) => 0.02 + v * 0.96;
+
+/** Runder, sich verjüngender Ast/Stamm von a nach b (Rinde aus dem Atlas, glatte Normalen). */
+function limb(G: Geo, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sides: number, col: THREE.Color) {
+  const d = b.clone().sub(a);
+  const len = d.length();
+  d.normalize();
+  const ref = Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const s = new THREE.Vector3().crossVectors(d, ref).normalize();
+  const t = new THREE.Vector3().crossVectors(s, d).normalize();
+  const base = G.pos.length / 3;
+  const dark = col.clone().multiplyScalar(0.7);
+  for (let ring = 0; ring < 2; ring++) {
+    const c = ring ? b : a;
+    const r = ring ? r1 : r0;
+    for (let i = 0; i <= sides; i++) {
+      const ang = (i / sides) * Math.PI * 2;
+      const n = s.clone().multiplyScalar(Math.cos(ang)).add(t.clone().multiplyScalar(Math.sin(ang)));
+      G.vert(c.clone().add(n.clone().multiplyScalar(r)), n, cellU(CELL.bark, i / sides), cellV(ring ? Math.min(1, len / 1.5) : 0), ring ? col : dark);
+    }
+  }
+  const row = sides + 1;
+  for (let i = 0; i < sides; i++) G.idx.push(base + i, base + i + 1, base + row + i + 1, base + i, base + row + i + 1, base + row + i);
+}
+
+interface CardOpts {
+  cell: number;
+  center: THREE.Vector3;
+  size: number;
+  /** Normale der Karte (wohin sie schaut); zufällig, wenn nicht gesetzt */
+  facing?: THREE.Vector3;
+  /** Richtung der Kartenlänge (für Zweige) */
+  along?: THREE.Vector3;
+  aspect?: number;
+  /** Mitte der Krone – die Ecken-Normalen zeigen von hier weg */
+  crown: THREE.Vector3;
+  color: THREE.Color;
+}
+
+function card(G: Geo, o: CardOpts, r: () => number) {
+  let u: THREE.Vector3;
+  let v: THREE.Vector3;
+  if (o.along) {
+    u = o.along.clone().normalize();
+    const side = new THREE.Vector3().crossVectors(u, new THREE.Vector3(0, 1, 0));
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+    v = side.normalize().applyAxisAngle(u, (r() - 0.5) * 0.6);
+  } else {
+    const f = (o.facing ?? new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5)).clone().normalize();
+    const ref = Math.abs(f.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    u = new THREE.Vector3().crossVectors(f, ref).normalize();
+    v = new THREE.Vector3().crossVectors(f, u).normalize();
+    const a = r() * Math.PI * 2;
+    const cu = u.clone().multiplyScalar(Math.cos(a)).add(v.clone().multiplyScalar(Math.sin(a)));
+    v = new THREE.Vector3().crossVectors(f, cu).normalize();
+    u = cu;
+  }
+  const w = o.size * (o.aspect ?? 1);
+  const h = o.size;
+  const base = G.pos.length / 3;
+  const corners: [number, number][] = o.along ? [[0, -0.5], [1, -0.5], [1, 0.5], [0, 0.5]] : [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+  const uvs: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  corners.forEach(([cu, cv], i) => {
+    const p = o.center.clone().add(u.clone().multiplyScalar(cu * w)).add(v.clone().multiplyScalar(cv * h));
+    // weiche Kronen-Normale: von der Kronenmitte nach außen, etwas nach oben gezogen
+    const n = p.clone().sub(o.crown).normalize().add(new THREE.Vector3(0, 0.35, 0)).normalize();
+    G.vert(p, n, cellU(o.cell, uvs[i][0]), cellV(uvs[i][1]), o.color);
+  });
+  G.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+
+interface Species {
+  kind: 'broad' | 'conifer' | 'pine' | 'bush';
+  height: number;
+  /** Krone: Mitte (Höhe), Halbachsen */
+  crownY: number;
+  crownR: [number, number];
+  leaf: number;
+  tint: string;
+  bark: string;
+  trunkR: number;
+  /** Teilkronen (Laubbäume) */
+  clusters: number;
+  lean?: number;
+}
+
+const SPECIES: Record<string, Species> = {
+  eiche: { kind: 'broad', height: 3.6, crownY: 2.45, crownR: [1.35, 1.0], leaf: CELL.leaf, tint: '#e6f0c8', bark: '#8a7360', trunkR: 0.16, clusters: 7 },
+  linde: { kind: 'broad', height: 3.8, crownY: 2.5, crownR: [1.05, 1.25], leaf: CELL.leaf, tint: '#f2f7c8', bark: '#7d6a5a', trunkR: 0.14, clusters: 6 },
+  ahorn: { kind: 'broad', height: 3.5, crownY: 2.35, crownR: [1.25, 1.05], leaf: CELL.leaf, tint: '#f4ecc0', bark: '#857565', trunkR: 0.14, clusters: 6 },
+  obstbaum: { kind: 'broad', height: 2.7, crownY: 1.8, crownR: [1.1, 0.8], leaf: CELL.small, tint: '#eef6cc', bark: '#7a6450', trunkR: 0.12, clusters: 5 },
+  birke: { kind: 'broad', height: 3.9, crownY: 2.7, crownR: [0.75, 1.15], leaf: CELL.small, tint: '#fbffc8', bark: '#e9e4da', trunkR: 0.09, clusters: 5 },
+  fichte: { kind: 'conifer', height: 4.4, crownY: 0, crownR: [1.05, 0], leaf: CELL.needle, tint: '#c2d2c4', bark: '#6a5040', trunkR: 0.11, clusters: 0 },
+  tanne: { kind: 'conifer', height: 4.2, crownY: 0, crownR: [1.2, 0], leaf: CELL.needle, tint: '#bccdbf', bark: '#6f5747', trunkR: 0.12, clusters: 0 },
+  kiefer: { kind: 'pine', height: 4.3, crownY: 3.5, crownR: [1.0, 0.6], leaf: CELL.needle, tint: '#e6efd4', bark: '#9a6a48', trunkR: 0.11, clusters: 5 },
+  windkiefer: { kind: 'pine', height: 3.6, crownY: 2.9, crownR: [1.2, 0.5], leaf: CELL.needle, tint: '#e0ead0', bark: '#946646', trunkR: 0.12, clusters: 4, lean: 0.35 },
+  busch: { kind: 'bush', height: 1.2, crownY: 0.55, crownR: [1.0, 0.65], leaf: CELL.leaf, tint: '#e2ecc0', bark: '#6b5240', trunkR: 0, clusters: 3 },
+  busch2: { kind: 'bush', height: 1.0, crownY: 0.5, crownR: [0.9, 0.55], leaf: CELL.small, tint: '#eef3c4', bark: '#6b5240', trunkR: 0, clusters: 3 },
+};
+
+export const CARD_KINDS = Object.keys(SPECIES);
+
+function buildTree(name: string, sp: Species, fine: boolean): THREE.BufferGeometry {
+  const G = new Geo();
+  const r = rng([...name].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) + (fine ? 1 : 2));
+  const bark = new THREE.Color(sp.bark);
+  const tint = new THREE.Color(sp.tint);
+  const sides = fine ? 7 : 4;
+  const shade = (p: THREE.Vector3, crown: THREE.Vector3, ry: number) => {
+    // unten und innen dunkler (Eigenschatten der Krone), oben hell
+    const up = THREE.MathUtils.clamp((p.y - (crown.y - ry)) / (2 * ry), 0, 1);
+    return tint.clone().multiplyScalar(0.62 + 0.45 * up);
+  };
+
+  if (sp.kind === 'conifer') {
+    limb(G, new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(0, sp.height, 0), sp.trunkR, 0.02, sides, bark);
+    const tiers = fine ? 11 : 6;
+    const crown = new THREE.Vector3(0, sp.height * 0.45, 0);
+    for (let k = 0; k < tiers; k++) {
+      const t = k / tiers;
+      const y = 0.55 + t * (sp.height - 0.75);
+      const R = sp.crownR[0] * (1 - t) ** 0.95 + 0.12;
+      const n = fine ? 7 : 4;
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (k % 2) * 0.5) / n) * Math.PI * 2 + r() * 0.4;
+        const dir = new THREE.Vector3(Math.cos(a), -0.35 - r() * 0.2, Math.sin(a));
+        const len = R * (0.9 + r() * 0.25);
+        const c = tint.clone().multiplyScalar(0.48 + 0.6 * t + r() * 0.12);
+        card(G, { cell: sp.leaf, center: new THREE.Vector3(0, y, 0), along: dir.clone().normalize().multiplyScalar(len), size: len * 0.85, aspect: len / (len * 0.85), crown, color: c }, r);
+      }
+    }
+    // Spitze
+    card(G, { cell: sp.leaf, center: new THREE.Vector3(0, sp.height - 0.5, 0), along: new THREE.Vector3(0, 0.7, 0), size: 0.35, aspect: 2, crown, color: tint.clone().multiplyScalar(1.05) }, r);
+    return G.build();
+  }
+
+  const lean = sp.lean ?? 0;
+  const crown = new THREE.Vector3(lean * 1.2, sp.crownY, 0);
+  if (sp.kind !== 'bush') {
+    // Stamm leicht gebogen, dazu Hauptäste zu den Teilkronen
+    const mid = new THREE.Vector3(lean * 0.4 + (r() - 0.5) * 0.08, sp.crownY * 0.6, (r() - 0.5) * 0.08);
+    const top = new THREE.Vector3(crown.x, sp.crownY + sp.crownR[1] * 0.3, 0);
+    limb(G, new THREE.Vector3(0, -0.2, 0), mid, sp.trunkR, sp.trunkR * 0.8, sides, bark);
+    limb(G, mid, top, sp.trunkR * 0.8, sp.trunkR * 0.35, sides, bark);
+    if (sp.bark === '#e9e4da') {
+      // Birke: dunkle Querstreifen als kleine Ringe
+      for (let i = 0; i < (fine ? 5 : 0); i++) {
+        const y = 0.3 + i * 0.4;
+        limb(G, new THREE.Vector3(0, y, 0), new THREE.Vector3(0, y + 0.06, 0), sp.trunkR * 1.06, sp.trunkR * 1.05, sides, new THREE.Color('#3a3430'));
+      }
+    }
+  }
+  const ry = sp.crownR[1];
+  // Teilkronen gleichmäßig um die Mitte, etwas zufällig
+  const blobs: { c: THREE.Vector3; r: number }[] = [{ c: crown.clone(), r: Math.min(sp.crownR[0], ry) * 0.75 }];
+  for (let i = 0; i < sp.clusters; i++) {
+    const a = (i / sp.clusters) * Math.PI * 2 + r() * 0.6;
+    const up = (r() - 0.35) * ry * 0.9;
+    const d = sp.crownR[0] * (0.45 + r() * 0.25);
+    blobs.push({ c: crown.clone().add(new THREE.Vector3(Math.cos(a) * d, up, Math.sin(a) * d)), r: sp.crownR[0] * (0.45 + r() * 0.2) });
+  }
+  if (sp.kind !== 'bush') {
+    for (const b of blobs.slice(1)) {
+      const from = new THREE.Vector3(crown.x * 0.7, sp.crownY - ry * 0.35 + r() * 0.3, 0);
+      limb(G, from, b.c.clone().lerp(from, 0.35), sp.trunkR * 0.45, sp.trunkR * 0.15, fine ? 5 : 3, bark);
+    }
+  }
+  const perBlob = fine ? (sp.kind === 'pine' ? 12 : 14) : 3;
+  const size = fine ? 0.95 : 1.7;
+  for (const b of blobs) {
+    for (let i = 0; i < perBlob; i++) {
+      // Punkt eher außen in der Teilkrone (innen sieht man ohnehin nichts)
+      const dir = new THREE.Vector3(r() - 0.5, (r() - 0.5) * 0.8, r() - 0.5).normalize();
+      const p = b.c.clone().add(dir.multiplyScalar(b.r * (0.45 + 0.55 * Math.sqrt(r()))));
+      const facing = p.clone().sub(crown).normalize().add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(1.4));
+      const s = size * (sp.kind === 'pine' ? 0.9 : 1) * (0.8 + r() * 0.4) * (b.r / (sp.crownR[0] * 0.55));
+      card(G, { cell: sp.leaf, center: p, size: s, facing, crown, color: shade(p, crown, ry).multiplyScalar(0.92 + r() * 0.16) }, r);
+    }
+  }
+  return G.build();
+}
+
+/** Alle Kartenbäume: `<art>_hi` und `<art>_lo`. */
+export function cardTrees(): Map<string, THREE.BufferGeometry> {
+  const out = new Map<string, THREE.BufferGeometry>();
+  for (const [name, sp] of Object.entries(SPECIES)) {
+    out.set(`${name}_hi`, buildTree(name, sp, true));
+    out.set(`${name}_lo`, buildTree(name, sp, false));
+  }
+  return out;
+}
+
+/** Material für alle Kartenbäume (Blätter mit Alphatest, beidseitig) und dazu der Schattenwurf. */
+export function cardMaterials(maxAniso = 4): { material: THREE.MeshLambertMaterial; depth: THREE.MeshDepthMaterial } {
+  const map = treeAtlas(maxAniso);
+  const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+  // Rückseiten nicht umdrehen: die Kronen-Normale gilt für beide Seiten einer Karte
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;');
+  };
+  material.customProgramCacheKey = () => 'tree-cards';
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 });
+  return { material, depth };
+}

@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 18:35
-Status: FREI
+Zuletzt aktiv: 2026-12-10 18:54
+Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -37,6 +37,7 @@ Status: FREI
 - [x] Wahrzeichen 3. Runde (tools/blender/wahrzeichen3.py): Burg (Burgberg Nebelhafen, Burg Felsenstein; ersetzt die einfache Burg aus city3d.castle), Burgruine, Kloster, Strandbad, Fischerhafen mit Kutter
 - [x] Kleinkram 1. Stufe (tools/blender/props.py → props.glb, src/ui/props3d.ts): Grabsteine/Kreuze/Grabplatten auf allen Friedhöfen, Marktstände (ersetzen die Buden-Klötze), Parkbänke am Parkrand (in dichten Parks kaum sichtbar)
 - [x] Häuser Stufe 2, Teil 1: Feinmuster im Shader (houseDetail in city3d.ts, Attribut aSurf): Dachziegelreihen, Backstein mit Fugen, Sockelquader, fleckiger Putz, Kies auf Flachdächern
+- [x] Realismus 1. Stufe (Wunsch 2026-12-10: „hyperrealistisch“, weg vom Dreiecks-Look): Boden-Shader ersetzt die Papierfläche durch Wiese/Erde/Sand/Fels (fbm-Rauschen, Fels nach Hangneigung und Höhe), Ortsnamen ohne Papier-Hof; Bäume und Büsche als Laubkarten mit gezeichnetem Blatt-/Nadel-/Rindenatlas (src/ui/treeCards.ts, prozedural statt Blender – schneller anzupassen), Felsen mit glatten Normalen. Messung Übersicht Felsenburg: ~1 Mio. Dreiecke inkl. Schatten, 132 Zeichenaufrufe
 - [ ] Offen bei Wahrzeichen: Rennbahn-Tribüne, Containerhafen-Container, Moor-Steg, Felswände (fels)
 - [ ] Kleinteile (Laternen, Bänke, Boote, Brücken, Kaimauern, Marktstände, Zäune)
 - [ ] Materialien & Licht
@@ -54,6 +55,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 (keine)
 
 ## Protokoll
+- 2026-12-10 22:10: Realismus Stufe 1 (Boden, Bäume, Felsen). Bilder real-*.jpg. Offen: Häuser/Straßen noch im Modellstil – Frage an Nutzer, ob alles realistisch werden soll (Himmel, Licht, Hausfassaden).
 - 2026-12-10 21:25: Parks im 3D-Modus gelichtet (Hälfte der Parkbäume entfällt, Stadtplan unverändert).
 - 2026-12-10 21:10: Häuser-Feinmuster eingebaut, nah und mittel geprüft (kein Flimmern). Bilder nachher-haeuser-ziegel.jpg, nachher-felsenburg-markt.jpg.
 - 2026-12-10 20:45: Kleinkram eingebaut, Friedhof (Nebelinsel) und Markt (Felsenburg) geprüft. Parks in Felsenburg/Nebelinsel sind dichter Wald – Bänke dort verdeckt; Idee: Lichtungen/Wege im Park freihalten.
@@ -66,4 +68,4 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Häuser Stufe 2, Teil 2 (Regenrinnen/Fallrohre, Blumenkästen) oder Vegetation Stufe 2 (Schilf am Wasser, Hecken, Felder). Danach Licht und Leistungsprüfung am Tablet.
+Realismus Stufe 2 je nach Antwort: Licht (Himmel/Nebel/Farbstimmung), Gras-Halme in der Nähe, Hecken, Schilf; Häuserfassaden realistischer. Leistung am Tablet prüfen lassen.
