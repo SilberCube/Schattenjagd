@@ -200,6 +200,9 @@ export class VehicleKit {
   private box = new THREE.BoxGeometry(1, 1, 1);
   private hull: THREE.ExtrudeGeometry;
   private night = -1;
+  /** Scheinwerferlicht auf dem Gleis vor der Tram (nachts) */
+  private beamGeo = new THREE.PlaneGeometry(15, 8).rotateX(-Math.PI / 2);
+  private beamMat = new THREE.MeshBasicMaterial({ map: beamCanvas(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   constructor() {
     for (const file of ['tram', 'fahrzeuge'])
@@ -231,6 +234,7 @@ export class VehicleKit {
     this.night = k;
     this.glass.color.set('#3d4450').lerp(new THREE.Color('#ffd27a'), k);
     this.tramGlass.emissive.set('#ffc46a').multiplyScalar(k * 0.95);
+    this.beamMat.opacity = Math.min(1, k * 1.1);
   }
 
   /** Grafikstufe: auf Stufe 0 fahren die einfachen Formen. */
@@ -340,7 +344,17 @@ export class VehicleKit {
       );
       if (stripe) simple.add(this.part(stripe, 16, 1.1, 4.2, 0, 8.1));
       g.add(simple);
-      const parts: TramParts = { kind, simple, fine: null, bogies: [], wheels: [], accent, lastS: NaN, lastT: 0, roll: 0 };
+      // Scheinwerferkegel vorn und hinten; poseTram zeigt nur den in Fahrtrichtung
+      const beams = [1, -1].map((side) => {
+        const b = new THREE.Mesh(this.beamGeo, this.beamMat);
+        b.position.set(side * 19, 0.35, 0);
+        if (side < 0) b.rotation.y = Math.PI;
+        b.renderOrder = 2;
+        b.visible = side > 0;
+        g.add(b);
+        return b;
+      });
+      const parts: TramParts = { kind, simple, fine: null, bogies: [], wheels: [], accent, lastS: NaN, lastT: 0, roll: 0, beams, dir: 1 };
       g.userData.tram = parts;
       g.userData.lod = parts;
       this.models.add(g);
@@ -426,6 +440,9 @@ interface TramParts extends LodParts {
   lastS: number;
   lastT: number;
   roll: number;
+  /** Scheinwerferlicht vorn (+x) und hinten, und die zuletzt gefahrene Richtung */
+  beams?: THREE.Mesh[];
+  dir?: number;
 }
 
 function showDetail(g: THREE.Group, q: number) {
@@ -483,6 +500,13 @@ export function poseTram(obj: THREE.Object3D, pts: THREE.Vector3[], cum: number[
   const speed = Math.min(1, Math.abs(moved) / dt / 0.014);
   const target = Math.max(-0.05, Math.min(0.05, bend * 3.2 * speed));
   t.roll += (target - t.roll) * (1 - Math.exp(-dt / 260));
+  // Zweirichtungswagen: Licht immer vorn in Fahrtrichtung (beim Halten die letzte Richtung)
+  if (Math.abs(moved) > 1e-3) t.dir = Math.sign(moved);
+  // (tagsüber ist das Licht durchsichtig, siehe setNight)
+  if (t.beams) {
+    t.beams[0].visible = (t.dir ?? 1) > 0;
+    t.beams[1].visible = (t.dir ?? 1) < 0;
+  }
   obj.rotation.set(t.roll, yaw, pitch, 'YZX');
   if (t.fine?.visible) {
     // an scharfen Gleisknicken nicht weiter als ein echtes Drehgestell (gut 20°)
@@ -492,6 +516,24 @@ export function poseTram(obj: THREE.Object3D, pts: THREE.Vector3[], cum: number[
     for (const w of t.wheels) w.rotation.z -= moved / TRAM_WHEEL;
   }
   return true;
+}
+
+/** Lichtkegel eines Scheinwerfers auf dem Boden: länglich, nahe der Tram am hellsten. */
+function beamCanvas(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  // Mittelpunkt des Verlaufs am tramseitigen Rand (u = 0 liegt bei -x, also zur Tram hin)
+  const grad = g.createRadialGradient(8, 32, 0, 8, 32, 120);
+  grad.addColorStop(0, 'rgba(255,236,190,0.85)');
+  grad.addColorStop(0.4, 'rgba(255,222,160,0.35)');
+  grad.addColorStop(1, 'rgba(255,210,140,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 /** Richtung (x, z) → Drehung um die Hochachse, so dass +x in Fahrtrichtung zeigt. */
