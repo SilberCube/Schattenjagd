@@ -41,11 +41,12 @@ async function loadSvg(svg: string): Promise<HTMLImageElement> {
 }
 
 /** Auflösung der Bodenmaske: ein Bildpunkt je so vielen Karteneinheiten */
-const MASK_STEP = 2;
+const MASK_STEP = 1;
 
 /**
  * Bodenmaske aus dem noch bunten Stadtbild: Rot = Wasser (See, Fluss, Meer, Brunnen),
- * Grün = gepflasterter Boden (Plätze, Gehwege, Höfe – alles Papierfarbene, kein Gras).
+ * Grün = gepflasterter Boden (Plätze, Gehwege, Höfe – alles Papierfarbene, kein Gras),
+ * Blau = Wiese und Park (bekommt aus der Nähe Grasbüschel).
  */
 function groundMask(px: ImageData, map: GameMap): HTMLCanvasElement {
   const mw = Math.ceil(map.width / MASK_STEP);
@@ -62,6 +63,7 @@ function groundMask(px: ImageData, map: GameMap): HTMLCanvasElement {
     for (let x = 0; x < mw; x++) {
       let wet = 0;
       let paved = 0;
+      let grass = 0;
       for (const oy of offs) {
         for (const ox of offs) {
           const sx = Math.min(width - 1, Math.floor(((x + ox) / mw) * width));
@@ -70,11 +72,13 @@ function groundMask(px: ImageData, map: GameMap): HTMLCanvasElement {
           const r = data[i], g = data[i + 1], b = data[i + 2];
           if (b > r + 60 && b > 150 && g > r) wet++;
           else if (Math.max(r, g, b) - Math.min(r, g, b) < 30 && Math.max(r, g, b) > 180) paved++;
+          else if (g > r + 18 && g > b + 25) grass++;
         }
       }
       const o = (y * mw + x) * 4;
       img.data[o] = wet * 63.75;
       img.data[o + 1] = paved * 63.75;
+      img.data[o + 2] = grass * 63.75;
       img.data[o + 3] = 255;
     }
   }
@@ -112,6 +116,8 @@ interface GroundUniforms {
   uTime: { value: number };
   uDay: { value: number };
   uGroundMask: { value: THREE.Texture };
+  /** Größe eines Bildpunkts des Bodenbilds in UV */
+  uTexel: { value: THREE.Vector2 };
 }
 
 /**
@@ -128,12 +134,37 @@ function groundDetail(mat: THREE.MeshLambertMaterial, u: GroundUniforms) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec2 vCityXZ;\nuniform sampler2D uGroundMask;\nuniform float uTime;\nuniform float uDay;',
+        `#include <common>
+varying vec2 vCityXZ;
+uniform sampler2D uGroundMask;
+uniform float uTime;
+uniform float uDay;
+uniform vec2 uTexel;
+// weiches Wertrauschen (für Gras, ohne sichtbares Raster)
+float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`,
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
 vec4 gMask = texture2D(uGroundMask, vMapUv);
+// Nachschärfen, solange ein Bildpunkt des Bodenbilds größer ist als ein Bildschirmpunkt
+float mag = length(fwidth(vMapUv / uTexel));
+float sharp = 1.0 - smoothstep(0.6, 1.4, mag);
+vec3 nb = (texture2D(map, vMapUv + vec2(uTexel.x, 0.0)).rgb + texture2D(map, vMapUv - vec2(uTexel.x, 0.0)).rgb
+  + texture2D(map, vMapUv + vec2(0.0, uTexel.y)).rgb + texture2D(map, vMapUv - vec2(0.0, uTexel.y)).rgb) * 0.25;
+diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * sharp, 0.0, 1.0);
+// Wiese: Flecken in zwei Größen und feine Büschel (nur aus der Nähe, sonst flimmert es)
+float gNear = 1.0 - smoothstep(0.25, 0.8, length(fwidth(vCityXZ * 1.8)));
+float gBig = gNoise(vCityXZ * 0.09) * 0.6 + gNoise(vCityXZ * 0.33) * 0.4;
+float gFine = gNoise(vCityXZ * 1.8) * 0.6 + gNoise(vCityXZ * vec2(4.1, 3.3)) * 0.4;
+vec3 grassTint = mix(vec3(0.92, 0.97, 0.85), vec3(1.06, 1.04, 0.92), gBig);
+diffuseColor.rgb *= mix(vec3(1.0), grassTint * (0.93 + gFine * 0.14 * gNear), gMask.b);
 // Pflaster: versetzte Reihen, Fugen etwas dunkler, jeder Stein leicht anders
 vec2 cp = vCityXZ * vec2(0.62, 0.9);
 cp.x += mod(floor(cp.y), 2.0) * 0.5;
@@ -960,7 +991,12 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   const { canvas, mask } = await groundCanvas(map, scale, parts);
   const maskTex = new THREE.CanvasTexture(mask);
   maskTex.colorSpace = THREE.NoColorSpace;
-  const groundU: GroundUniforms = { uTime: { value: 0 }, uDay: { value: 1 }, uGroundMask: { value: maskTex } };
+  const groundU: GroundUniforms = {
+    uTime: { value: 0 },
+    uDay: { value: 1 },
+    uGroundMask: { value: maskTex },
+    uTexel: { value: new THREE.Vector2(1 / canvas.width, 1 / canvas.height) },
+  };
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = anisotropy;
