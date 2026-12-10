@@ -18,6 +18,7 @@ import { TransitLayer } from './TransitLayer';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
 import { buildLandmarks, cleared } from './landmarks3d';
+import { buildVegetation } from './vegetation3d';
 import { heightOf, isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
 
@@ -882,8 +883,8 @@ export interface City3D {
   chimneys: THREE.Vector3[];
   /** 0 = heller Tag … 1 = tiefe Nacht (Fenster, Laternen, Leuchtturm) */
   setLight(k: number): void;
-  /** In jedem Bild: Lichter, die an- und ausgehen, kreisender Leuchtturm */
-  tick(now: number): void;
+  /** In jedem Bild: Lichter, die an- und ausgehen, kreisender Leuchtturm; Kameraort für die Baumfassungen */
+  tick(now: number, camera?: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -945,7 +946,9 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   // Jedes zwölfte Haus mit Satteldach raucht aus seinem Schornstein
   const houses = buildingsMesh(parts.boxes, hf);
   const chimneys = [...houses.smoke, ...marks.smoke];
-  group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...treeMeshes(parts.trees, hf), ...transitMeshes(map, hf));
+  // Bäume aus Blender; lädt die Datei nicht, die einfachen Formen
+  const plants = await buildVegetation(map, parts.trees, hf);
+  group.add(ground, slab, houses.mesh, windows.mesh, ...lamps.objects, ...(plants?.objects ?? treeMeshes(parts.trees, hf)), ...transitMeshes(map, hf));
   if (!flat) group.add(skirt(map, hf));
   const fort = castle(map, hf);
   if (fort) group.add(fort);
@@ -969,7 +972,8 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
       lamps.setLight(k);
       tower?.setLight(k);
     },
-    tick(now: number) {
+    tick(now: number, camera?: THREE.Vector3) {
+      if (camera) plants?.update(camera, now);
       groundU.uTime.value = (now / 1000) % 3600;
       windows.tick(now);
       marks.tick(now);

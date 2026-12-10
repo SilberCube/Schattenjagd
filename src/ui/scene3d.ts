@@ -1370,7 +1370,7 @@ export class Scene3D {
       const flash = this.weather.tick(now, this.controls.target);
       this.hemi.intensity = this.hemiBase + flash * 3.5;
     }
-    this.city?.tick(now);
+    this.city?.tick(now, this.camera.position);
 
     // Auftauchen des Schattens: erst wenn alle stehen und niemand gerade die Kamera hält
     if (this.pendingSpot && !walking && p && !p.paused && p.spotlight?.show && !this.userMoving && !this.showing) {
