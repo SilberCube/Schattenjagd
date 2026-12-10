@@ -265,6 +265,54 @@ export function metroEntrances(map: GameMap): { spots: Spot[]; clears: Props['cl
   return { spots, clears };
 }
 
+/** Berührt die Grundfläche eines Generator-Hauses (als Kreis genähert) eines der Rechtecke? */
+export function boxTouches(rects: Props['clears'], b: CityBox): boolean {
+  const r = Math.hypot(b.w, b.d) * 0.45;
+  return rects.some(([x0, y0, x1, y1]) => Math.hypot(b.cx - Math.max(x0, Math.min(x1, b.cx)), b.cy - Math.max(y0, Math.min(y1, b.cy))) < r);
+}
+
+/**
+ * Wartehäuschen an den Tram-Haltestellen: neben dem Gleis kurz hinter dem Kreuzungsplatz, auf der
+ * Seite, wo keine andere Straße abgeht; offen zum Gleis. `taken`: schon belegte Plätze (Metro-Abgänge).
+ */
+export function tramShelters(map: GameMap, taken: Spot[] = [], boxes: CityBox[] = []): { spots: Spot[]; clears: Props['clears'] } {
+  const pos = new Map(map.nodes.map((n) => [n.id, n]));
+  const spots: Spot[] = [];
+  const clears: Props['clears'] = [];
+  const stops = new Set((map.lines ?? []).filter((l) => l.transport === 'tram').flatMap((l) => l.stops));
+  const wrap = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  for (const id of stops) {
+    const n = pos.get(id);
+    if (!n) continue;
+    const leave = (e: GameMap['edges'][number]) => {
+      const p = at(curveOf(e, pos, map), e.a === id ? 0.12 : 0.88);
+      return Math.atan2(p.y - n.y, p.x - n.x);
+    };
+    const mine = map.edges.filter((e) => e.a === id || e.b === id);
+    const all = mine.filter((e) => e.transport === 'rad' || e.transport === 'tram').map(leave);
+    let best: { x: number; y: number; rot: number; score: number } | null = null;
+    for (const d of mine.filter((e) => e.transport === 'tram').map(leave)) {
+      for (const side of [1, -1]) {
+        const nx = -Math.sin(d) * side;
+        const ny = Math.cos(d) * side;
+        const x = n.x + Math.cos(d) * 15 + nx * 9.5;
+        const y = n.y + Math.sin(d) * 15 + ny * 9.5;
+        const a = Math.atan2(y - n.y, x - n.x);
+        const score = Math.min(...all.map((b) => wrap(a - b)));
+        if (score < 0.3 || taken.some((t) => Math.hypot(t.x - x, t.y - y) < 14)) continue;
+        // kein Haus abreißen: Plätze, an denen ein Haus steht, entfallen
+        const rect: [number, number, number, number] = [x - 4, y - 4, x + 4, y + 4];
+        if (boxes.some((b) => Math.hypot(b.cx - x, b.cy - y) < 40 && boxTouches([rect], b))) continue;
+        if (!best || score > best.score) best = { x, y, rot: Math.atan2(-nx, -ny), score };
+      }
+    }
+    if (!best) continue;
+    spots.push({ kind: 'wartehaeuschen', x: best.x, y: best.y, rot: best.rot });
+    clears.push([best.x - 4, best.y - 4, best.x + 4, best.y + 4]);
+  }
+  return { spots, clears };
+}
+
 export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
@@ -273,6 +321,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...cont.spots);
   const metro = metroEntrances(map);
   spots.push(...metro.spots);
+  const shelters = tramShelters(map, metro.spots, boxes);
+  spots.push(...shelters.spots);
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
@@ -326,14 +376,15 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   }
   // Marktstände nur, wenn sie auch geladen sind – sonst bleiben die Buden stehen
   const stallsLoaded = STALLS.some((k) => byKind.has(k));
+  const free = [...(byKind.has('metro_eingang') ? metro.clears : []), ...(byKind.has('wartehaeuschen') ? shelters.clears : [])];
   return {
     objects,
-    clears: [...(stallsLoaded ? clears : []), ...(byKind.has('metro_eingang') ? metro.clears : [])],
-    treeClears: byKind.has('metro_eingang') ? metro.clears : [],
+    clears: [...(stallsLoaded ? clears : []), ...free],
+    treeClears: free,
     replaced: byKind.has('container') ? cont.replaced : new Set(),
     setDetail(level: number) {
       // Container ersetzen Klötze und bleiben daher auch in Stufe 0 stehen
-      for (const o of objects) o.visible = level > 0 || o.name === 'props-container' || o.name === 'props-metro_eingang';
+      for (const o of objects) o.visible = level > 0 || o.name === 'props-container' || o.name === 'props-metro_eingang' || o.name === 'props-wartehaeuschen';
     },
   };
 }

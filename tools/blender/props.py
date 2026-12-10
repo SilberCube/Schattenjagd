@@ -387,6 +387,50 @@ def metro_eingang():
     return P.finish()
 
 
+H_GREEN = '#2f9a55'
+H_YELLOW = '#f2c230'
+SHELTER_GLASS = '#a9c3cf'
+
+
+def wartehaeuschen():
+    """Tram-Wartehäuschen: Stahlrahmen, Glasrückwand und -seiten, Flachdach, Bank, daneben ein
+    Haltestellenschild (grünes H auf gelbem Grund). Vorderseite (-Y) offen zum Gleis."""
+    P = Part('wartehaeuschen')
+    hx, d, h = 3.2, 2.6, 3.8
+    # Pfosten
+    for x in (-hx, hx):
+        for y in (-d / 2 + 0.1, d / 2):
+            P.box(x - 0.1, x + 0.1, y - 0.1, y + 0.1, 0, h, IRON, skip_back=False)
+    # Rückwand und Seiten aus Glas mit Querriegel
+    P.box(-hx, hx, d / 2 - 0.04, d / 2 + 0.04, 0.25, h - 0.15, SHELTER_GLASS, skip_back=False)
+    for x in (-hx, hx):
+        P.box(x - 0.04, x + 0.04, -d / 2 + 0.3, d / 2, 0.25, h - 0.15, SHELTER_GLASS, skip_back=False)
+    P.box(-hx, hx, d / 2 - 0.08, d / 2 + 0.08, 1.9, 2.05, IRON, skip_back=False)
+    # Werbetafel an einer Seite
+    P.box(hx - 0.09, hx + 0.09, -0.6, 0.9, 0.6, 2.6, '#e9e2d0', skip_back=False)
+    # Dach mit Überstand
+    P.box(-hx - 0.4, hx + 0.4, -d / 2 - 0.5, d / 2 + 0.3, h, h + 0.3, '#5a5f63', skip_back=False)
+    # Bank
+    P.box(-hx + 0.6, hx - 0.6, d / 2 - 0.9, d / 2 - 0.2, 1.0, 1.15, WOOD, skip_back=False)
+    for x in (-hx + 1.0, hx - 1.0):
+        P.box(x - 0.08, x + 0.08, d / 2 - 0.7, d / 2 - 0.4, 0, 1.0, IRON, skip_back=False)
+    # Haltestellenschild an einem Mast neben dem Häuschen
+    sx, sy = -hx - 1.3, -d / 2 + 0.2
+    P.box(sx - 0.1, sx + 0.1, sy - 0.1, sy + 0.1, 0, 6.0, IRON, skip_back=False)
+    r = 0.9
+    P.box(sx - r, sx + r, sy - 0.08, sy + 0.08, 6.0, 6.0 + 2 * r, H_YELLOW, skip_back=False)
+    zc = 6.0 + r
+    for s in (-1, 1):
+        y = sy + s * 0.09
+        ya, yb = (y - 0.02, y) if s < 0 else (y, y + 0.02)
+        P.box(sx - 0.5, sx - 0.3, ya, yb, zc - 0.55, zc + 0.55, H_GREEN, skip_back=False)
+        P.box(sx + 0.3, sx + 0.5, ya, yb, zc - 0.55, zc + 0.55, H_GREEN, skip_back=False)
+        P.box(sx - 0.3, sx + 0.3, ya, yb, zc - 0.1, zc + 0.1, H_GREEN, skip_back=False)
+    # Fahrplankasten am Mast
+    P.box(sx - 0.3, sx + 0.3, sy - 0.2, sy - 0.1, 2.6, 3.6, '#f4f1ea', skip_back=False)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -409,6 +453,7 @@ BUILDERS = [
     lambda: holzzaun('hi'),
     lambda: holzzaun('lo'),
     metro_eingang,
+    wartehaeuschen,
 ]
 
 if __name__ == '__main__':

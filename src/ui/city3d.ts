@@ -18,7 +18,7 @@ import { TransitLayer } from './TransitLayer';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
 import { buildLandmarks, cleared } from './landmarks3d';
-import { buildProps } from './props3d';
+import { boxTouches, buildProps } from './props3d';
 import { buildVegetation } from './vegetation3d';
 import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
@@ -1353,6 +1353,8 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   const props = await buildProps(map, parts.trees, hf, parts.boxes);
   if (props) parts.boxes = parts.boxes.filter((b) => !cleared(props.clears, b.cx, b.cy) && !props.replaced.has(b));
   if (props?.treeClears.length) parts.trees = parts.trees.filter((t) => !cleared(props.treeClears, t.x, t.y));
+  // Metro-Abgänge: auch Häuser, die nur mit einer Ecke hineinragen, entfallen
+  if (props?.treeClears.length) parts.boxes = parts.boxes.filter((b) => !boxTouches(props.treeClears, b));
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
   const tower = lighthouseFor(map, hf);
