@@ -14,6 +14,7 @@ import { loadShapes } from './glbShapes';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
 import { ferryRoute, resample } from './waterway';
+import { CLOTHES, figureMaterial, personGeometry } from './people3d';
 import type { HeightFn } from './terrain3d';
 
 function hash(x: number, y: number, k = 0): number {
@@ -477,6 +478,45 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     objects.push(mesh);
+  }
+  // Wartende an den Tram-Häuschen: ein bis drei Leute auf dem Gehweg davor, meist zum Gleis gewandt
+  if (byKind.has('wartehaeuschen')) {
+    const people: { x: number; y: number; yaw: number }[] = [];
+    for (const sp of shelters.spots) {
+      const fx = Math.sin(sp.rot);
+      const fy = Math.cos(sp.rot);
+      const n = 1 + Math.floor(hash(sp.x, sp.y, 31) * 3);
+      for (let k = 0; k < n; k++) {
+        const along = (hash(sp.x, sp.y, 33 + k) - 0.5) * 7;
+        const out = 3.2 + hash(sp.x, sp.y, 37 + k) * 0.9;
+        const x = sp.x + fx * out + fy * along;
+        const y = sp.y + fy * out - fx * along;
+        if (people.some((p) => Math.hypot(p.x - x, p.y - y) < 1.6)) continue;
+        // Blick zum Gleis, etwas gedreht; manche schauen die Straße entlang (kommt die Tram?)
+        const look = hash(sp.x, sp.y, 41 + k) < 0.3 ? Math.atan2(fx, fy) + (along > 0 ? 1 : -1) * Math.PI / 2 : Math.atan2(fx, fy);
+        const dx = Math.sin(look);
+        const dy = Math.cos(look);
+        people.push({ x, y, yaw: Math.atan2(-dy, dx) + (hash(sp.x, sp.y, 43 + k) - 0.5) * 0.7 });
+      }
+    }
+    if (people.length) {
+      const geo = personGeometry();
+      geo.setAttribute('aWalk', new THREE.InstancedBufferAttribute(new Float32Array(people.length * 2), 2));
+      const mesh = new THREE.InstancedMesh(geo, figureMaterial(new THREE.Vector2(0, 2.6), 4.5), people.length);
+      mesh.name = 'props-wartende';
+      // auf dem Gehweg (roads3d: 0,55 hoch, am Hang 0,6 mehr)
+      const walk = 0.55 + (isFlat(hf) ? 0 : 0.6);
+      const col = new THREE.Color();
+      people.forEach((p, i) => {
+        q.setFromAxisAngle(up, p.yaw);
+        pos.set(p.x, hf(p.x, p.y) + walk, p.y);
+        mesh.setMatrixAt(i, m.compose(pos, q, scl.setScalar(1)));
+        mesh.setColorAt(i, col.set(CLOTHES[Math.floor(hash(p.x, p.y, 47) * CLOTHES.length)]));
+      });
+      mesh.castShadow = true;
+      mesh.computeBoundingSphere();
+      objects.push(mesh);
+    }
   }
   // Fahrdraht als feine dunkle Linie (nur wenn die Masten geladen sind)
   if (byKind.has('fahrleitungsmast') && cat.wire.length) {
