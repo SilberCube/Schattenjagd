@@ -238,6 +238,14 @@ diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * shar
   // Mulden etwas dunkler, Kuppen heller (Großform)
   ground *= 0.9 + 0.2 * macro;
   diffuseColor.rgb = mix(src, ground, nat);
+  // Wasser: echte Farbe statt der grauen Tusche – am Ufer flach und grünlich, weiter draußen
+  // tief blaugrün. Die Tiefe schätzt eine verwischte Stufe der Wassermaske (≈ 12 Einheiten breit).
+  float wetBlur = textureLod(uGroundMask, vMapUv, 3.5).r;
+  float deepW = smoothstep(0.5, 0.97, wetBlur);
+  vec3 shallowW = gLin(vec3(0.38, 0.42, 0.31));
+  vec3 deepWater = gLin(vec3(0.15, 0.27, 0.30));
+  vec3 water = mix(shallowW, deepWater, deepW) * (0.9 + 0.16 * mid);
+  diffuseColor.rgb = mix(diffuseColor.rgb, water, gMask.r * (1.0 - ink));
 }
 // Pflaster: versetzte Reihen, Fugen etwas dunkler, jeder Stein leicht anders
 vec2 cp = vCityXZ * vec2(0.62, 0.9);
@@ -260,7 +268,7 @@ diffuseColor.rgb *= 1.0 + gMask.r * (0.09 * swell + 0.05 * ripple);`,
 float facing = abs(dot(normalize(vViewPosition), normal));
 float fres = pow(1.0 - facing, 3.0);
 // (nur ein kühler Hauch, das Wasser muss als Wasser erkennbar bleiben)
-outgoingLight += gMask.r * fres * 0.16 * vec3(0.7, 0.82, 0.95) * (0.2 + 0.8 * uDay);
+outgoingLight += gMask.r * fres * 0.24 * vec3(0.7, 0.82, 0.95) * (0.2 + 0.8 * uDay);
 // Glitzern auf dem Wasser: kleine helle Funken, tagsüber kräftig, nachts nur ein Schimmer
 float g1 = sin(dot(vCityXZ, vec2(0.93, 0.27)) + uTime * 2.6) * sin(dot(vCityXZ, vec2(-0.33, 1.02)) - uTime * 2.1);
 float g2 = sin(dot(vCityXZ, vec2(0.58, -0.72)) - uTime * 1.6 + swell);
