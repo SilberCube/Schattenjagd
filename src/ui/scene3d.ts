@@ -16,6 +16,7 @@ import { buildCity3D } from './city3d';
 import type { City3D } from './city3d';
 import { skyAt } from './daytime';
 import { TRANSPORT_HEX, playerColor } from './theme';
+import { Mist } from './mist3d';
 import { Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt, poseTram } from './vehicles3d';
 import type { RideKind } from './vehicles3d';
 import { heightOf } from './terrain3d';
@@ -336,6 +337,8 @@ export class Scene3D {
   private kit = new VehicleKit();
   private traffic: Traffic | null = null;
   private life: CityLife | null = null;
+  /** Bodennebel morgens über Wasser und Ufer */
+  private mist: Mist | null = null;
   private weather: Weather | null = null;
   /** Winterpartie: liegender Schnee (0–1, wächst während es schneit) und Lichterketten */
   private snowCover = { value: 0 };
@@ -477,6 +480,8 @@ export class Scene3D {
       this.scene.add(this.traffic.group);
       this.life = new CityLife(map, this.h, city.chimneys);
       this.scene.add(this.life.group);
+      this.mist = new Mist(map, this.h);
+      this.scene.add(this.mist.group);
       this.applyQuality(this.quality.level);
       // Ob und wann es regnet, würfelt jede Partie selbst aus; etwa jede fünfte schneit es
       // statt zu regnen; auf der Felsenburg gibt es Gewitter
@@ -1017,6 +1022,7 @@ export class Scene3D {
     this.city?.setLight(sky.lamps);
     this.winterLights?.setLight(sky.lamps);
     this.kit.setNight(sky.lamps);
+    this.mist?.setHour(hour ?? 12, night);
     this.dark = sky.lamps;
     this.life?.setDark(sky.lamps);
     for (const piece of this.pieces.values()) this.nightPiece(piece);
@@ -1399,6 +1405,7 @@ export class Scene3D {
     this.traffic?.tick(now);
     this.mixCitySound(now);
     this.life?.tick(now);
+    this.mist?.tick(now);
     if (this.weather) {
       // Weit weg gezoomt wäre der Regen nur ein Fleck: dann ausblenden (Blitze bleiben)
       const dist = this.camera.position.distanceTo(this.controls.target);
@@ -1663,6 +1670,7 @@ export class Scene3D {
     setCityMix(null);
     this.city?.dispose();
     this.kit.dispose();
+    this.mist?.dispose();
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       mesh.geometry?.dispose();
