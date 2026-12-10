@@ -15,9 +15,11 @@ import { loadShapes } from './glbShapes';
 import type { HeightFn } from './terrain3d';
 
 /** Bis hierhin (Abstand zur Kamera) zeigen Häuser ihre Baukasten-Teile */
-const NEAR = 170;
-const NEAR_BY_QUALITY = [0, 110, NEAR];
-const MOVE = 14;
+const NEAR = 380;
+const NEAR_BY_QUALITY = [0, 220, NEAR];
+/** Im äußeren Teil des Bereichs wachsen die Teile weich aus der Wand (kein hartes Aufpoppen) */
+const FADE = 0.3;
+const MOVE = 8;
 
 /** Was city3d.ts über ein Haus weiß (wird hereingereicht, damit beide Dateien dasselbe rechnen). */
 export interface HouseInfo {
@@ -45,6 +47,8 @@ interface Item {
   kind: string;
   m: THREE.Matrix4;
   color: THREE.Color;
+  /** Teil an der Wand (wird zum Einblenden flach gedrückt) oder auf dem Dach (wächst) */
+  flat: boolean;
   /** Mittelpunkt für den Abstand zur Kamera */
   x: number;
   y: number;
@@ -79,7 +83,7 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     Z.set(nx, 0, nz);
     X.set(nz, 0, -nx);
     const m = new THREE.Matrix4().makeBasis(X, Y, Z).scale(S.set(sx, sy, 1)).setPosition(x, y, z);
-    items.push({ kind, m, color, x, y, z });
+    items.push({ kind, m, color, flat: true, x, y, z });
   };
 
   boxes.forEach((box, i) => {
@@ -154,8 +158,8 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
           Z.set(nx, 0, nz);
           X.set(nz, 0, -nx);
           const m = new THREE.Matrix4().makeBasis(X, Y, Z).scale(S.setScalar(k)).setPosition(x, y, z);
-          items.push({ kind: 'gaube_front', m, color: WHITE, x, y, z });
-          items.push({ kind: 'gaube_dach', m: m.clone(), color: roof, x, y, z });
+          items.push({ kind: 'gaube_front', m, color: WHITE, flat: false, x, y, z });
+          items.push({ kind: 'gaube_dach', m: m.clone(), color: roof, flat: false, x, y, z });
         }
       }
     }
@@ -187,15 +191,28 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
   let near2 = NEAR * NEAR;
   const last = new THREE.Vector3(Infinity, 0, 0);
   let lastAt = 0;
+  const tmp = new THREE.Matrix4();
+  const squash = new THREE.Matrix4();
   const distribute = (cam: THREE.Vector3) => {
+    const near = Math.sqrt(near2);
+    const band = near * FADE;
     for (const g of groups) {
       let n = 0;
       for (const it of g.list) {
         const dx = it.x - cam.x;
         const dy = it.y - cam.y;
         const dz = it.z - cam.z;
-        if (dx * dx + dy * dy + dz * dz > near2) continue;
-        g.mesh.setMatrixAt(n, it.m);
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > near2) continue;
+        const f = Math.min(1, (near - Math.sqrt(d2)) / band);
+        if (f < 0.04) continue;
+        if (f < 1) {
+          // weich: Wandteile kommen flach aus der Wand, Gauben wachsen aus dem Dach
+          squash.makeScale(it.flat ? 1 : f, it.flat ? 1 : f, f);
+          g.mesh.setMatrixAt(n, tmp.multiplyMatrices(it.m, squash));
+        } else {
+          g.mesh.setMatrixAt(n, it.m);
+        }
         g.mesh.setColorAt(n, it.color);
         n++;
       }
