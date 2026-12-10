@@ -38,6 +38,10 @@ export interface HouseInfo {
   scale: number;
   /** Dachüberstand an der Traufe (wie EAVE in city3d.ts) */
   eave: number;
+  /** Firsthöhe über der Traufe wie im Hauskörper (Altstadt steiler) */
+  roofRise?(i: number): number;
+  /** Altstadt-Fachwerkhaus? (dann Fachwerk- und Ladenfenster) */
+  oldTown?(i: number): boolean;
 }
 
 /** Die Rinne hängt 0,35 unter der Traufkante; ihre Sohle liegt so viel tiefer als die Rohroberkante hoch */
@@ -117,7 +121,10 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     // Stil des Hauses → Fenster- und Türform
     let win: string;
     let door: string;
-    if (BRICK.has(wall)) {
+    if (info.oldTown?.(i)) {
+      win = u < 0.55 ? 'fenster_fachwerk' : u < 0.75 ? 'fenster_laden_gruen' : u < 0.88 ? 'fenster_laden_rot' : 'fenster_klassik';
+      door = u < 0.5 ? 'tuer_klassik' : 'tuer_gruen';
+    } else if (BRICK.has(wall)) {
       win = 'fenster_bogen';
       door = 'tuer_gruen';
     } else if (!PLAIN.has(wall) || !pitched) {
@@ -185,7 +192,7 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
       const D = (along ? box.d : box.w) / 2;
       const top = info.roofTop(box);
       // wie in city3d.ts: Traufe = Oberkante Wand minus Überstand × Dachneigung
-      const slope = (Math.min(box.w, box.d) * 0.42) / D;
+      const slope = (info.roofRise?.(i) ?? Math.min(box.w, box.d) * 0.42) / D;
       const fascia = top - info.eave * slope - GUTTER_DROP;
       const base = top - box.H * info.scale;
       const pipeTop = fascia - PIPE_BELOW_FASCIA;
@@ -217,7 +224,7 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
       const along = box.w >= box.d;
       const L = (along ? box.w : box.d) / 2;
       const D = (along ? box.d : box.w) / 2;
-      const rh = Math.min(box.w, box.d) * 0.42;
+      const rh = info.roofRise?.(i) ?? Math.min(box.w, box.d) * 0.42;
       const ss = 2 * L >= 14 ? [-L * 0.45, L * 0.45] : 2 * L >= 8 ? [0] : [];
       if (!ss.length) return;
       const k = Math.min(1, Math.max(0.55, (0.63 * D) / 2.8));

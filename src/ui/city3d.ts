@@ -423,6 +423,10 @@ const BRICK_WALLS = new Set(['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72']);
 /** Putzfarben des Stadtplans (alle fast gleich hell-beige) … */
 const PLASTER_WALLS = new Set(['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0']);
 /** … werden in 3D zu echten Putztönen: Kalkweiß, Creme, Ocker, Lachs, Salbei, Taubenblau, Sandstein */
+/** Altstadt-Fachwerk: Gebälk, helle Gefache, rote Ziegel */
+const TIMBER = '#4a3326';
+const INFILL = ['#f2ead9', '#efe3c8', '#f4ecdc', '#eadbb8', '#f0e0c4', '#e9d9bf'];
+const OLD_ROOFS = ['#8f4a36', '#9a5540', '#7f4636', '#8a5a44', '#744538', '#94503a'];
 const PLASTER_3D = ['#f1ebdf', '#efe4cc', '#ead7ac', '#e7cd96', '#ecd2bc', '#e4bea2', '#d9dcc6', '#cfd6d2', '#dcd6c8', '#e6dcc0', '#f0dcb4', '#d8c7a6'];
 
 /**
@@ -516,7 +520,24 @@ const EAVE = 0.7;
  * großen Flachdächern. Der Hausfuß ist etwas dunkler – als läge dort der Schatten der Nachbarn.
  * Gibt zusätzlich die Schornsteinköpfe zurück, aus denen es raucht.
  */
-function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smoke: THREE.Vector3[] } {
+/** Ist das Haus ein Altstadt-Fachwerkhaus? (nur verputzte Satteldachhäuser) */
+const isOld = (box: CityBox, i: number, oldTown: (i: number) => boolean) => PLASTER_WALLS.has(box.roof.wall) && box.roof.kind === 'pitched' && oldTown(i);
+/** Wandfarbe eines Hauses in 3D */
+function houseWall(box: CityBox, i: number, old: boolean): string {
+  if (old) return shadeHex(INFILL[Math.floor(hash(i + 29) * INFILL.length)], 0.92);
+  return PLASTER_WALLS.has(box.roof.wall) ? shadeHex(PLASTER_3D[Math.floor(hash(i + 29) * PLASTER_3D.length)], 0.9) : inkHex(box.roof.wall, 0.45);
+}
+/** Dachfarbe eines Hauses in 3D (leicht unterschiedlich getönt) */
+function houseRoof(box: CityBox, i: number, old: boolean): string {
+  if (old) return shadeHex(OLD_ROOFS[Math.floor(hash(i + 41) * OLD_ROOFS.length)], 0.9 + hash(i + 17) * 0.16);
+  return shadeHex(inkHex(box.roof.color, 0.45), 0.94 + hash(i + 17) * 0.12);
+}
+/** Firsthöhe über der Traufe (Altstadt: steile Giebel in leicht verschiedenen Höhen) */
+function roofRise(box: CityBox, i: number, old: boolean): number {
+  return Math.min(box.w, box.d) * (old ? 0.56 + hash(i + 53) * 0.14 : 0.42);
+}
+
+function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => boolean = () => false): { mesh: THREE.Mesh; smoke: THREE.Vector3[] } {
   const b = new Builder();
   const smoke: THREE.Vector3[] = [];
   const UP: V3 = [0, 1, 0];
@@ -533,9 +554,11 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
     const hd = box.d / 2;
     // Putz in echter Farbe (die Tusche würde alle Töne gleich machen), nur etwas abgedunkelt
     const plaster = PLASTER_WALLS.has(box.roof.wall);
-    const wall = plaster ? shadeHex(PLASTER_3D[Math.floor(hash(i + 29) * PLASTER_3D.length)], 0.9) : inkHex(box.roof.wall, 0.45);
+    // Altstadt-Fachwerkhaus: heller Putz zwischen dunklem Gebälk, steiles Dach in Ziegelrot
+    const old = plaster && isOld(box, i, oldTown);
+    const wall = houseWall(box, i, old);
     // Dächer leicht unterschiedlich getönt, damit die Dachlandschaft nicht wie aus einem Guss wirkt
-    const roof = shadeHex(inkHex(box.roof.color, 0.45), 0.94 + hash(i + 17) * 0.12);
+    const roof = houseRoof(box, i, old);
     const roofTop = top + H;
 
     /** Senkrechte Flächen rundum (Grundriss um `e` vergrößert), unten `c0`, oben `c1`. */
@@ -563,12 +586,61 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
     const fade = Math.min(top + 6, roofTop);
     ring(0, top + PLINTH - 0.05, fade, shadeHex(wall, 0.84), wall);
     if (fade < roofTop) ring(0, fade, roofTop, wall);
-    // Gesimse zwischen den Geschossen
+    // Gesimse zwischen den Geschossen (beim Fachwerkhaus übernimmt das Gebälk)
     b.kind = SURF.none;
     const { rows, cellH } = storeys(H);
-    for (let r = 1; r < rows; r++) {
-      const y = top + 0.8 + cellH * r;
-      ring(0.13, y - 0.22, y + 0.22, shadeHex(wall, 0.86));
+    if (!old) {
+      for (let r = 1; r < rows; r++) {
+        const y = top + 0.8 + cellH * r;
+        ring(0.13, y - 0.22, y + 0.22, shadeHex(wall, 0.86));
+      }
+    } else {
+      // Fachwerk: Schwelle/Rähm je Geschoss, Ständer zwischen den Fensterachsen und an den Ecken,
+      // Andreaskreuze in den Brüstungen – auf dasselbe Raster wie die Fenster (wallWindows)
+      const timber = shadeHex(TIMBER, 0.85 + hash(i + 5) * 0.3);
+      const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+      const first = rows >= 2 ? 1 : 0;
+      for (let k = 0; k < 4; k++) {
+        const [u0, v0] = corners[k];
+        const [u1, v1] = corners[(k + 1) % 4];
+        const len = Math.hypot(u1 - u0, v1 - v0);
+        const cols = Math.max(1, Math.min(8, Math.floor(len / 3.6)));
+        const nu0 = (u0 + u1) / 2;
+        const nv0 = (v0 + v1) / 2;
+        const nl = Math.hypot(nu0, nv0) || 1;
+        const nu = nu0 / nl;
+        const nv = nv0 / nl;
+        const out = dir(nu, nv);
+        // Punkt auf der Wand: s = Weg entlang der Wand, y absolut; knapp vor der Putzfläche
+        const W = (s: number, y: number): V3 => P(u0 + ((u1 - u0) * s) / len + nu * 0.05, v0 + ((v1 - v0) * s) / len + nv * 0.05, y);
+        const beam = (s0: number, y0: number, s1: number, y1: number, wd: number) => {
+          const ds = s1 - s0;
+          const dy = y1 - y0;
+          const l = Math.hypot(ds, dy) || 1;
+          const ps = (-dy / l) * (wd / 2);
+          const py = (ds / l) * (wd / 2);
+          b.quad(W(s0 - ps, y0 - py), W(s1 - ps, y1 - py), W(s1 + ps, y1 + py), W(s0 + ps, y0 + py), timber, out);
+        };
+        const wh = Math.min(2.3, cellH * 0.5);
+        for (let r = first; r < rows; r++) {
+          const yb = r === 0 ? top + PLINTH : top + 0.8 + cellH * r;
+          const yt = r === rows - 1 ? roofTop - 0.15 : top + 0.8 + cellH * (r + 1);
+          beam(0, yb + 0.16, len, yb + 0.16, 0.32);
+          if (r === rows - 1) beam(0, yt - 0.16, len, yt - 0.16, 0.32);
+          for (let c = 0; c <= cols; c++) beam((len * c) / cols, yb, (len * c) / cols, yt, 0.3);
+          // Brüstung unter den Fenstern: Andreaskreuz zwischen den Ständern
+          const sill = top + 0.8 + cellH * (r + 0.55) - wh / 2 - 0.12;
+          if (sill - yb > 0.9) {
+            for (let c = 0; c < cols; c++) {
+              const s0 = (len * c) / cols + 0.25;
+              const s1 = (len * (c + 1)) / cols - 0.25;
+              beam(s0, yb + 0.3, s1, sill, 0.22);
+              beam(s0, sill, s1, yb + 0.3, 0.22);
+              beam(s0, sill, s1, sill, 0.22);
+            }
+          }
+        }
+      }
     }
 
     if (box.roof.kind === 'pitched') {
@@ -578,7 +650,7 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
       const D = along ? hd : hw;
       const Q = (s: number, t: number, y: number) => (along ? P(s, t, y) : P(t, s, y));
       const qd = (s: number, t: number) => (along ? dir(s, t) : dir(t, s));
-      const rh = Math.min(box.w, box.d) * 0.42;
+      const rh = roofRise(box, i, old);
       const slope = rh / D;
       const ridge = roofTop + rh;
       const eave = roofTop - EAVE * slope;
@@ -1382,11 +1454,24 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   if (props?.treeClears.length) parts.trees = parts.trees.filter((t) => !cleared(props.treeClears, t.x, t.y));
   // Metro-Abgänge: auch Häuser, die nur mit einer Ecke hineinragen, entfallen
   if (props?.treeClears.length) parts.boxes = parts.boxes.filter((b) => !boxTouches(props.treeClears, b));
+  // Altstadt-Charakter fließend: Anteil der Altstadt in der Umgebung (9 Proben im Umkreis von 30)
+  // als Wahrscheinlichkeit, dazu wenige Ausreißer anderswo – keine harten Viertelgrenzen
+  const geo3 = geoOf(map);
+  const oldShare = parts.boxes.map((b) => {
+    let n = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k === 8 ? 0 : 30;
+      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'altstadt') n++;
+    }
+    return n / 9;
+  });
+  const oldTown = (i: number) => hash(i + 71) < Math.max(0.03, oldShare[i] * 0.85);
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
   const tower = lighthouseFor(map, hf);
   // Jedes zwölfte Haus mit Satteldach raucht aus seinem Schornstein
-  const houses = buildingsMesh(parts.boxes, hf);
+  const houses = buildingsMesh(parts.boxes, hf, oldTown);
   const chimneys = [...houses.smoke, ...marks.smoke];
   // Bäume aus Blender; lädt die Datei nicht, die einfachen Formen
   const plants = await buildVegetation(map, parts.trees, hf, {
@@ -1400,11 +1485,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     slots: (box) => wallWindows(box, hf),
     storeys,
     roofTop: (box) => footing(box, hf).top + box.H * HOUSE_SCALE,
-    roofColor: (i) => shadeHex(inkHex(parts.boxes[i].roof.color, 0.45), 0.94 + hash(i + 17) * 0.12),
-    wallColor: (i) => {
-      const w = parts.boxes[i].roof.wall;
-      return PLASTER_WALLS.has(w) ? shadeHex(PLASTER_3D[Math.floor(hash(i + 29) * PLASTER_3D.length)], 0.9) : inkHex(w, 0.45);
-    },
+    roofColor: (i) => houseRoof(parts.boxes[i], i, isOld(parts.boxes[i], i, oldTown)),
+    wallColor: (i) => houseWall(parts.boxes[i], i, isOld(parts.boxes[i], i, oldTown)),
+    roofRise: (i) => roofRise(parts.boxes[i], i, isOld(parts.boxes[i], i, oldTown)),
+    oldTown: (i) => isOld(parts.boxes[i], i, oldTown),
     scale: HOUSE_SCALE,
     eave: EAVE,
   }, hf);
