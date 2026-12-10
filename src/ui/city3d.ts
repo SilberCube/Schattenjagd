@@ -746,6 +746,18 @@ function ribbon(lines: P[][], width: number, y: number, dash?: [number, number],
  * dünnen Linien von der Seite gesehen unter. Die Metro fährt unter der Stadt: sie scheint
  * durch die Häuser hindurch (halb durchsichtig, immer sichtbar).
  */
+/** Linienzug seitlich versetzt (positiv = links in Laufrichtung). */
+function offsetLine(pts: P[], d: number): P[] {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l = Math.hypot(dx, dy) || 1;
+    return { x: p.x - (dy / l) * d, y: p.y + (dx / l) * d };
+  });
+}
+
 function transitMeshes(map: GameMap, hf: HeightFn): THREE.Object3D[] {
   // am Hang etwas höher, sonst taucht das Band zwischen den Stützpunkten ins Gelände
   const lift = isFlat(hf) ? 0 : 1.2;
@@ -769,6 +781,10 @@ function transitMeshes(map: GameMap, hf: HeightFn): THREE.Object3D[] {
   if (tram.length) {
     add(rb(tram, 6.2, 0.9), edge, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     add(rb(tram, 3.8, 1.1), TRANSPORT_HEX.tram, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    // Schienen im Band (Spur wie die Räder der Blender-Tram): blanker Kopf, daneben die dunkle Rille
+    const rails = tram.flatMap((line) => [offsetLine(line, 1.9), offsetLine(line, -1.9)]);
+    add(rb(rails, 0.62, 1.1), '#4a4440', { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+    add(rb(rails, 0.26, 1.1), '#b9b4aa', { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
   }
   const metro = sample('metro');
   if (metro.length) {

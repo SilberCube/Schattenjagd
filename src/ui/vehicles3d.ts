@@ -11,6 +11,7 @@ import { ferryRouteFrom, resample } from './waterway';
 import type { HeightFn } from './terrain3d';
 import { buildCableways, cableLayout } from './cableway3d';
 import { loadShapes } from './glbShapes';
+import { railHeight } from './props3d';
 import type { CableLayout } from './cableway3d';
 
 /** Wie eine Figur unterwegs ist: zu Fuß/Rad oder in einem Fahrzeug. */
@@ -76,6 +77,8 @@ export class Routes {
     }
     const pts = this.flatPath(from, to, kind);
     if (kind !== 'seilbahn') for (const p of pts) p.y += this.h(p.x, p.z);
+    // Tram fährt auf dem Gleisband (Schienenoberkante über dem Boden)
+    if (kind === 'tram') for (const p of pts) p.y += railHeight(this.h);
     return { pts };
   }
 

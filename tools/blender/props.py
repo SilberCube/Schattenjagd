@@ -431,6 +431,31 @@ def wartehaeuschen():
     return P.finish()
 
 
+MAST_GREY = '#5d6660'
+
+
+def fahrleitungsmast():
+    """Mast der Tram-Fahrleitung: Stahlrohr mit Sockel, oben ein Ausleger mit Spannseil, der bis
+    über die Gleismitte reicht (x = 6,6); dort hängt der Fahrdraht auf Höhe 10,5 (über dem Boden;
+    Schienenoberkante liegt im Spiel bei 1,1). Ursprung = Mastfuß."""
+    P = Part('fahrleitungsmast')
+    P.box(-0.35, 0.35, -0.35, 0.35, 0, 0.5, H.STONE_DARK, skip_back=False)
+    n = 6
+    r0, r1, top = 0.24, 0.17, 11.8
+    for k in range(n):
+        a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        P.face([(r0 * math.cos(a0), r0 * math.sin(a0), 0.5), (r0 * math.cos(a1), r0 * math.sin(a1), 0.5),
+                (r1 * math.cos(a1), r1 * math.sin(a1), top), (r1 * math.cos(a0), r1 * math.sin(a0), top)], MAST_GREY, 0.8 + 0.2 * (k % 2))
+    P.box(-0.22, 0.22, -0.22, 0.22, top, top + 0.25, IRON, skip_back=False)
+    # Ausleger (Rohr) und schräges Spannseil
+    P.beam((0, 0, 11.0), (6.9, 0, 11.0), 0.14, 0.14, MAST_GREY)
+    P.beam((0, 0, top - 0.1), (5.0, 0, 11.05), 0.06, 0.06, IRON)
+    # Hänger mit Isolator über der Gleismitte
+    P.beam((6.6, 0, 11.0), (6.6, 0, 10.55), 0.06, 0.06, IRON)
+    P.box(6.5, 6.7, -0.1, 0.1, 10.75, 10.95, '#c9b98f', skip_back=False)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -454,6 +479,7 @@ BUILDERS = [
     lambda: holzzaun('lo'),
     metro_eingang,
     wartehaeuschen,
+    fahrleitungsmast,
 ]
 
 if __name__ == '__main__':

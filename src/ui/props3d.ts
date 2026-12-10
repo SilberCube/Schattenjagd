@@ -11,7 +11,8 @@ import type { GameMap, Zone } from '../game';
 import type { CityBox, CityTree } from './cityGenerator';
 
 import { loadShapes } from './glbShapes';
-import { at, curveOf } from './transitGeometry';
+import { at, curveOf, tramTracks } from './transitGeometry';
+import { isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
 
 function hash(x: number, y: number, k = 0): number {
@@ -313,6 +314,57 @@ export function tramShelters(map: GameMap, taken: Spot[] = [], boxes: CityBox[] 
   return { spots, clears };
 }
 
+/** Höhe der Schienenoberkante über dem Boden (wie das Tramband in city3d.transitMeshes) */
+export function railHeight(hf: HeightFn): number {
+  return 1.1 + (isFlat(hf) ? 0 : 1.2);
+}
+
+/**
+ * Tram-Fahrleitung: Masten am Gehweg etwa alle 34 Einheiten (nicht auf den Kreuzungsplätzen),
+ * Ausleger über die Gleismitte, dazu der Fahrdraht als feine Linie über dem ganzen Gleis.
+ */
+export function catenary(map: GameMap, hf: HeightFn): { spots: Spot[]; wire: number[] } {
+  const spots: Spot[] = [];
+  const wire: number[] = [];
+  const wireY = railHeight(hf) + 9.4;
+  const nodes = map.nodes;
+  const nearNode = (x: number, y: number, r: number) => nodes.some((n) => Math.abs(n.x - x) < r && Math.abs(n.y - y) < r && Math.hypot(n.x - x, n.y - y) < r);
+  for (const { pts } of tramTracks(map)) {
+    if (pts.length < 2) continue;
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const len = cum[cum.length - 1];
+    const sample = (d: number) => {
+      let i = 1;
+      while (i < cum.length - 1 && cum[i] < d) i++;
+      const t = Math.max(0, Math.min(1, (d - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1])));
+      const a = pts[i - 1];
+      const b = pts[i];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l = Math.hypot(dx, dy) || 1;
+      return { x: a.x + dx * t, y: a.y + dy * t, tx: dx / l, ty: dy / l };
+    };
+    // Fahrdraht in kurzen Stücken (folgt Kurven und Gelände)
+    const n = Math.max(2, Math.ceil(len / 6));
+    for (let i = 0; i < n; i++) {
+      const p = sample((i / n) * len);
+      const q = sample(((i + 1) / n) * len);
+      wire.push(p.x, hf(p.x, p.y) + wireY, p.y, q.x, hf(q.x, q.y) + wireY, q.y);
+    }
+    // Masten auf einer Seite des Gleises
+    for (let d = 17; d < len - 8; d += 34) {
+      const p = sample(d);
+      const mx = p.x - p.ty * 6.6;
+      const my = p.y + p.tx * 6.6;
+      if (nearNode(p.x, p.y, 16)) continue;
+      // Ausleger (lokal +x) zeigt zur Gleismitte
+      spots.push({ kind: 'fahrleitungsmast', x: mx, y: my, rot: Math.atan2(-(p.y - my), p.x - mx) });
+    }
+  }
+  return { spots, wire };
+}
+
 export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
@@ -323,6 +375,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...metro.spots);
   const shelters = tramShelters(map, metro.spots, boxes);
   spots.push(...shelters.spots);
+  const cat = catenary(map, hf);
+  spots.push(...cat.spots);
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
@@ -373,6 +427,14 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     objects.push(mesh);
+  }
+  // Fahrdraht als feine dunkle Linie (nur wenn die Masten geladen sind)
+  if (byKind.has('fahrleitungsmast') && cat.wire.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(cat.wire, 3));
+    const line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#2b2724' }));
+    line.name = 'props-fahrdraht';
+    objects.push(line as unknown as THREE.InstancedMesh);
   }
   // Marktstände nur, wenn sie auch geladen sind – sonst bleiben die Buden stehen
   const stallsLoaded = STALLS.some((k) => byKind.has(k));
