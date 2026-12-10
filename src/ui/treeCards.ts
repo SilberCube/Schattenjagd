@@ -405,7 +405,12 @@ export function cardMaterials(maxAniso = 4): { material: THREE.MeshLambertMateri
   const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
   // Rückseiten nicht umdrehen: die Kronen-Normale gilt für beide Seiten einer Karte
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;');
+    // Der Baustein steht hier noch als #include im Shader – erst einsetzen, dann ersetzen
+    // (sonst greift die Ersetzung ins Leere und Rückseiten werden dunkel wie von unten beleuchtet)
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'),
+    );
   };
   material.customProgramCacheKey = () => 'tree-cards';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 });
