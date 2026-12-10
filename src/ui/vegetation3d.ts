@@ -127,6 +127,37 @@ function addHedges(map: GameMap, add: AddPlant) {
   }
 }
 
+/** Höhe eines Getreidebüschels in Karteneinheiten (Modell ≈ 0,75 hoch) */
+const WHEAT_SCALE = 2.6;
+
+/**
+ * Getreidefelder rund um die Windmühlen: Reihen quer wie die Streifen im Stadtplan. Um die Mühle
+ * und auf einem Feldweg durch die Mitte bleibt es frei; jedes zweite Feld ist ein Stück gemäht
+ * (niedriger), damit die Fläche nicht wie ein Teppich wirkt.
+ */
+function addFields(map: GameMap, roads: PointGrid, add: AddPlant) {
+  const geo = geoOf(map);
+  for (const z of geo.zones) {
+    if (z.kind !== 'muehle' || z.shape.type !== 'ellipse') continue;
+    const { cx, cy, rx, ry } = z.shape;
+    const ROW = 1.6;
+    const STEP = 1.35;
+    for (let y = cy - ry; y <= cy + ry; y += ROW) {
+      // Feldweg quer durch die Mitte
+      if (Math.abs(y - cy - 6) < 2.6) continue;
+      const strip = Math.floor((y - cy + ry) / 9);
+      const low = strip % 2 === 1;
+      for (let x = cx - rx; x <= cx + rx; x += STEP) {
+        const px = x + (hash(x, y, 111) - 0.5) * 0.8;
+        const py = y + (hash(x, y, 112) - 0.5) * 0.5;
+        if (!inShape([px, py], z.shape, -3)) continue;
+        if (Math.hypot(px - cx, py - cy) < 15 || inWaterOf(geo, [px, py], 2) || roads.near(px, py, ROAD_CLEAR - 2)) continue;
+        add(px, py, 'korn', WHEAT_SCALE * (low ? 0.6 : 1) * (0.9 + hash(x, y, 113) * 0.2), 114);
+      }
+    }
+  }
+}
+
 /** Höhe eines Schilfbüschels in Karteneinheiten (Modell ≈ 1,2 hoch) */
 const REED_SCALE = 4;
 
@@ -449,6 +480,7 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   addReeds(map, add);
   addHedges(map, add);
   const roads = roadIndex(map);
+  addFields(map, roads.grid, add);
   addGrass(map, trees, roads.grid, add);
   if (extras) {
     addGardens(extras.lawns, extras.boxes, roads, add);

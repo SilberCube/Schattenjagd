@@ -11,8 +11,8 @@
 import * as THREE from 'three';
 
 /** Zellen im Bildatlas (je 256 × 256, nebeneinander) */
-const CELL = { leaf: 0, small: 1, needle: 2, bark: 3, reed: 4, flower: 5, grass: 6, hedge: 7 } as const;
-const CELLS = 8;
+const CELL = { leaf: 0, small: 1, needle: 2, bark: 3, reed: 4, flower: 5, grass: 6, hedge: 7, wheat: 8 } as const;
+const CELLS = 9;
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -291,6 +291,42 @@ function drawGrass(g: CanvasRenderingContext2D, ox: number) {
   }
 }
 
+/** Getreide: dichte, goldene Halme mit Ähren oben, unten etwas grüner. */
+function drawWheat(g: CanvasRenderingContext2D, ox: number) {
+  const r = rng(181);
+  const S = 256;
+  for (let i = 0; i < 150; i++) {
+    const light = i / 150;
+    const x = 8 + r() * (S - 16);
+    const len = 150 + r() * 90;
+    const bend = (r() - 0.5) * 26;
+    const tx = ox + x + bend;
+    const ty = S - len;
+    const h = 40 + r() * 8;
+    // Halm
+    g.strokeStyle = `hsl(${h + 12}, ${26 + r() * 14}%, ${32 + light * 22}%)`;
+    g.lineWidth = 1.4 + r() * 0.8;
+    g.beginPath();
+    g.moveTo(ox + x, S);
+    g.quadraticCurveTo(ox + x + bend * 0.2, S - len * 0.5, tx, ty);
+    g.stroke();
+    // Ähre: schmale Körnerreihe nach oben
+    g.fillStyle = `hsl(${h}, ${34 + r() * 18}%, ${46 + light * 20}%)`;
+    for (let k = 0; k < 7; k++) {
+      g.beginPath();
+      g.ellipse(tx + (k % 2 ? 1.6 : -1.6), ty - k * 4 - 2, 2.1, 3.2, k % 2 ? 0.35 : -0.35, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Grannen
+    g.strokeStyle = `hsla(${h}, 50%, ${60 + light * 15}%, 0.7)`;
+    g.lineWidth = 0.6;
+    g.beginPath();
+    g.moveTo(tx, ty - 28);
+    g.lineTo(tx + (r() - 0.5) * 6, ty - 40);
+    g.stroke();
+  }
+}
+
 let atlas: THREE.Texture | null = null;
 
 /** Der gemeinsame Bildatlas (einmal gezeichnet). */
@@ -308,6 +344,7 @@ export function treeAtlas(maxAniso = 4): THREE.Texture {
   drawFlowers(g, 256 * CELL.flower);
   drawGrass(g, 256 * CELL.grass);
   drawLeafMat(g, 256 * CELL.hedge);
+  drawWheat(g, 256 * CELL.wheat);
   // Durchsichtige Bildpunkte bekommen die Durchschnittsfarbe ihrer Zelle – sonst entsteht beim
   // Verkleinern (Mipmaps) ein dunkler Saum um jedes Blatt
   const img = g.getImageData(0, 0, c.width, c.height);
@@ -477,7 +514,7 @@ const SPECIES: Record<string, Species> = {
   busch2: { kind: 'bush', height: 1.0, crownY: 0.5, crownR: [0.9, 0.55], leaf: CELL.small, tint: '#eef3c4', bark: '#6b5240', trunkR: 0, clusters: 3 },
 };
 
-export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf', 'hecke', 'blumen', 'gras'];
+export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf', 'hecke', 'blumen', 'gras', 'korn'];
 
 /**
  * Heckenstück: eine geschnittene Blattwand, 2 lang (x), 0,9 hoch, 0,7 breit. Die Karten liegen auf
@@ -701,6 +738,8 @@ export function cardTrees(): Map<string, THREE.BufferGeometry> {
   out.set('blumen_lo', buildTuft(CELL.flower, false, 0.55, 1.0, '#f4f4e8', 702));
   out.set('gras_hi', buildTuft(CELL.grass, true, 0.6, 0.9, '#eef2cc', 801));
   out.set('gras_lo', buildTuft(CELL.grass, false, 0.6, 0.9, '#eef2cc', 802));
+  out.set('korn_hi', buildTuft(CELL.wheat, true, 0.75, 1.5, '#f2ead2', 901));
+  out.set('korn_lo', buildTuft(CELL.wheat, false, 0.75, 1.5, '#f2ead2', 902));
   return out;
 }
 
