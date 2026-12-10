@@ -229,9 +229,21 @@ export class CityLife {
     });
     this.gulls.instanceMatrix.needsUpdate = true;
 
+    // Wind: dreht langsam und frischt in Böen auf; der Rauch steigt erst auf und wird dann
+    // abgetrieben (bei viel Wind flacher), mit etwas Verwirbelung
+    const windA = 0.4 + 0.55 * Math.sin(now / 61000) + 0.2 * Math.sin(now / 17000);
+    const windS = 0.55 + 0.3 * Math.sin(now / 23000) + 0.15 * Math.sin(now / 5300);
+    const wx = Math.cos(windA);
+    const wz = -Math.sin(windA);
     for (const p of this.puffs) {
       const k = (now / 5200 + p.phase) % 1;
-      p.sprite.position.set(p.base.x + k * 9, p.base.y + k * 26, p.base.z - k * 4);
+      const drift = Math.pow(k, 1.5) * 24 * windS;
+      const swirl = Math.sin(now / 900 + p.phase * 6.3) * k * 1.6;
+      p.sprite.position.set(
+        p.base.x + wx * drift - wz * swirl,
+        p.base.y + k * 26 * (1 - 0.35 * windS * k),
+        p.base.z + wz * drift + wx * swirl,
+      );
       const size = 4 + k * 13;
       p.sprite.scale.set(size, size, 1);
       (p.sprite.material as THREE.SpriteMaterial).opacity = 0.55 * Math.sin(Math.PI * k) * (1 - 0.5 * this.dark);
