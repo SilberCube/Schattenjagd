@@ -230,7 +230,12 @@ ROCK_TOP = '#7f8a5c'
 ROCK_FACE = ['#a59d8b', '#958d7b', '#ada591', '#8c8473']
 ROCK_SCREE = '#b1a994'
 # Profil der Felskante (Y, Z), von hinten oben (Hochfläche) nach vorn unten (Geröll)
-ROCK_PROFILE = [(0.5, 1.0), (0.16, 1.0), (0.07, 0.86), (-0.02, 0.62), (-0.1, 0.38), (-0.2, 0.16), (-0.34, 0.04), (-0.5, -0.06)]
+# Profil quer zur Kante (Y, +0,5 = bergauf; Z = Höhe). Die Wand steht überall vor dem Gelände (das im
+# Spiel mit tanh(quer/7) abfällt) und endet in einem Schuttfuß, der unter die Wiese taucht – sonst schneidet
+# der Hang die Rippen ungleich ab und unten hängen „Zapfen“.
+ROCK_PROFILE = [(0.5, 1.0), (0.16, 1.0), (0.1, 0.95), (0.0, 0.8), (-0.08, 0.62), (-0.14, 0.42), (-0.2, 0.26), (-0.3, 0.08), (-0.5, -0.25)]
+# Anteil des Rippen-/Kluftversatzes je Profilzeile (unten ruhig, damit der Fuß glatt im Hang verschwindet)
+ROCK_JITTER = [0, 1.0, 1.0, 1.0, 0.9, 0.6, 0.3, 0.1, 0]
 
 
 def felswand(name, seed):
@@ -250,10 +255,11 @@ def felswand(name, seed):
         face_row = 0 < r < len(ROCK_PROFILE) - 1
         for i, x in enumerate(xs):
             edge = i in (0, cols)
-            dy = (rib[i] + rnd.uniform(-0.025, 0.025)) if face_row and not edge else 0.0
-            dz = rnd.uniform(-0.04, 0.04) if face_row and not edge else 0.0
+            jit = ROCK_JITTER[r]
+            dy = (rib[i] + rnd.uniform(-0.025, 0.025)) * jit if face_row and not edge else 0.0
+            dz = rnd.uniform(-0.04, 0.04) * jit if face_row and not edge else 0.0
             dx = rnd.uniform(-0.02, 0.02) if not edge else 0.0
-            row.append((x + dx, py + dy, max(-0.06, pz + dz)))
+            row.append((x + dx, py + dy, max(-0.25, pz + dz)))
         grid.append(row)
     for r in range(len(grid) - 1):
         for i in range(cols):
