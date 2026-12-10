@@ -154,7 +154,8 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
         continue;
       }
       // Fachwerk nur bei kleinen Häusern, sonst wird es unruhig
-      const k = win === 'fenster_fachwerk' && s.row > 1 ? 'fenster_klassik' : win;
+      // im obersten Geschoss ohne obere Streben (sie stächen sonst über der Traufe durchs Dach)
+      const k = win !== 'fenster_fachwerk' ? win : s.row > 1 ? 'fenster_klassik' : s.row === rows - 1 ? 'fenster_fachwerk_oben' : win;
       atWall(k, s.x, s.y, s.z, s.nx, s.nz, s.w, s.h);
       // Blumenkästen auf den Fensterbänken mancher Altbauten (nicht im Erdgeschoss)
       if (flowers && s.row >= 1 && hash(s.x, s.z, 9) < 0.7) {

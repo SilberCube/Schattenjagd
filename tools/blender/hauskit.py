@@ -189,9 +189,11 @@ def fenster_modern():
     return p.finish()
 
 
-def fenster_fachwerk():
-    """Fachwerk-Fenster: dunkle Balken um das Fenster und schräge Streben darunter."""
-    p = Part('fenster_fachwerk')
+def fenster_fachwerk(name='fenster_fachwerk', top=False):
+    """Fachwerk-Fenster: dunkle Balken um das Fenster und schräge Streben darunter.
+    top=True: Fassung fürs oberste Geschoss – Ständer enden am oberen Riegel, keine oberen Streben,
+    sonst stechen die Balken über der Traufe durchs Dach."""
+    p = Part(name)
     frame(p, FRAME, fw=0.07)
     mullions(p, FRAME)
     beam = 0.13
@@ -199,9 +201,10 @@ def fenster_fachwerk():
     p.box(-1.15, 1.15, 0, -0.07, -0.62 - beam, -0.62, WOOD)          # Brüstungsriegel
     for side in (-1, 1):
         p.box(side * 0.62, side * (0.62 + beam), 0, -0.07, -0.62, 0.62, WOOD)   # Pfosten
-        p.box(side * 1.1, side * (1.1 + beam), 0, -0.07, -1.2, 1.2, WOOD)       # Ständer
+        p.box(side * 1.1, side * (1.1 + beam), 0, -0.07, -1.2, 0.62 + beam if top else 1.2, WOOD)       # Ständer
         p.beam((side * 0.66, -0.04, -0.7), (side * 1.12, -0.04, -1.25), 0.11, 0.07, WOOD)
-        p.beam((side * 0.66, -0.04, 0.7), (side * 1.12, -0.04, 1.25), 0.11, 0.07, WOOD)
+        if not top:
+            p.beam((side * 0.66, -0.04, 0.7), (side * 1.12, -0.04, 1.25), 0.11, 0.07, WOOD)
     return p.finish()
 
 
@@ -481,6 +484,7 @@ BUILDERS = [
     fenster_bogen,
     fenster_modern,
     fenster_fachwerk,
+    lambda: fenster_fachwerk('fenster_fachwerk_oben', top=True),
     lambda: tuer('tuer_klassik', WOOD_DOOR, canopy=None, arch=True),
     lambda: tuer('tuer_vordach', '#3f5a4a', canopy=DARK),
     lambda: tuer('tuer_gruen', '#2f5a45', canopy=None),
