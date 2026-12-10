@@ -611,6 +611,8 @@ export interface WindowSlot {
  */
 export function wallWindows(box: CityBox, hf: HeightFn): WindowSlot[] {
   const out: WindowSlot[] = [];
+  // Buden, Marktstände und Container: flach und niedrig – keine Fenster und Türen
+  if (box.roof.kind === 'flat' && box.H < 4) return out;
   const H = box.H * HOUSE_SCALE;
   const cos = Math.cos(box.ang);
   const sin = Math.sin(box.ang);

@@ -4,3 +4,4 @@ dist
 .wrangler
 .dev.vars
 *.tsbuildinfo
+__pycache__/

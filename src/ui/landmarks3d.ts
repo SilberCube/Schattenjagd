@@ -1,13 +1,15 @@
 /**
  * Wahrzeichen der Modellstadt aus Blender (tools/blender/wahrzeichen.py → public/models/*.glb):
- * Dom und Rathaus am Marktplatz, Speicher und Kräne am Containerhafen, Dampfer und Kutter auf See.
+ * Dom und Rathaus am Marktplatz, Speicher und Kräne am Containerhafen, Dampfer und Kutter auf See;
+ * dazu (tools/blender/wahrzeichen2.py) Hauptbahnhof, Universität, Stadion, Festwiese mit Riesenrad und
+ * Karussell, Windmühlen und Friedhofskapellen – auf allen Karten, wo es diese Orte gibt.
  * Reine Kulisse – Felder, Straßen und Regeln bleiben unberührt. Wo ein Wahrzeichen steht, fallen
  * die einfachen Klötze des Stadtgenerators weg; lädt ein Modell nicht, bleiben sie stehen.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { coastX, geoOf } from '../game';
-import type { GameMap } from '../game';
+import { coastX, geoOf, shapeBounds, shapeCenter } from '../game';
+import type { GameMap, Zone } from '../game';
 import { inkHex } from './inkStyle';
 import type { HeightFn } from './terrain3d';
 
@@ -24,11 +26,49 @@ interface Placement {
   float?: boolean;
   /** Rauch aus dieser Stelle (Modellkoordinaten, y nach oben) */
   smoke?: [number, number, number];
+  /** Bewegliches Teil (eigenes Modell), sitzt an `at` (Modellkoordinaten, y nach oben) und dreht sich */
+  spin?: { model: string; at: [number, number, number]; axis: 'x' | 'y' | 'z'; speed: number; gondolas?: boolean };
+}
+
+/** Riesenrad: Radius bis zur Gondelaufhängung, Zahl der Gondeln (wie im Blender-Skript) */
+const WHEEL_R = 22;
+const GONDOLAS = 12;
+
+/** Wahrzeichen, die zu einer Zonenart gehören – auf jeder Karte, die so eine Zone hat. */
+function zonePlaces(z: Zone): Placement[] {
+  const [cx, cy] = shapeCenter(z.shape);
+  const b = shapeBounds(z.shape);
+  const bounds: [number, number, number, number] = [b.minX, b.minY, b.maxX, b.maxY];
+  switch (z.kind) {
+    case 'bahnhof':
+      return [{ model: 'bahnhof', x: cx, y: cy, rot: 0, clear: bounds }];
+    case 'uni':
+      return [{ model: 'uni', x: cx, y: cy, rot: 0, clear: bounds }];
+    case 'stadion':
+      return [{ model: 'stadion', x: cx, y: cy, rot: 0, clear: bounds }];
+    case 'muehle':
+      return [{ model: 'muehle', x: cx, y: cy, rot: 0, clear: [cx - 12, cy - 12, cx + 12, cy + 12], spin: { model: 'muehle_fluegel', at: [-5.6, 20.2, 0], axis: 'x', speed: 0.45 } }];
+    case 'friedhof':
+      return [{ model: 'kapelle', x: cx, y: cy, rot: 0, clear: [cx - 9, cy - 14, cx + 9, cy + 8] }];
+    case 'kirmes': {
+      const wx = cx - 18;
+      const wy = cy - 6;
+      return [
+        { model: 'riesenrad_gestell', x: wx, y: wy, rot: 0, clear: [wx - 14, wy - 10, wx + 14, wy + 10], spin: { model: 'riesenrad_rad', at: [0, 30, 0], axis: 'z', speed: 0.06, gondolas: true } },
+        { model: 'karussell', x: cx + 28, y: cy + 14, rot: 0, clear: [cx + 17, cy + 3, cx + 39, cy + 25], spin: { model: '', at: [0, 0, 0], axis: 'y', speed: 0.5 } },
+      ];
+    }
+    default:
+      return [];
+  }
 }
 
 function placesFor(map: GameMap): Placement[] {
-  if (geoOf(map).id !== 'nebelhafen') return [];
+  const geo = geoOf(map);
+  const zones = geo.zones.flatMap(zonePlaces);
+  if (geo.id !== 'nebelhafen') return zones;
   const out: Placement[] = [
+    ...zones,
     // Dom ersetzt die Klötze am Westrand des Marktplatzes, Rathaus steht an der Ostseite
     { model: 'dom', x: 543, y: 379.5, rot: 0, clear: [510, 362, 576, 397] },
     { model: 'rathaus', x: 574, y: 377, rot: 0, clear: [562, 364, 587, 391] },
@@ -68,11 +108,17 @@ function loadModel(name: string): Promise<THREE.Object3D> {
             side: THREE.DoubleSide,
           });
           m.name = src.name;
+          // Glasdach der Bahnhofshalle: durchscheinend, damit Bahnsteige und Züge sichtbar bleiben
+          if (src.name.startsWith('glasdach')) {
+            m.transparent = true;
+            m.opacity = 0.62;
+            m.depthWrite = false;
+          }
           done.set(src, m);
           src.dispose();
         }
         mesh.material = m;
-        mesh.castShadow = true;
+        mesh.castShadow = !m.transparent;
         mesh.receiveShadow = true;
       });
       return gltf.scene;
@@ -104,10 +150,16 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
   const clears: Landmarks['clears'] = [];
   const smoke: THREE.Vector3[] = [];
   const floats: { obj: THREE.Object3D; y: number; phase: number }[] = [];
+  const spins: { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; speed: number; phase: number; gondolas: THREE.Object3D[] }[] = [];
+  const gondolaModels = ['gondel_rot', 'gondel_gelb', 'gondel_blau', 'gondel_gruen'];
   const glow = new Set<THREE.MeshLambertMaterial>();
 
   const places = placesFor(map);
   const loaded = await Promise.all(places.map((p) => loadModel(p.model).catch(() => null)));
+  const spinParts = await Promise.all(places.map((p) => (p.spin?.model ? loadModel(p.spin.model).catch(() => null) : null)));
+  const gondolaSrc = places.some((p) => p.spin?.gondolas)
+    ? await Promise.all(gondolaModels.map((g) => loadModel(g).catch(() => null)))
+    : [];
   places.forEach((p, i) => {
     const src = loaded[i];
     if (!src) return;
@@ -122,6 +174,26 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
     group.add(obj);
     if (p.clear) clears.push(p.clear);
     if (p.float) floats.push({ obj, y, phase: i * 1.7 });
+    if (p.spin) {
+      // Ohne eigenes Teil dreht sich das ganze Modell (Karussell)
+      const part = p.spin.model ? spinParts[i]?.clone() : obj;
+      if (part) {
+        if (part !== obj) {
+          part.position.set(...p.spin.at);
+          obj.add(part);
+        }
+        const gondolas: THREE.Object3D[] = [];
+        if (p.spin.gondolas) {
+          for (let k = 0; k < GONDOLAS; k++) {
+            const g = gondolaSrc[k % gondolaSrc.length]?.clone();
+            if (!g) continue;
+            obj.add(g);
+            gondolas.push(g);
+          }
+        }
+        spins.push({ obj: part, axis: p.spin.axis, speed: p.spin.speed, phase: i * 0.9, gondolas });
+      }
+    }
     if (p.smoke) {
       obj.updateMatrixWorld(true);
       smoke.push(obj.localToWorld(new THREE.Vector3(...p.smoke)));
@@ -140,6 +212,15 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
     },
     tick(now: number) {
       const t = now / 1000;
+      for (const s of spins) {
+        const a = t * s.speed + s.phase;
+        s.obj.rotation[s.axis] = s.axis === 'y' ? a : -a;
+        // Gondeln hängen immer senkrecht am Kranz
+        s.gondolas.forEach((g, k) => {
+          const ga = -a + (k / s.gondolas.length) * Math.PI * 2;
+          g.position.set(s.obj.position.x + Math.cos(ga) * WHEEL_R, s.obj.position.y + Math.sin(ga) * WHEEL_R, s.obj.position.z);
+        });
+      }
       for (const f of floats) {
         // sanftes Schaukeln in der Dünung
         f.obj.position.y = f.y + Math.sin(t * 0.9 + f.phase) * 0.25;

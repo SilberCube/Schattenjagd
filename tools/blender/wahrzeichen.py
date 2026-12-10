@@ -522,12 +522,13 @@ def preview(ob):
         bpy.data.objects.remove(o, do_unlink=True)
 
 
-for name, build in BUILDERS.items():
-    if ONLY and name not in ONLY:
-        continue
-    clear_scene()
-    ob = build()
-    export(ob)
-    if PREVIEW:
-        os.makedirs(PREVIEW, exist_ok=True)
-        preview(ob)
+if __name__ == '__main__':
+    for name, build in BUILDERS.items():
+        if ONLY and name not in ONLY:
+            continue
+        clear_scene()
+        ob = build()
+        export(ob)
+        if PREVIEW:
+            os.makedirs(PREVIEW, exist_ok=True)
+            preview(ob)

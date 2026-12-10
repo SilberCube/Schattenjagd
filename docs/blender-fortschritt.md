@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 18:13
+Zuletzt aktiv: 2026-12-10 18:21
 Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -33,7 +33,8 @@ Status: AKTIV
 - [ ] Häuser, 2. Stufe: Dachziegel-/Putz-/Backsteinstruktur im Shader, Erker, Dachrinnen, Fensterbank-Blumen, Hausnummern-Schilder
 - [x] Echte 3D-Straßen (Nutzerwunsch 2026-12-10 „richtige Straßen, ganze Map HD“): Kopfsteinpflaster, Rinnstein, Bordstein, Gehwegplatten, Kreuzungsplätze, Brückenbrüstungen – src/ui/roads3d.ts, Muster im Shader (scharf), Straßennamen aus dem Bodenbild
 - [x] Boden in HD, 1. Stufe: Bodenbild wird aus der Nähe nachgeschärft, Wiesen-Maske (Blau) mit Grasflecken/-büscheln, Maske in doppelter Auflösung (MASK_STEP 1)
-- [ ] Wahrzeichen Nebelhafen (Rest), Nebelinsel, Felsenburg
+- [x] Wahrzeichen 2. Runde (tools/blender/wahrzeichen2.py, ~716 KB): Hauptbahnhof mit Glashalle, Universität mit Kuppel, Stadion, Festwiese (Riesenrad mit Gondeln, Karussell – drehen sich), Windmühle mit drehenden Flügeln (Nebelhafen + Nebelinsel), Friedhofskapelle (alle Karten). Platzierung je Zonenart in landmarks3d.ts (zonePlaces)
+- [ ] Wahrzeichen 3. Runde: Nebelinsel (Burgruine, Fischerhafen, Moor-Steg), Felsenburg (Burg Felsenstein, Kloster, Strandbad), Nebelhafen (Burgberg, Rennbahn-Tribüne, Containerhafen-Container)
 - [ ] Kleinteile (Laternen, Bänke, Boote, Brücken, Kaimauern, Marktstände, Zäune)
 - [ ] Materialien & Licht
 - [ ] Leistung prüfen, Nachher-Bilder
@@ -50,6 +51,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 (keine)
 
 ## Protokoll
+- 2026-12-10 19:40: Wahrzeichen 2. Runde eingebaut und im Browser geprüft (Bilder nachher-wahrzeichen-*.jpg). Niedrige Flachdach-Buden bekommen keine Hausfenster mehr. Glasdach der Bahnhofshalle halbdurchsichtig.
 - 2026-12-10 18:35: Boden-Shader: Nachschärfen (4 Nachbarn, nur solange vergrößert), Grasrauschen in Grünflächen. Wirkt im Tuschestil dezent.
 - 2026-12-10 18:25: 3D-Straßen eingebaut (ein Körper, ein Zeichenaufruf). snow3d: Programmschlüssel behält eigene Shader-Schlüssel (sonst teilten Boden/Straßen ein Programm). Straßen-Mesh heißt ground-roads (Schnee nur leicht).
 - 2026-12-10 18:10: Häuser-Baukasten eingebaut. Häuser bleiben Generator-Körper (Raster/Nachtlicht/Schnee), Teile werden auf wallWindows() gesetzt; Tür ersetzt das mittlere EG-Fenster einer Längsseite. Nur bis 170 um die Kamera (Stufe 1: 110, Stufe 0: aus); Bäume fein bis 210/140/0. City3D.setDetail(q) aus scene3d.applyQuality. Nachtlicht geprüft. Dreiecke Baukasten ~170k nah.
@@ -57,4 +59,4 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Wahrzeichen (siehe Plan). Zonen-Positionen: game/geography.ts bzw. cityGenerator.ts (Zonen-switch, z. B. case 'park').
+Wahrzeichen 3. Runde (Burgruine, Burg Felsenstein, Kloster, Strandbad, Fischerhafen), danach Kleinkram (Laternen, Bänke, Grabsteine, Marktstände) und Vegetation/Häuser Stufe 2.
