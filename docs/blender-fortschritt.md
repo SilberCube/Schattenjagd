@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 18:33
+Zuletzt aktiv: 2026-12-10 18:34
 Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -36,6 +36,7 @@ Status: AKTIV
 - [x] Wahrzeichen 2. Runde (tools/blender/wahrzeichen2.py, ~716 KB): Hauptbahnhof mit Glashalle, Universität mit Kuppel, Stadion, Festwiese (Riesenrad mit Gondeln, Karussell – drehen sich), Windmühle mit drehenden Flügeln (Nebelhafen + Nebelinsel), Friedhofskapelle (alle Karten). Platzierung je Zonenart in landmarks3d.ts (zonePlaces)
 - [x] Wahrzeichen 3. Runde (tools/blender/wahrzeichen3.py): Burg (Burgberg Nebelhafen, Burg Felsenstein; ersetzt die einfache Burg aus city3d.castle), Burgruine, Kloster, Strandbad, Fischerhafen mit Kutter
 - [x] Kleinkram 1. Stufe (tools/blender/props.py → props.glb, src/ui/props3d.ts): Grabsteine/Kreuze/Grabplatten auf allen Friedhöfen, Marktstände (ersetzen die Buden-Klötze), Parkbänke am Parkrand (in dichten Parks kaum sichtbar)
+- [x] Häuser Stufe 2, Teil 1: Feinmuster im Shader (houseDetail in city3d.ts, Attribut aSurf): Dachziegelreihen, Backstein mit Fugen, Sockelquader, fleckiger Putz, Kies auf Flachdächern
 - [ ] Offen bei Wahrzeichen: Rennbahn-Tribüne, Containerhafen-Container, Moor-Steg, Felswände (fels)
 - [ ] Kleinteile (Laternen, Bänke, Boote, Brücken, Kaimauern, Marktstände, Zäune)
 - [ ] Materialien & Licht
@@ -53,6 +54,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 (keine)
 
 ## Protokoll
+- 2026-12-10 21:10: Häuser-Feinmuster eingebaut, nah und mittel geprüft (kein Flimmern). Bilder nachher-haeuser-ziegel.jpg, nachher-felsenburg-markt.jpg.
 - 2026-12-10 20:45: Kleinkram eingebaut, Friedhof (Nebelinsel) und Markt (Felsenburg) geprüft. Parks in Felsenburg/Nebelinsel sind dichter Wald – Bänke dort verdeckt; Idee: Lichtungen/Wege im Park freihalten.
 - 2026-12-10 20:15: Wahrzeichen 3. Runde in Felsenburg und Nebelinsel geprüft (Bilder nachher-wahrzeichen-burg/kloster/ruine.jpg). Burgberg Nebelhafen nicht eigens angesehen (gleiches Modell).
 - 2026-12-10 19:40: Wahrzeichen 2. Runde eingebaut und im Browser geprüft (Bilder nachher-wahrzeichen-*.jpg). Niedrige Flachdach-Buden bekommen keine Hausfenster mehr. Glasdach der Bahnhofshalle halbdurchsichtig.
@@ -63,4 +65,4 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Vegetation Stufe 2 (Hecken an Gärten, Schilf am Wasser, Blumenbeete, Felder/Weinberge, Grasbüschel) oder Häuser Stufe 2 (Dachziegel-/Putz-Shader, Regenrinnen, Blumenkästen). Danach Laternen/Licht und Leistungsprüfung am Tablet.
+Häuser Stufe 2, Teil 2 (Regenrinnen/Fallrohre, Blumenkästen) oder Vegetation Stufe 2 (Schilf am Wasser, Hecken, Felder). Parks lichten (Wege/Wiesen freihalten), damit Bänke sichtbar werden. Danach Licht und Leistungsprüfung am Tablet.

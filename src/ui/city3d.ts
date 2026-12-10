@@ -209,6 +209,10 @@ type V3 = [number, number, number];
 class Builder {
   pos: number[] = [];
   col: number[] = [];
+  /** Oberflächenart je Ecke (für das Feinmuster der Häuser, siehe SURF) */
+  surf: number[] = [];
+  /** Oberflächenart der nächsten Flächen */
+  kind = 0;
   private c = new THREE.Color();
 
   tri(a: V3, b: V3, c: V3, color: string, out: V3) {
@@ -226,6 +230,7 @@ class Builder {
       this.c.set(col);
       this.pos.push(p[0], p[1], p[2]);
       this.col.push(this.c.r, this.c.g, this.c.b);
+      this.surf.push(this.kind);
     }
   }
 
@@ -244,6 +249,7 @@ class Builder {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.surf.some((k) => k)) g.setAttribute('aSurf', new THREE.Float32BufferAttribute(this.surf, 1));
     g.computeVertexNormals();
     return new THREE.Mesh(g, material);
   }
@@ -279,6 +285,89 @@ export function storeys(H: number): { rows: number; cellH: number } {
 }
 
 const BRICK = inkHex('#9a5440', 0.45);
+/** Oberflächenarten der Häuser – der Shader legt je Art ein feines Muster darüber */
+const SURF = { none: 0, plaster: 1, brick: 2, tiles: 3, flat: 4, stone: 5 } as const;
+const BRICK_WALLS = new Set(['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72']);
+
+/**
+ * Feinmuster der Häuser aus Weltkoordinaten: Dachziegel in versetzten Reihen, Backstein mit
+ * Fugen, Quader am Sockel, leicht fleckiger Putz, Kies auf Flachdächern. Aus der Ferne blendet
+ * es aus (fwidth), damit nichts flimmert.
+ */
+function houseDetail(mat: THREE.MeshLambertMaterial) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vHousePos;\nvarying vec3 vHouseN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;\nvHousePos = transformed;\nvHouseN = objectNormal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying float vSurf;
+varying vec3 vHousePos;
+varying vec3 vHouseN;
+float hRnd(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743); }
+// versetzte Steinreihen: x = Fuge (0 in der Fuge, 1 im Stein), y = Zufallston des Steins, z = Lage in der Reihe (0 unten … 1 oben)
+vec3 hCourse(vec2 uv, float seam) {
+  float row = floor(uv.y);
+  uv.x += mod(row, 2.0) * 0.5;
+  vec2 cell = floor(uv);
+  vec2 f = fract(uv);
+  vec2 w = fwidth(uv) * 1.2 + seam;
+  float m = smoothstep(0.0, w.x, f.x) * smoothstep(0.0, w.x, 1.0 - f.x) * smoothstep(0.0, w.y, f.y) * smoothstep(0.0, w.y, 1.0 - f.y);
+  return vec3(m, hRnd(cell), f.y);
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec3 n = normalize(vHouseN);
+  vec2 hz = vec2(-n.z, n.x);
+  float hl = length(hz);
+  vec2 tang = hl > 0.01 ? hz / hl : vec2(1.0, 0.0);
+  float along = dot(vHousePos.xz, tang);
+  int surf = int(vSurf + 0.5);
+  float k = 1.0;
+  if (surf == 3) {
+    // Dachziegel: Reihen parallel zur Traufe, unten an jeder Reihe der Schatten der Überlappung
+    vec2 uv = vec2(along * 1.5, vHousePos.y * 2.4);
+    float fade = 1.0 - smoothstep(0.35, 0.9, length(fwidth(uv)));
+    vec3 c = hCourse(uv, 0.03);
+    float t = mix(0.8, 1.05, smoothstep(0.0, 0.45, c.z)) * mix(0.9, 1.0, c.x) * (0.94 + c.y * 0.12);
+    k = mix(1.0, t, fade);
+  } else if (surf == 2) {
+    // Backstein mit hellen Fugen
+    vec2 uv = vec2(along * 1.25, vHousePos.y * 2.7);
+    float fade = 1.0 - smoothstep(0.35, 0.9, length(fwidth(uv)));
+    vec3 c = hCourse(uv, 0.07);
+    float t = mix(1.22, 0.9 + c.y * 0.16, c.x);
+    k = mix(1.0, t, fade);
+  } else if (surf == 5) {
+    // Sockelquader
+    vec2 uv = vec2(along * 0.85, vHousePos.y * 1.6);
+    float fade = 1.0 - smoothstep(0.35, 0.9, length(fwidth(uv)));
+    vec3 c = hCourse(uv, 0.04);
+    k = mix(1.0, mix(0.82, 0.95 + c.y * 0.1, c.x), fade);
+  } else if (surf == 1) {
+    // Putz: große weiche Flecken und feines Korn
+    vec2 uv = vec2(along, vHousePos.y);
+    float big = hRnd(floor(uv * 0.35)) * 0.5 + hRnd(floor(uv * 0.35 + 0.5)) * 0.5;
+    float fine = hRnd(floor(uv * 9.0));
+    float fade = 1.0 - smoothstep(0.4, 1.0, length(fwidth(uv * 9.0)));
+    k = 0.975 + big * 0.04 + (fine - 0.5) * 0.05 * fade;
+  } else if (surf == 4) {
+    // Kies auf dem Flachdach
+    vec2 uv = vHousePos.xz * 3.0;
+    float fade = 1.0 - smoothstep(0.4, 1.0, length(fwidth(uv)));
+    k = 1.0 + (hRnd(floor(uv)) - 0.5) * 0.12 * fade;
+  }
+  diffuseColor.rgb *= k;
+}`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'houses';
+}
 const SOOT = '#3a322c';
 /** Höhe des Sockels über dem Boden */
 const PLINTH = 1.1;
@@ -325,14 +414,19 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
     const lid = (e: number, y: number, c: string, uw = hw, vd = hd, cu = 0, cv = 0) =>
       b.quad(P(cu - uw - e, cv - vd - e, y), P(cu + uw + e, cv - vd - e, y), P(cu + uw + e, cv + vd + e, y), P(cu - uw - e, cv + vd + e, y), c, UP);
 
+    const brickHouse = BRICK_WALLS.has(box.roof.wall);
     // Sockel aus dunklerem Stein, etwas vorstehend
+    b.kind = SURF.stone;
     ring(0.18, low - 1, top + PLINTH, shadeHex(wall, 0.62), shadeHex(wall, 0.72));
+    b.kind = SURF.none;
     lid(0.18, top + PLINTH, shadeHex(wall, 0.78));
     // Wand: unten ein Hauch dunkler, nach oben heller
+    b.kind = brickHouse ? SURF.brick : SURF.plaster;
     const fade = Math.min(top + 6, roofTop);
     ring(0, top + PLINTH - 0.05, fade, shadeHex(wall, 0.84), wall);
     if (fade < roofTop) ring(0, fade, roofTop, wall);
     // Gesimse zwischen den Geschossen
+    b.kind = SURF.none;
     const { rows, cellH } = storeys(H);
     for (let r = 1; r < rows; r++) {
       const y = top + 0.8 + cellH * r;
@@ -357,7 +451,9 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
       for (const side of [-1, 1]) {
         const c = side < 0 ? shadeHex(roof, 1.1) : roof;
         // Dachfläche oben und Untersicht (sieht man von schräg unten unter dem Überstand)
+        b.kind = SURF.tiles;
         b.quad(Q(-so, side * to, eave), Q(so, side * to, eave), Q(so, 0, ridge), Q(-so, 0, ridge), c, qd(0, side));
+        b.kind = SURF.none;
         b.quad(Q(-so, side * to, eave), Q(so, side * to, eave), Q(so, 0, ridge), Q(-so, 0, ridge), under, DOWN);
         // Traufkante: dünne Stirnseite, gibt dem Dach etwas Dicke
         b.quad(Q(-so, side * to, eave - 0.35), Q(so, side * to, eave - 0.35), Q(so, side * to, eave), Q(-so, side * to, eave), edge, qd(0, side));
@@ -367,7 +463,9 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
         }
       }
       // Giebeldreiecke in der Wandebene
+      b.kind = brickHouse ? SURF.brick : SURF.plaster;
       for (const end of [-1, 1]) b.tri(Q(end * L, -D, roofTop), Q(end * L, D, roofTop), Q(end * L, 0, ridge), wall, qd(end, 0));
+      b.kind = SURF.none;
 
       // Schornstein: auf jedem Haus, aus dem es raucht, sonst auf etwa jedem dritten
       if (i % 12 === 0 || hash(i + 7) < 0.3) {
@@ -380,7 +478,9 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
         const [ax, , az] = Q(cs, ct, 0);
         const u = along ? cs : ct;
         const v = along ? ct : cs;
+        b.kind = SURF.brick;
         ring(0, base, head, BRICK, BRICK, c, c, u, v);
+        b.kind = SURF.none;
         ring(0.12, head - 0.35, head, shadeHex(BRICK, 0.8), shadeHex(BRICK, 0.8), c, c, u, v);
         lid(0.12, head, SOOT, c, c, u, v);
         if (i % 12 === 0 && smoke.length < 40) smoke.push(new THREE.Vector3(ax, head + 0.6, az));
@@ -388,7 +488,9 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
     } else {
       // Flachdach mit vorstehendem Kranzgesims
       ring(0.35, roofTop - 0.15, roofTop + 0.55, shadeHex(wall, 0.82));
+      b.kind = SURF.flat;
       lid(0.35, roofTop + 0.55, roof);
+      b.kind = SURF.none;
       // auf großen Flachdächern ein Aufbau (Treppenhaus, Wassertank)
       if (box.w * box.d > 140 && hash(i + 11) < 0.55) {
         const aw = box.w * 0.16;
@@ -401,7 +503,9 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
       }
     }
   });
-  const mesh = b.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const houseMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  houseDetail(houseMat);
+  const mesh = b.mesh(houseMat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return { mesh, smoke };
