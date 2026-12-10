@@ -16,7 +16,7 @@ import { buildCity3D } from './city3d';
 import type { City3D } from './city3d';
 import { skyAt } from './daytime';
 import { TRANSPORT_HEX, playerColor } from './theme';
-import { Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt } from './vehicles3d';
+import { Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt, poseTram } from './vehicles3d';
 import type { RideKind } from './vehicles3d';
 import { heightOf } from './terrain3d';
 import { CityLife } from './life3d';
@@ -1367,7 +1367,9 @@ export class Scene3D {
       if (afoot) piece.group.position.y += Math.abs(Math.sin((s / 14) * Math.PI)) * 3 * (1 - k * k);
       else {
         const v = piece.rides[w.kind];
-        if (v) {
+        if (v && w.kind === 'tram' && poseTram(v, w.pts, w.cum, s, now, piece.group.position)) {
+          // Tram: Lage aus den Drehgestellen (siehe poseTram)
+        } else if (v) {
           // Richtung voraus geglättet und gedämpft nachgezogen: kein Ruck an Knicken
           const look = w.kind === 'metro' ? 12 : w.kind === 'seilbahn' ? 4 : 9;
           const target = headingAlong(w.pts, w.cum, s, look);
@@ -1588,6 +1590,7 @@ export class Scene3D {
     }
     this.sun.castShadow = q > 0;
     this.city?.setDetail(q);
+    this.kit.setDetail(q);
     if (this.life) this.life.density = q === 2 ? 1 : q === 1 ? 0.5 : 0.25;
   }
 

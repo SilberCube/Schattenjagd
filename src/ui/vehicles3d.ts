@@ -10,6 +10,7 @@ import { at, curveOf, tramTracks } from './transitGeometry';
 import { ferryRouteFrom, resample } from './waterway';
 import type { HeightFn } from './terrain3d';
 import { buildCableways, cableLayout } from './cableway3d';
+import { loadShapes } from './glbShapes';
 import type { CableLayout } from './cableway3d';
 
 /** Wie eine Figur unterwegs ist: zu Fuß/Rad oder in einem Fahrzeug. */
@@ -179,11 +180,27 @@ export class VehicleKit {
   /** Metro fährt unter der Stadt: halb durchsichtig, scheint durch alles hindurch */
   readonly metro = new THREE.MeshBasicMaterial({ color: TRANSPORT_HEX.metro, transparent: true, opacity: 0.88, depthTest: false, depthWrite: false });
   readonly metroGlass = new THREE.MeshBasicMaterial({ color: '#3a2466', transparent: true, opacity: 0.9, depthTest: false, depthWrite: false });
+  /** Blender-Tram: Lack (in Tram-Farbe), Eckfarben-Teile, Glas (leuchtet nachts) */
+  private tramPaint = new THREE.MeshLambertMaterial({ color: TRANSPORT_HEX.tram, vertexColors: true });
+  private tramParts = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private tramGlass = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private tramShapes: Map<string, THREE.BufferGeometry> | null = null;
+  /** Alle gebauten Trams (bekommen das Blender-Modell, sobald es geladen ist) */
+  private trams = new Set<THREE.Group>();
+  private detail = 2;
   private box = new THREE.BoxGeometry(1, 1, 1);
   private hull: THREE.ExtrudeGeometry;
   private night = -1;
 
   constructor() {
+    loadShapes('tram', 0.3)
+      .then((m) => {
+        this.tramShapes = m;
+        for (const g of this.trams) this.fillTram(g);
+      })
+      .catch(() => {
+        /* ohne Modell bleiben die einfachen Formen */
+      });
     // Bootsrumpf: spitzer Bug nach +x, Heck gerade
     const s = new THREE.Shape();
     s.moveTo(-13, -4.6);
@@ -203,6 +220,49 @@ export class VehicleKit {
     if (Math.abs(k - this.night) < 0.01) return;
     this.night = k;
     this.glass.color.set('#3d4450').lerp(new THREE.Color('#ffd27a'), k);
+    this.tramGlass.emissive.set('#ffc46a').multiplyScalar(k * 0.95);
+  }
+
+  /** Grafikstufe: auf Stufe 0 fahren die einfachen Formen. */
+  setDetail(q: number) {
+    this.detail = q;
+    for (const g of this.trams) showTramDetail(g, q);
+  }
+
+  /** Setzt das Blender-Modell (Kasten, zwei Drehgestelle mit je zwei Radsätzen) in eine Tram. */
+  private fillTram(g: THREE.Group) {
+    const t = g.userData.tram as TramParts;
+    const m = this.tramShapes;
+    if (!m || t.fine) return;
+    const fine = new THREE.Group();
+    fine.name = 'tram-fein';
+    const mesh = (name: string, mat: THREE.Material, shadow = true) => {
+      const geo = m.get(name);
+      if (!geo) return null;
+      const o = new THREE.Mesh(geo, mat);
+      o.castShadow = shadow;
+      return o;
+    };
+    const stripe = t.accent ? new THREE.MeshLambertMaterial({ color: t.accent }) : this.tramPaint;
+    for (const o of [mesh('tram_lack', this.tramPaint), mesh('tram_rest', this.tramParts), mesh('tram_glas', this.tramGlass, false), mesh('tram_streifen', stripe, false)]) if (o) fine.add(o);
+    for (const side of [1, -1]) {
+      const bogie = new THREE.Group();
+      bogie.position.x = side * TRAM_BOGIE;
+      const frame = mesh('tram_drehgestell', this.tramParts);
+      if (frame) bogie.add(frame);
+      for (const a of [1, -1]) {
+        const w = mesh('tram_rad', this.tramParts, false);
+        if (!w) continue;
+        w.position.set(a * TRAM_AXLE, TRAM_WHEEL, 0);
+        bogie.add(w);
+        t.wheels.push(w);
+      }
+      fine.add(bogie);
+      t.bogies.push(bogie);
+    }
+    t.fine = fine;
+    g.add(fine);
+    showTramDetail(g, this.detail);
   }
 
   private part(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z = 0, shadow = true) {
@@ -218,14 +278,21 @@ export class VehicleKit {
     const g = new THREE.Group();
     const stripe = accent ? new THREE.MeshLambertMaterial({ color: accent }) : null;
     if (kind === 'tram') {
-      g.add(
+      // einfache Formen (Stufe 0 und solange das Modell lädt)
+      const simple = new THREE.Group();
+      simple.add(
         this.part(this.dark, 23, 1.2, 5.6, 0, 0.3),
         this.part(this.tram, 24, 6, 6.4, 0, 1.4),
         this.part(this.glass, 24.2, 2.2, 6.6, 0, 4.2, 0, false),
         this.part(this.roof, 22.5, 0.9, 5.6, 0, 7.4),
-        this.part(this.dark, 0.6, 4, 0.6, 2, 8.3, 0, false),
+        this.part(this.dark, 0.6, 4, 0.6, 0, 8.3, 0, false),
       );
-      if (stripe) g.add(this.part(stripe, 16, 1.1, 4.2, 0, 8.1));
+      if (stripe) simple.add(this.part(stripe, 16, 1.1, 4.2, 0, 8.1));
+      g.add(simple);
+      const parts: TramParts = { simple, fine: null, bogies: [], wheels: [], accent, lastS: NaN, lastT: 0, roll: 0 };
+      g.userData.tram = parts;
+      this.trams.add(g);
+      this.fillTram(g);
     } else if (kind === 'metro') {
       const body = this.part(this.metro, 30, 5.6, 6, 0, 0.6, 0, false);
       const win = this.part(this.metroGlass, 30.2, 1.6, 6.2, 0, 3.4, 0, false);
@@ -265,8 +332,94 @@ export class VehicleKit {
   dispose() {
     this.box.dispose();
     this.hull.dispose();
-    for (const m of [this.glass, this.roof, this.dark, this.white, this.tram, this.ferry, this.cabin, this.metro, this.metroGlass]) m.dispose();
+    for (const m of [this.glass, this.roof, this.dark, this.white, this.tram, this.ferry, this.cabin, this.metro, this.metroGlass, this.tramPaint, this.tramParts, this.tramGlass]) m.dispose();
+    this.trams.clear();
   }
+}
+
+// ---------- Tram auf dem Gleis ----------
+
+/** Maße der Blender-Tram (tools/blender/tram.py): Drehgestellmitte, Achse im Drehgestell, Radhalbmesser */
+const TRAM_BOGIE = 7.0;
+const TRAM_AXLE = 1.25;
+const TRAM_WHEEL = 0.68;
+
+interface TramParts {
+  simple: THREE.Group;
+  fine: THREE.Group | null;
+  bogies: THREE.Object3D[];
+  wheels: THREE.Object3D[];
+  accent?: string;
+  /** zuletzt gefahrene Stelle und Zeit (für Raddrehung und Kurvenneigung) */
+  lastS: number;
+  lastT: number;
+  roll: number;
+}
+
+function showTramDetail(g: THREE.Group, q: number) {
+  const t = g.userData.tram as TramParts;
+  const fine = !!t.fine && q > 0;
+  t.simple.visible = !fine;
+  if (t.fine) t.fine.visible = fine;
+}
+
+/** Punkt auf dem Gleis bei Bogenlänge `s`; über die Enden hinaus geradeaus verlängert. */
+function railPoint(pts: THREE.Vector3[], cum: number[], s: number): THREE.Vector3 {
+  const len = cum[cum.length - 1];
+  if (s >= 0 && s <= len) return pointAt(pts, cum, s).pos;
+  const end = s < 0 ? 0 : len;
+  const p = pointAt(pts, cum, end);
+  return p.pos.addScaledVector(p.dir, s - end);
+}
+
+/**
+ * Stellt eine Tram bei Bogenlänge `s` aufs Gleis: Lage und Richtung aus den beiden Drehgestellen
+ * (am Hang nickt der Wagen mit), die Drehgestelle schwenken mit dem Gleis ein, die Räder drehen
+ * sich um den gefahrenen Weg, in Kurven neigt sich der Kasten leicht nach außen.
+ * Der Wagen ist ein Zweirichtungswagen: er schaut immer in Richtung wachsender Bogenlänge.
+ * `origin`: Lage der Elterngruppe (bei Mitfahrten), sonst Weltkoordinaten.
+ * Gibt false zurück, wenn `obj` keine Tram ist.
+ */
+export function poseTram(obj: THREE.Object3D, pts: THREE.Vector3[], cum: number[], s: number, now: number, origin?: THREE.Vector3): boolean {
+  const t = obj.userData.tram as TramParts | undefined;
+  if (!t || pts.length < 2) return false;
+  const f = railPoint(pts, cum, s + TRAM_BOGIE);
+  const r = railPoint(pts, cum, s - TRAM_BOGIE);
+  const dx = f.x - r.x;
+  const dz = f.z - r.z;
+  const flat = Math.hypot(dx, dz);
+  const yaw = headingOf(dx, dz);
+  const pitch = Math.atan2(f.y - r.y, Math.max(1e-3, flat));
+  obj.position.set((f.x + r.x) / 2, (f.y + r.y) / 2, (f.z + r.z) / 2);
+  if (origin) obj.position.sub(origin);
+  // gefahrener Weg seit dem letzten Bild (Sprünge = neue Fahrt → nicht mitzählen)
+  let moved = Number.isFinite(t.lastS) ? s - t.lastS : 0;
+  if (Math.abs(moved) > 30) moved = 0;
+  const dt = t.lastT ? Math.min(120, Math.max(1, now - t.lastT)) : 16;
+  t.lastS = s;
+  t.lastT = now;
+  // Kurvenneigung: Richtungsänderung zwischen den Drehgestellen, je schneller desto mehr
+  const head = (a: number) => {
+    const p = railPoint(pts, cum, a + 1.5);
+    const q = railPoint(pts, cum, a - 1.5);
+    return headingOf(p.x - q.x, p.z - q.z);
+  };
+  const hf = head(s + TRAM_BOGIE);
+  const hr = head(s - TRAM_BOGIE);
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const bend = wrap(hf - hr) / (2 * TRAM_BOGIE);
+  const speed = Math.min(1, Math.abs(moved) / dt / 0.014);
+  const target = Math.max(-0.05, Math.min(0.05, bend * 3.2 * speed));
+  t.roll += (target - t.roll) * (1 - Math.exp(-dt / 260));
+  obj.rotation.set(t.roll, yaw, pitch, 'YZX');
+  if (t.fine?.visible) {
+    // an scharfen Gleisknicken nicht weiter als ein echtes Drehgestell (gut 20°)
+    const swing = (a: number) => Math.max(-0.38, Math.min(0.38, wrap(a - yaw)));
+    t.bogies[0]?.rotation.set(0, swing(hf), 0);
+    t.bogies[1]?.rotation.set(0, swing(hr), 0);
+    for (const w of t.wheels) w.rotation.z -= moved / TRAM_WHEEL;
+  }
+  return true;
 }
 
 /** Richtung (x, z) → Drehung um die Hochachse, so dass +x in Fahrtrichtung zeigt. */
@@ -401,6 +554,8 @@ export class Traffic {
       s.obj.position.copy(pointAt(s.pts, s.cum, dist).pos);
       if (s.tram && k >= 1 && !s.dwelling && this.bells.length < 8) this.bells.push(s.obj.position.clone());
       s.dwelling = k >= 1;
+      // Tram: Zweirichtungswagen auf zwei Drehgestellen (wendet an der Endhaltestelle nicht)
+      if (s.tram && poseTram(s.obj, s.pts, s.cum, dist, now)) continue;
       let dir = leg.s1 >= leg.s0 ? 1 : -1;
       // An der Endhaltestelle: nach kurzem Halt schon im Stand langsam für die Rückfahrt umdrehen
       const next = s.legs[(li + 1) % s.legs.length];
