@@ -535,7 +535,7 @@ function houseWall(box: CityBox, i: number, old: boolean): string {
 }
 /** Dachfarbe eines Hauses in 3D (leicht unterschiedlich getönt) */
 function houseRoof(box: CityBox, i: number, old: boolean): string {
-  if (box.look === 'speicher') return shadeHex(SLATE[Math.floor(hash(i + 43) * SLATE.length)], 0.92 + hash(i + 17) * 0.14);
+  if (box.look === 'speicher' || (box.look === 'villa' && hash(i + 47) < 0.45)) return shadeHex(SLATE[Math.floor(hash(i + 43) * SLATE.length)], 0.92 + hash(i + 17) * 0.14);
   if (old) return shadeHex(OLD_ROOFS[Math.floor(hash(i + 41) * OLD_ROOFS.length)], 0.9 + hash(i + 17) * 0.16);
   return shadeHex(inkHex(box.roof.color, 0.45), 0.94 + hash(i + 17) * 0.12);
 }
@@ -744,7 +744,58 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
       const to = D + EAVE;
       const under = shadeHex(roof, 0.45);
       const edge = shadeHex(roof, 0.6);
-      for (const side of [-1, 1]) {
+      // Villen: Walmdach – der First ist um die Dachtiefe kürzer, an den Enden Walmflächen
+      const hip = box.look === 'villa';
+      const hs = so - to;
+      if (hip) {
+        for (const side of [-1, 1]) {
+          const c = side < 0 ? shadeHex(roof, 1.1) : roof;
+          b.kind = SURF.tiles;
+          b.quad(Q(-so, side * to, eave), Q(so, side * to, eave), Q(hs, 0, ridge), Q(-hs, 0, ridge), c, qd(0, side));
+          b.quad(Q(side * so, -to, eave), Q(side * so, to, eave), Q(side * hs, 0, ridge), Q(side * hs, 0, ridge), shadeHex(roof, 1.04), qd(side, 0));
+          b.kind = SURF.none;
+          b.quad(Q(-so, side * to, eave), Q(so, side * to, eave), Q(hs, 0, ridge), Q(-hs, 0, ridge), under, DOWN);
+          b.quad(Q(-so, side * to, eave - 0.35), Q(so, side * to, eave - 0.35), Q(so, side * to, eave), Q(-so, side * to, eave), edge, qd(0, side));
+          b.quad(Q(side * so, -to, eave - 0.35), Q(side * so, to, eave - 0.35), Q(side * so, to, eave), Q(side * so, -to, eave), edge, qd(side, 0));
+        }
+        // Türmchen an einer Ecke mancher Villen: über den First hinaus, mit spitzem Zeltdach
+        if (hash(i + 97) < 0.4 && D >= 3) {
+          const ts = 1.5;
+          const su = hash(i + 98) < 0.5 ? -1 : 1;
+          const sv = hash(i + 99) < 0.5 ? -1 : 1;
+          const cu = su * (hw - ts * 0.6);
+          const cv = sv * (hd - ts * 0.6);
+          const tTop = ridge + 1.2;
+          b.kind = SURF.stone;
+          ring(0.12, low - 1, top + PLINTH, shadeHex(wall, 0.62), shadeHex(wall, 0.72), ts, ts, cu, cv);
+          b.kind = SURF.plaster;
+          ring(0, top + PLINTH, tTop, shadeHex(wall, 0.9), wall, ts, ts, cu, cv);
+          b.kind = SURF.none;
+          ring(0.18, tTop - 0.3, tTop, shadeHex(wall, 0.8), shadeHex(wall, 0.8), ts, ts, cu, cv);
+          // schmale dunkle Fenster im Turmzimmer
+          for (const [fu, fv] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            const o = ts + 0.03;
+            const pu = cu + fu * o;
+            const pv = cv + fv * o;
+            const tu = fv;
+            const tv = -fu;
+            const y0 = tTop - 2.4;
+            const y1 = tTop - 0.8;
+            b.quad(P(pu - tu * 0.35, pv - tv * 0.35, y0), P(pu + tu * 0.35, pv + tv * 0.35, y0), P(pu + tu * 0.35, pv + tv * 0.35, y1), P(pu - tu * 0.35, pv - tv * 0.35, y1), '#3c4650', dir(fu, fv));
+          }
+          const r = ts + 0.35;
+          const apex = P(cu, cv, tTop + 3.2);
+          const tc: [number, number][] = [[-r, -r], [r, -r], [r, r], [-r, r]];
+          b.kind = SURF.tiles;
+          for (let k = 0; k < 4; k++) {
+            const [u0, v0] = tc[k];
+            const [u1, v1] = tc[(k + 1) % 4];
+            b.tri(P(cu + u0, cv + v0, tTop), P(cu + u1, cv + v1, tTop), apex, shadeHex(roof, k % 2 ? 0.95 : 1.06), dir((u0 + u1) / 2, (v0 + v1) / 2));
+          }
+          b.kind = SURF.none;
+        }
+      }
+      for (const side of hip ? [] : [-1, 1]) {
         const c = side < 0 ? shadeHex(roof, 1.1) : roof;
         // Dachfläche oben und Untersicht (sieht man von schräg unten unter dem Überstand)
         b.kind = SURF.tiles;
@@ -760,7 +811,7 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
       }
       // Giebeldreiecke in der Wandebene
       b.kind = brickHouse ? SURF.brick : SURF.plaster;
-      for (const end of [-1, 1]) b.tri(Q(end * L, -D, roofTop), Q(end * L, D, roofTop), Q(end * L, 0, ridge), wall, qd(end, 0));
+      if (!hip) for (const end of [-1, 1]) b.tri(Q(end * L, -D, roofTop), Q(end * L, D, roofTop), Q(end * L, 0, ridge), wall, qd(end, 0));
       b.kind = SURF.none;
 
       // Schornstein: auf jedem Haus, aus dem es raucht, sonst auf etwa jedem dritten
@@ -769,7 +820,8 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
         const cs = L * (hash(i + 3) < 0.5 ? -0.5 : 0.5);
         const ct = D * 0.45 * (hash(i + 5) < 0.5 ? -1 : 1);
         // am tieferen Rand des Schornsteins noch im Dach verankert
-        const base = roofTop + rh * (1 - (Math.abs(ct) + c) / D) - 0.3;
+        // (beim Walmdach auch zur Walmfläche hin)
+        const base = roofTop + rh * (1 - Math.max((Math.abs(ct) + c) / D, hip ? (Math.abs(cs) + c - (L - D)) / D : 0)) - 0.3;
         const head = ridge + 1.5;
         const [ax, , az] = Q(cs, ct, 0);
         const u = along ? cs : ct;
@@ -1581,6 +1633,17 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     // flache Mietshäuser nur in Blockrand-Nähe (ein Ausreißer im Neubaugebiet sähe falsch aus)
     const p = b.roof.kind === 'flat' && n === 0 ? 0 : Math.max(0.03, (n / 9) * 0.85);
     if (hash(i + 89) < p) b.look = 'gruenderzeit';
+  });
+  // Villenviertel: verputzte Satteldachhäuser bekommen Walmdach, teils Schiefer und Türmchen (fließend)
+  parts.boxes.forEach((b, i) => {
+    if (b.look || b.roof.kind !== 'pitched' || !PLASTER_WALLS.has(b.roof.wall) || isOld(b, i, oldTown)) return;
+    let n = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k === 8 ? 0 : 30;
+      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'villen') n++;
+    }
+    if (hash(i + 91) < Math.max(0.03, (n / 9) * 0.85)) b.look = 'villa';
   });
   const windows = windowsMesh(parts.boxes, hf);
   const lamps = streetLamps(map, hf);
