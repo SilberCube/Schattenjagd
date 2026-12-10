@@ -182,6 +182,58 @@ def steg():
     return P.finish()
 
 
+ROCK_TOP = '#7f8a5c'
+ROCK_FACE = ['#a59d8b', '#958d7b', '#ada591', '#8c8473']
+ROCK_SCREE = '#b1a994'
+# Profil der Felskante (Y, Z), von hinten oben (Hochfläche) nach vorn unten (Geröll)
+ROCK_PROFILE = [(0.5, 1.0), (0.16, 1.0), (0.07, 0.86), (-0.02, 0.62), (-0.1, 0.38), (-0.2, 0.16), (-0.34, 0.04), (-0.5, -0.06)]
+
+
+def felswand(name, seed):
+    """Ein Stück Felswand in Einheitsgröße: X −0,5…0,5 (entlang der Kante), Y −0,5…0,5 (quer,
+    +Y = bergauf), Z 0…1 (Höhe des Abbruchs). Im Spiel auf Kantenlänge, Gelände-Breite und
+    Fallhöhe gestreckt. Senkrechte Rippen und Klüfte durch versetzte Spalten."""
+    import random
+    rnd = random.Random(seed)
+    P = Part(name)
+    cols = 10
+    xs = [-0.5 + i / cols for i in range(cols + 1)]
+    # Versatz je Spalte (Rippen) und je Ecke (Unruhe); Ränder bleiben ruhig, damit Nachbarn anschließen
+    rib = [0.0] + [rnd.uniform(-0.06, 0.06) for _ in range(cols - 1)] + [0.0]
+    grid = []
+    for r, (py, pz) in enumerate(ROCK_PROFILE):
+        row = []
+        face_row = 0 < r < len(ROCK_PROFILE) - 1
+        for i, x in enumerate(xs):
+            edge = i in (0, cols)
+            dy = (rib[i] + rnd.uniform(-0.025, 0.025)) if face_row and not edge else 0.0
+            dz = rnd.uniform(-0.04, 0.04) if face_row and not edge else 0.0
+            dx = rnd.uniform(-0.02, 0.02) if not edge else 0.0
+            row.append((x + dx, py + dy, max(-0.06, pz + dz)))
+        grid.append(row)
+    for r in range(len(grid) - 1):
+        for i in range(cols):
+            a, b = grid[r][i], grid[r][i + 1]
+            c, d = grid[r + 1][i + 1], grid[r + 1][i]
+            if r == 0:
+                col, k = ROCK_TOP, 1.0
+            elif r >= len(grid) - 3:
+                col, k = ROCK_SCREE, 0.95 + 0.1 * rnd.random()
+            else:
+                col = ROCK_FACE[(i + r * 3 + (1 if rib[i] > 0 else 0)) % len(ROCK_FACE)]
+                k = 0.88 + 0.2 * rnd.random()
+            # Vierecke sind nach dem Verrücken nicht mehr eben → zwei Dreiecke
+            P.face([a, d, c], col, k)
+            P.face([a, c, b], col, k * 0.97)
+    # Seitenwände (schließen das Stück an den Enden der Kante)
+    for i, s in ((0, -1), (cols, 1)):
+        prof = [grid[r][i] for r in range(len(grid))]
+        x = prof[0][0]
+        poly = prof + [(x, 0.5, -0.1)]
+        P.face(poly if s > 0 else poly[::-1], ROCK_FACE[1], 0.85)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -194,6 +246,9 @@ BUILDERS = [
     lambda: marktstand('marktstand_gruen', GREEN),
     container,
     steg,
+    lambda: felswand('felswand_a', 11),
+    lambda: felswand('felswand_b', 23),
+    lambda: felswand('felswand_c', 37),
 ]
 
 if __name__ == '__main__':

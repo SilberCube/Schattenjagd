@@ -1,7 +1,8 @@
 /**
  * Kleinkram der Modellstadt aus Blender (tools/blender/props.py → public/models/props.glb):
  * Grabsteine und Kreuze auf den Friedhöfen, Parkbänke am Rand der Parks, Marktstände auf den
- * Marktplätzen (sie ersetzen die einfachen Buden-Klötze des Stadtgenerators). Je Form ein
+ * Marktplätzen (sie ersetzen die einfachen Buden-Klötze des Stadtgenerators), Seecontainer, Moor-Steg
+ * und Felswände an den Abbruchkanten. Je Form ein
  * Zeichenaufruf, fest aufgestellt. Reine Kulisse.
  */
 import * as THREE from 'three';
@@ -178,6 +179,48 @@ export function moorWalk(z: Zone, step = 2.0): { x: number; y: number; ang: numb
   return out;
 }
 
+const ROCKS = ['felswand_a', 'felswand_b', 'felswand_c'];
+/** Halbe Breite des Felsbands quer zur Kante (das Gelände fällt in etwa ±7 um die Kante ab) */
+const CLIFF_HALF = 12;
+/** Abstand der Felsstücke entlang der Kante; die Stücke sind etwas breiter und überlappen */
+const CLIFF_STEP = 7;
+
+/**
+ * Felswände (Zonenart 'fels'): Die Abbruchkante läuft wie im Stadtplan vom ersten zum zweiten
+ * Eckpunkt der Zone, das Gelände (terrain3d) bildet dort schon eine Stufe. Darauf kommen
+ * zerklüftete Felsstücke, gestreckt auf die tatsächliche Fallhöhe – auch über die Enden der
+ * Zone hinaus, solange die Stufe noch hoch genug ist.
+ */
+export function cliffs(z: Zone, hf: HeightFn): Spot[] {
+  if (z.shape.type !== 'poly') return [];
+  const [a, b] = z.shape.points;
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const dx = (b[0] - a[0]) / len;
+  const dy = (b[1] - a[1]) / len;
+  // quer zur Kante, zeigt bergab (wie in felsenHeight: across > 0 liegt unterhalb)
+  const nx = -dy;
+  const ny = dx;
+  const out: Spot[] = [];
+  for (let t = -56; t <= len + 56; t += CLIFF_STEP) {
+    const j = (hash(t, len, 1) - 0.5) * 2;
+    const x = a[0] + dx * t + nx * j;
+    const y = a[1] + dy * t + ny * j;
+    const top = hf(x - nx * CLIFF_HALF, y - ny * CLIFF_HALF);
+    const bottom = hf(x + nx * CLIFF_HALF, y + ny * CLIFF_HALF);
+    const drop = top - bottom;
+    if (drop < 6) continue;
+    out.push({
+      kind: ROCKS[Math.floor(hash(t, len, 2) * ROCKS.length)],
+      x,
+      y,
+      rot: Math.atan2(nx, ny) + (hash(t, len, 3) - 0.5) * 0.12,
+      lift: bottom - hf(x, y),
+      size: [CLIFF_STEP * 1.35, drop, CLIFF_HALF * 2],
+    });
+  }
+  return out;
+}
+
 export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
@@ -187,6 +230,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
+    else if (z.kind === 'fels') spots.push(...cliffs(z, hf));
     else if (z.kind === 'park') spots.push(...benches(z, trees));
     else if (z.kind === 'markt') {
       const s = stalls(z);
