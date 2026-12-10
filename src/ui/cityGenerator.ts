@@ -150,7 +150,7 @@ export interface CityBox {
   H: number;
   roof: Roof;
   /** Nur 3D: besonderes Aussehen (Speicher mit Ladeluken, Gründerzeit mit Stuck, Villa mit Walmdach), vom Generator nicht gesetzt */
-  look?: 'speicher' | 'gruenderzeit' | 'villa';
+  look?: 'speicher' | 'gruenderzeit' | 'villa' | 'neubau';
 }
 
 /** Baum, Nadelbaum oder Felsbrocken für die 3D-Ansicht. */

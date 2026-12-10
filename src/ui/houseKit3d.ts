@@ -152,7 +152,9 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     // Blumenkästen: Altbauten mit klassischen Fenstern oder Läden
     const flowers = (gz || (pitched && PLAIN.has(wall))) && win !== 'fenster_modern' && hash(box.cx, box.cy, 8) < 0.35;
     // Balkone an manchen Neubauten
-    const balconies = !gz && !pitched && !BRICK.has(wall) && hash(box.cx, box.cy, 4) < 0.5;
+    // Neubauten im Neubauviertel fast alle mit Balkonen, in jeder Achse ohne Brüstungsfeld
+    const neu = box.look === 'neubau';
+    const balconies = !gz && box.roof.kind === 'flat' && !BRICK.has(wall) && hash(box.cx, box.cy, 4) < (neu ? 0.85 : 0.5);
     // Erker über der Haustür mancher Altbauten ab drei Geschossen (nicht über Läden mit Markise);
     // er reicht vom ersten bis zum vorletzten Obergeschoss, das Dach bleibt unter der Traufe
     const { rows, cellH } = info.storeys(box.H * info.scale);
@@ -175,7 +177,7 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
         const kind = hash(s.x, s.z, 10) < 0.55 ? 'blumenkasten_rot' : 'blumenkasten_bunt';
         atWall(kind, s.x, s.y - s.h * 0.55, s.z, s.nx, s.nz, s.w, 1);
       }
-      if (balconies && s.row >= 1 && s.col % 2 === 0 && s.wall % 2 === (box.w >= box.d ? 0 : 1)) {
+      if (balconies && s.row >= 1 && s.col % 2 === (neu ? 1 : 0) && s.wall % 2 === (box.w >= box.d ? 0 : 1)) {
         const H = box.H * info.scale;
         const { cellH } = info.storeys(H);
         atWall('balkon', s.x, s.ground + 0.8 + cellH * s.row + 0.15, s.z, s.nx, s.nz, 1, 1);

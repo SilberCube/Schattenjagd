@@ -432,6 +432,9 @@ const SLATE = ['#4d5257', '#565b60', '#474a4f', '#5b5a58'];
 const LUKE = ['#5d6e4f', '#6e5139', '#506170'];
 /** Gründerzeit: Sandstein, Ocker, Graugrün, Altrosa, Steingrau, Creme – Stuck jeweils heller */
 const GZ_WALLS = ['#dcc7a0', '#d6bb88', '#c9ccb6', '#dcbfab', '#cfc8ba', '#e4d6ba', '#cdb58f', '#c6c0b0'];
+/** Neubau: helle, kühle Fassaden, je Haus eine Akzentfarbe für die Brüstungsfelder */
+const NEU_WALLS = ['#eef0ec', '#e9e6de', '#e1e6e8', '#f0ebe1', '#e6e9e2'];
+const NEU_ACCENT = ['#c98a6c', '#6d9a9a', '#d6b46a', '#8798b4', '#9bb07e', '#bf7b72'];
 const PLASTER_3D = ['#f1ebdf', '#efe4cc', '#ead7ac', '#e7cd96', '#ecd2bc', '#e4bea2', '#d9dcc6', '#cfd6d2', '#dcd6c8', '#e6dcc0', '#f0dcb4', '#d8c7a6'];
 
 /**
@@ -530,6 +533,7 @@ const isOld = (box: CityBox, i: number, oldTown: (i: number) => boolean) => PLAS
 /** Wandfarbe eines Hauses in 3D */
 function houseWall(box: CityBox, i: number, old: boolean): string {
   if (old) return shadeHex(INFILL[Math.floor(hash(i + 29) * INFILL.length)], 0.92);
+  if (box.look === 'neubau') return shadeHex(NEU_WALLS[Math.floor(hash(i + 37) * NEU_WALLS.length)], 0.95);
   if (box.look === 'gruenderzeit') return shadeHex(GZ_WALLS[Math.floor(hash(i + 31) * GZ_WALLS.length)], 0.9 + hash(i + 33) * 0.08);
   return PLASTER_WALLS.has(box.roof.wall) ? shadeHex(PLASTER_3D[Math.floor(hash(i + 29) * PLASTER_3D.length)], 0.9) : inkHex(box.roof.wall, 0.45);
 }
@@ -596,7 +600,23 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
     // Gesimse zwischen den Geschossen (beim Fachwerkhaus übernimmt das Gebälk)
     b.kind = SURF.none;
     const { rows, cellH } = storeys(H);
-    if (!old) {
+    if (box.look === 'neubau') {
+      // Neubau: schmale helle Deckenbänder statt Gesimsen, farbige Brüstungsfelder in jeder zweiten Achse
+      for (let r = 1; r < rows; r++) {
+        const y = top + 0.8 + cellH * r;
+        ring(0.07, y - 0.12, y + 0.12, shadeHex(wall, 1.05));
+      }
+      const accent = NEU_ACCENT[Math.floor(hash(i + 39) * NEU_ACCENT.length)];
+      const longWalls = box.w >= box.d ? [0, 2] : [1, 3];
+      for (const sl of wallWindows(box, hf)) {
+        if (sl.door || sl.row === 0 || sl.col % 2 || !longWalls.includes(sl.wall)) continue;
+        const at = (a: number, y: number): V3 => [sl.x + sl.ax * a + sl.nx * 0.03, y, sl.z + sl.az * a + sl.nz * 0.03];
+        const half = Math.min(1.6, sl.w * 0.95);
+        const y0 = sl.y - cellH * 0.55 + 0.15;
+        const y1 = y0 + cellH - 0.3;
+        b.quad(at(-half, y0), at(half, y0), at(half, y1), at(-half, y1), shadeHex(accent, 0.92 + hash(i + sl.row) * 0.1), [sl.nx, 0, sl.nz]);
+      }
+    } else if (!old) {
       for (let r = 1; r < rows; r++) {
         const y = top + 0.8 + cellH * r;
         ring(0.13, y - 0.22, y + 0.22, shadeHex(wall, 0.86));
@@ -832,6 +852,46 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
         ring(0.12, head - 0.35, head, shadeHex(BRICK, 0.8), shadeHex(BRICK, 0.8), c, c, u, v);
         lid(0.12, head, SOOT, c, c, u, v);
         if (i % 12 === 0 && smoke.length < 40) smoke.push(new THREE.Vector3(ax, head + 0.6, az));
+      }
+    } else if (box.roof.kind === 'saw') {
+      // Sägezahndach der Fabrikhallen: Reihen schräger Dachflächen, jede mit senkrechtem Oberlicht
+      const along = box.w >= box.d;
+      const L = along ? hw : hd;
+      const D = along ? hd : hw;
+      const Q = (s: number, t: number, y: number) => (along ? P(s, t, y) : P(t, s, y));
+      const qd = (s: number, t: number) => (along ? dir(s, t) : dir(t, s));
+      const n = Math.max(2, Math.round((2 * L) / 5.5));
+      const tl = (2 * L) / n;
+      const th = Math.min(2.6, tl * 0.45);
+      ring(0.12, roofTop - 0.1, roofTop + 0.2, shadeHex(wall, 0.8));
+      for (let k = 0; k < n; k++) {
+        const s0 = -L + k * tl;
+        const s1 = s0 + tl;
+        b.kind = SURF.flat;
+        b.quad(Q(s0, -D, roofTop), Q(s0, D, roofTop), Q(s1, D, roofTop + th), Q(s1, -D, roofTop + th), shadeHex(roof, 0.96 + (k % 2) * 0.06), UP);
+        b.kind = SURF.none;
+        // Oberlicht: dunkles Glas mit heller Sprosse unten
+        b.quad(Q(s1, D, roofTop), Q(s1, -D, roofTop), Q(s1, -D, roofTop + th - 0.15), Q(s1, D, roofTop + th - 0.15), '#3d5263', qd(1, 0));
+        // Sprossen
+        for (let t = -D + 1.3; t < D - 0.6; t += 1.3) b.quad(Q(s1 + 0.03, t - 0.06, roofTop), Q(s1 + 0.03, t + 0.06, roofTop), Q(s1 + 0.03, t + 0.06, roofTop + th - 0.15), Q(s1 + 0.03, t - 0.06, roofTop + th - 0.15), '#cfcabd', qd(1, 0));
+        b.quad(Q(s1 + 0.02, D, roofTop + th - 0.15), Q(s1 + 0.02, -D, roofTop + th - 0.15), Q(s1 + 0.02, -D, roofTop + th), Q(s1 + 0.02, D, roofTop + th), shadeHex(roof, 0.7), qd(1, 0));
+        for (const side of [-1, 1]) b.tri(Q(s0, side * D, roofTop), Q(s1, side * D, roofTop), Q(s1, side * D, roofTop + th), shadeHex(wall, 0.92), qd(0, side));
+      }
+      // Fabrikschornstein an manchen Hallen, aus dem es raucht
+      if (hash(i + 101) < 0.4) {
+        const c = 0.85;
+        const cs = (L - 1.6) * (hash(i + 103) < 0.5 ? -1 : 1);
+        const u = along ? cs : 0;
+        const v = along ? 0 : cs;
+        const head = roofTop + 9 + hash(i + 107) * 6;
+        b.kind = SURF.brick;
+        ring(0.25, roofTop - 0.5, roofTop + 3, BRICK, BRICK, c, c, u, v);
+        ring(0, roofTop + 3, head, BRICK, shadeHex(BRICK, 0.9), c, c, u, v);
+        b.kind = SURF.none;
+        ring(0.15, head - 0.5, head, shadeHex(BRICK, 0.7), SOOT, c, c, u, v);
+        lid(0.15, head, SOOT, c, c, u, v);
+        const [ax, , az] = P(u, v, 0);
+        if (smoke.length < 40) smoke.push(new THREE.Vector3(ax, head + 0.6, az));
       }
     } else {
       // Flachdach mit vorstehendem Kranzgesims
@@ -1633,6 +1693,17 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     // flache Mietshäuser nur in Blockrand-Nähe (ein Ausreißer im Neubaugebiet sähe falsch aus)
     const p = b.roof.kind === 'flat' && n === 0 ? 0 : Math.max(0.03, (n / 9) * 0.85);
     if (hash(i + 89) < p) b.look = 'gruenderzeit';
+  });
+  // Neubauviertel: flache Häuser ab drei Geschossen mit hellen Fassaden und Brüstungsfeldern (fließend)
+  parts.boxes.forEach((b, i) => {
+    if (b.look || b.roof.kind !== 'flat' || PLASTER_WALLS.has(b.roof.wall) || BRICK_WALLS.has(b.roof.wall) || storeys(b.H * HOUSE_SCALE).rows < 3) return;
+    let n = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k === 8 ? 0 : 30;
+      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'neubau') n++;
+    }
+    if (hash(i + 93) < Math.max(0.05, (n / 9) * 0.9)) b.look = 'neubau';
   });
   // Villenviertel: verputzte Satteldachhäuser bekommen Walmdach, teils Schiefer und Türmchen (fließend)
   parts.boxes.forEach((b, i) => {
