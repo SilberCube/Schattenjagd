@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 20:52
-Status: FREI
+Zuletzt aktiv: 2026-12-10 21:15
+Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -16,6 +16,7 @@ Status: FREI
 6. Beim Aufhören: Status FREI, „Nächster Schritt" aktualisieren.
 
 ## Werkzeuge
+- `--plan` fotografiert den Stadtplan (2D) statt der Modellstadt; `--eval="JS"` gibt Ergebnisse (außer true) aus – praktisch zum Suchen (z. B. Lage eines Hausteils: scene.traverse nach `hauskit-erker`, getMatrixAt) oder um eine Fahrt zu starten (s.routes.ride + s.walk + s.board, walk.dur groß, start zurückdatieren).
 - Bildschirmfotos OHNE Browser-Werkzeug (geplante Sitzungen haben keins): `node tools/shot.mjs <nebelhafen|nebelinsel|felsenburg> <ordner> "x,z,abstand,neigung,drehung,name" ...` – startet eigenen Vite-Server und unsichtbares Chrome mit leerem Profil (Spielstand des Nutzers bleibt unberührt, kein Sichern nötig), neues Spiel, Tageszeit 13 Uhr (--hour=), Grafik 2 (--quality=). Gibt Dreiecke/Aufrufe aus. Bilder danach mit dem Read-Werkzeug ansehen. Dauer ~30 s.
 - Blender 5.3: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` (Hintergrund per Skript)
 - Skripte in `tools/blender/`, Modelle nach `public/models/`, Platzierung in `src/ui/landmarks3d.ts`
@@ -27,8 +28,29 @@ Status: FREI
 - Grafikstufe 0 bleibt bei den einfachen Formen
 
 ## Plan
+- [x] VORRANG – erledigt 2026-12-10 (9a5ab02): Fährwege per Wegsuche nur übers Wasser (src/ui/waterway.ts), Figur geht zu Fuß zum Anleger, Stadtplan + 3D-Boden zeigen Wasserweg + gepunkteten Fußweg; Test waterway.test.ts prüft Fähren und alle schwimmenden Kulissen-Boote; gezeichnete Segelboote/Kutter im Stadtplan geprüft (alle im Wasser). Ursprünglicher Auftrag (Nutzerwunsch 2026-12-10): Auf allen Karten, besonders Nebelinsel, prüfen, dass Boote nie über Land fahren oder an Land liegen – Fähre (Spielzug-Fahrt in vehicles3d.ts), Kulissen-Boote/Kutter/Ruderboote (life3d.ts, landmarks3d.ts, Bootsverleih), schaukelnde Boote. Am besten per Test-Skript: Fahrwege fein abtasten und jeden Punkt gegen die Wasserfläche prüfen (dieselbe Wasser-Maske wie im Boden-Shader / geography: inShape, coastX, river…); Fundstellen mit tools/shot.mjs ansehen. Bei Fehlern den Weg ums Land herum führen (Bogen über Wasser) – Fährverbindungen/Felder selbst NICHT ändern.
 - [ ] NEU (Nutzerwunsch 2026-12-10): Verkehrsmittel aus Blender modellieren – Trams, Metro-Züge, Seilbahn-Gondeln (und Fähre; keine Busse) realistisch statt einfacher Formen (Platzierung/Bewegung in src/ui/vehicles3d.ts, life3d.ts, Seilbahn im Code suchen); Metro-Eingänge (Treppenabgang mit Geländer, U-Schild) an Metro-Haltestellen bauen; ggf. Tram-Haltestellen mit Wartehäuschen. Spiellogik nicht ändern.
 - [ ] NEU (Nutzerwunsch 2026-12-10, korrigiert): KEINE Busse oder Autos einfügen! Gemeint sind die Trams (und analog Metro): realistisch fahren – Neigung am Hang mitmachen (Nicken aus Gleishöhe an vorderem/hinterem Drehgestell, in Kurven leicht rollen), Räder/Drehgestelle als eigene Teile, die sich passend zur gefahrenen Strecke drehen (Winkel = Weg / Radius) und in Kurven mit dem Gleis einschwenken, sanftes Anfahren/Bremsen an Haltestellen. Tram-Modell aus Blender mit getrennten Drehgestellen/Rädern. Bewegung in src/ui/vehicles3d.ts (Spielzüge) und ggf. life3d.ts; Spiellogik nicht ändern.
+- [ ] NEU (Nutzerwunsch 2026-12-10, nach Trams/Metro, Reihenfolge-Empfehlung 1 → 3 → 7, dann Rest): Gestaltungsideen
+  1. Kontaktschatten/Umgebungsverdeckung: Abdunklung unter Bäumen, an Hauskanten, in Gassen – möglichst vorberechnet (z. B. in die Bodentextur bzw. als Vertexfarbe), kein teures SSAO auf dem Tablet.
+  2. Wasser: Spiegelungen (Häuser/Ufer), Schaum an Kaimauern und Strand, festgemachte Boote, Bojen, Möwen über dem Hafen.
+  3. Diorama-Schnittkante am Kartenrand: Gelände sauber abgeschnitten mit Erdschichten, Fels, Wasser im Querschnitt (Modell auf dem Schreibtisch; ersetzt den Himmel).
+  4. Bodennebel/Morgendunst in Tälern und über Wasser (kein Himmel nötig).
+  5. Nachtstimmung: Laternen-Lichtkegel auf dem Pflaster, Tram-Scheinwerfer, drehender Leuchtturmstrahl, unterschiedlich warm beleuchtete Fenster.
+  6. Regen: nasse, glänzende Straßen und Pfützen mit Lichtspiegelungen (Regen gibt es schon).
+  7. Straßendetails: Tram-Fahrleitungen mit Masten, Schienen im Pflaster, Zebrastreifen, Bordsteine, Gullydeckel.
+  8. Schornsteinrauch, der langsam mit dem Wind zieht.
+  9. Spielbezogen OHNE Logikänderung: Haltestellenschilder als echte Schilder auf Pfosten; erreichbare Felder als weicher Lichtfleck auf dem Boden statt Ring (Klickflächen/Erkennbarkeit unbedingt erhalten, am Tablet gut sichtbar).
+- [ ] NEU (Nutzerwunsch 2026-12-10): Mehr Charakter je Viertel (Stil aus geography.ts / city/*.ts: altstadt, blockrand, villen, kanal, industrie, neubau, wohn). Altstadt zuerst. Nur Bebauung/Aussehen ändern – Felder, Straßenverlauf, Viertelnamen NICHT.
+  WICHTIG (Nutzer): Viertel dürfen NICHT abgegrenzt wirken – keine harten Grenzen, keine „Kacheln“/Quadrate, kein geplanter Schachbrett-Look. Übergänge fließend: Stilmerkmale, Farben, Hausgrößen und Beläge über 1–2 Blöcke ineinander mischen (gewichteter Zufall nach Abstand zum Viertelzentrum statt Ja/Nein), einzelne „Ausreißer“-Häuser anderer Stile, gewachsen und organisch wie eine echte Stadt.
+  - altstadt (Altstadt, Burgviertel, Hafendorf, Kirchspiel): schmale hohe Giebelhäuser dicht an dicht, Fachwerk, vorkragende Obergeschosse, schiefe Dächer in leicht verschiedenen Höhen; enge krumme Gassen (prüfen, ob ohne Straßen-/Feldverschiebung machbar, sonst enge gerade), grobes Kopfsteinpflaster mit Rinnstein, Torbögen/Durchgänge; Marktplatz mit Brunnen, Rathaus mit Laubengang, Kirchturm; Nasenschilder (Bäcker, Schmied, Gasthaus), Blumenkästen, Wäscheleinen über Gassen; Wandlaternen.
+  - blockrand (Nord-/Süd-/Unterstadt, Bahnhofs-, Parkviertel): Gründerzeit-Blocks mit Stuck, Erkern, Eckturm; Läden mit Markisen/Schaufenstern; breite Alleen, Litfaßsäulen, Kiosk; grüne Innenhöfe.
+  - villen (Gartenstadt, Seepromenade, Sonnenhang …): freistehende Villen mit Walmdach, Türmchen, Wintergarten, Veranda; Hecken, schmiedeeiserne Zäune, Kiesauffahrten, Gärten mit Obstbäumen, Pavillon/Pool; am Wasser Bootshäuser und Promenade mit Bänken.
+  - kanal (Hafen-, Kanal-, Klammviertel): schmale Backstein-Speicher mit Ladeluken und Kranbalken; Kaimauern mit Pollern, kleine Bogenbrücken, Kähne; Klammviertel an Felsen mit Treppen und Stegen.
+  - industrie (Werft): Sägezahnhallen, Schornsteine mit Rauch, Kräne, Rumpf im Trockendock, Materialstapel, Rost-/Ölflecken, Gleisanschluss.
+  - neubau (Neustadt): moderne Blocks mit Balkonreihen, Flachdach, Glas, heller Putz; Parkplätze, Spielplatz, Rasen mit jungen Bäumen, Fahrradständer.
+  - wohn (Weststadt, Ostend, Uni-Viertel, Klosterdorf, Möwenheide): Reihen-/Doppelhäuser mit Vorgärten, Garagen, Hecken; Uni-Viertel: Fahrräder, Café mit Außentischen, Wohnheime; Klosterdorf: Steinmauern, Gemüsegärten, Kapelle.
+  - übergreifend: eigene Farbpalette je Viertel (Altstadt warm-ocker/rote Ziegel, Hafen Backstein/Schiefer, Neustadt hell-kühl) und Straßenbelag je Viertel (Kopfstein/Asphalt/Kies) – jeweils weich überblendet.
 - [~] Vorher-Bilder: Felsenburg erledigt; Nebelhafen/Nebelinsel später aus einem main-Arbeitsbaum (git worktree) aufnehmen
 - [x] Bäume & Vegetation, 1. Stufe: 9 Baumarten, 2 Büsche, 3 Felsen, je fein/grob (tools/blender/vegetation.py → public/models/vegetation.glb, src/ui/vegetation3d.ts)
 - [~] Vegetation, 2. Stufe: erledigt Schilf mit Rohrkolben (Hochmoor Nebelinsel, Parksee Nebelhafen) und Hecken um alle Friedhöfe (neue Laubkarten-Arten schilf/hecke in treeCards.ts, Plätze in vegetation3d.ts addReeds/addHedges). Dazu (Sitzung 2026-12-10 19:17): Laubkarten blumen/gras (Atlas-Zellen 5/6), Grasbüschel am Fuß vieler Laubbäume und fleckig auf Parkwiesen, Blumenbeete auf Rasenflecken der Gärten (Generator sammelt jetzt parts.lawns ohne Zufallsfolge zu ändern), Gartenhecken parallel zur Straße in Villen-/Wohnvierteln, Schilf an natürlichen Ufern (Felsenburg See/Bach, Nebelinsel Küste/Bucht; nicht an Häfen/Strandbad/Häusern/Straßen). Offen: Felder/Weinberge
@@ -47,6 +69,8 @@ Status: FREI
 - [~] Materialien & Licht: Sonnenlauf erledigt (src/ui/sunPath3d.ts: Sonne wandert mit der Spieluhr, 13 Uhr = altes festes Licht, abends tief/golden mit langen Schatten, nachts Mondlicht von 38°), Himmelslicht kühler (#e9eef8), Bodenlicht erdig, Schattenkanten weicher (shadow.radius 2). Offen: Fassaden-Materialien, ggf. Umgebungslicht für Modelle
 - [ ] Leistung prüfen, Nachher-Bilder
 
+- [ ] GANZ ZULETZT (Nutzerwunsch 2026-12-10, erst wenn alles andere erledigt ist): 2D-Karten (Stadtplan) an die fertigen 3D-Karten angleichen (Viertelcharakter, Weinberge, Gewässer, Wahrzeichen usw.). Felder, Kanten und Spiellogik NICHT ändern. Bis dahin gilt: kleine 3D-Änderungen, die im Stadtplan sichtbar anders sein müssten (z. B. Weinberge statt Wald), im Stadtplan direkt mit anpassen.
+
 ## Freigegebene Modellpakete
 Vom Nutzer am 2026-12-10 freigegeben („Alles freigegeben“) – nur diese, nur kostenlose Standard-Stufe:
 - Quaternius „Stylized Nature MegaKit“ Standard – quaternius.itch.io/stylized-nature-megakit – ca. 99 MB zip
@@ -56,11 +80,12 @@ Vom Nutzer am 2026-12-10 freigegeben („Alles freigegeben“) – nur diese, nu
 Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben, als eigene .glb nach public/models; Lizenz/Quelle in `public/models/CREDITS.md`. Zip-Dateien bleiben außerhalb des Repos.
 
 ## Offene Fragen an den Nutzer
-- (offen, 2026-12-10 20:52) Weinberge in Felsenburg: freie Südhänge gibt es kaum; sollen dafür einige Waldstücke am Hang (nur in 3D, Stadtplan bleibt) zu Weinbergen werden? Bis zur Antwort nicht umsetzen.
-- (offen) Der Dev-Server darf in den geplanten Läufen nicht starten (Start wird abgelehnt). Wenn Browser-Tests gewünscht sind: Erlaubnis für `npm run dev` in den geplanten Läufen geben – sonst bleiben alle neuen Teile bis zur Prüfung am Tablet ungesehen.
+- (beantwortet 2026-12-10) Weinberge in Felsenburg: JA, einige Waldstücke am Hang dürfen zu Weinbergen werden. Nutzer will dabei, dass die 2D-Karten (Stadtplan) immer mit angepasst werden (siehe Plan, letzter Punkt).
+- (beantwortet 2026-12-10) Bildschirmfotos in geplanten Läufen: Erlaubnis für `node tools/shot.mjs …` ist in .claude/settings.local.json eingetragen (startet eigenen Vite-Server + unsichtbares Chrome). `npm run dev` bleibt NICHT erlaubt – immer tools/shot.mjs verwenden. Falls es trotzdem abgelehnt wird: hier eintragen.
 - (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
 
 ## Protokoll
+- 2026-12-10 21:15 (geplanter Auftrag): Erstmals alles per tools/shot.mjs angesehen (läuft jetzt in geplanten Läufen). In Ordnung: Dachrinnen/Fallrohre, Gauben, Gartenzäune, Ruderboote Klarsee, Laternen. Behoben: Erker saßen teils in engen Höfen → nur noch mit freiem Blick vor der Tür, dafür 45 % statt 30 % (2dc23e2); Felswände hatten hängende „Zapfen“ → neues Profil (7965130, vorher/nachher-felswand.jpg); Fachwerk-Balken stachen durchs Dach → fenster_fachwerk_oben im obersten Geschoss (8e9e1e1). VORRANG Boote über Land: Fährwege führten großteils über Land (Nebelinsel 22–67 quer durch Kirchspiel) → Wasserwege (9a5ab02, Bilder vorher-faehre-ueber-land.jpg, nachher-faehre-*.jpg). Hinweis: Alle Fotos zeigen ~2,5 Mio. Dreiecke in Nebelhafen nah (inkl. Schatten) – Leistungsprüfung am Tablet steht aus.
 - 2026-12-10 20:52 (geplanter Auftrag): Dachrinnen + Fallrohre (d8ffb36), Erker (28b119c), Gartenzäune (886fbad), alles im Hausbaukasten bzw. Kleinkram aus Blender. Dev-Server-Start erneut abgelehnt → NICHT im Browser gesehen; geprüft nur per Blender-Nahansicht (docs/blender-bilder/vorschau-dachrinne.jpg, vorschau-erker.jpg, vorschau-gartenzaun.jpg), Tests und Build. Dreiecke Rinnen/Rohre geschätzt: in Kameranähe (380) ~54k Nebelhafen, ~47k Nebelinsel, ~96k Felsenburg (ohne Schatten); Erker 146 je Geschoss+Fuß+Dach, wenige Häuser. Weinberge geprüft und zurückgestellt: Felsenburg ist außerhalb des Sees fast lückenlos mit Häusern und Wald belegt (Rasterauswertung 25er-Zellen), Weinberge gingen nur auf Kosten von Waldflächen → Frage an den Nutzer.
 - 2026-12-10 20:43 (geplanter Auftrag): Sonnenlauf + kühleres Himmelslicht + weichere Schatten (e4c4023), Ruderboote auf dem Klarsee (d439780, 2 am Strandbad-Steg + 8 draußen, Abstand zu Fährkurven ≥ 26 und Anlegern ≥ 22). Dev-Server-Start wieder abgelehnt → NICHT im Browser gesehen, nur Tests/Build. Am Tablet prüfen: Gesamtfarbe (wirkt das Himmelslicht zu kühl? sonst SKY_LIGHT in scene3d.ts wärmer), Abendschatten (ab ~19 Uhr lang; bei Streifen/Flimmern MIN_EL in sunPath3d.ts anheben), Schattenkörnung durch radius 2.
 - 2026-12-10 20:30 (geplanter Auftrag): Moor-Steg fertig committet (lag uncommittet von der vorigen Sitzung), Rennbahn aus Blender, Felswände in Felsenburg, gusseiserne Laternen, Bootsverleih am Parksee, Blumenkästen. Alles NUR per Blender-Vorschau und rechnerisch geprüft – Start des Dev-Servers wurde abgelehnt. Am Tablet/Browser prüfen: Felswände (Lage an der Kante, Fallhöhe 6–29), Rennbahn-Tribüne nördlich außerhalb der Zone (Klotz bei 1205/155 entfällt), Laternen-Dreiecke (246 je Laterne, Stufe 0 weiter einfache Form). Um 20:28 lief parallel eine andere Sitzung auf demselben Branch (Commit a8914ea, uncommittete Änderung an treeCards.ts) – deshalb hier aufgehört; deren Änderungen nicht angefasst.
@@ -79,8 +104,9 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Wichtig: Seit mehreren Sitzungen ist nichts mehr im Browser gesehen (Dev-Server-Start abgelehnt). Ungesehen: Sonnenlauf, kühleres Himmelslicht, Klarsee-Boote, Laternen, Rennbahn, Felswände, Dachrinnen/Fallrohre, Erker, Gartenzäune, dazu Gras/Blumen/Gartenhecken/Ufer-Schilf. Sobald ein Browser-Test möglich ist, zuerst diese ansehen (Stufe 0 und 2), besonders:
-- Dachrinnen: sitzen sie unter der Traufkante (GUTTER_DROP/PIPE_BELOW_FASCIA in houseKit3d.ts)? Fallrohre an Reihenhäusern ragen evtl. in Nachbarhäuser – ggf. nur an freien Giebelseiten.
-- Erker: Farbe passend zur Wand (wallColor), Erkerdach unter der Traufe, nachts sind Erkerfenster dunkel (das Wandfenster dahinter leuchtet unsichtbar) – evtl. Glas als Leuchtglas.
-- Gartenzäune: Richtung entlang der Straße, grobe Fassung (dunkle Tafel) aus der Ferne.
-Danach (ohne Browser möglich): Licht weiter (Umgebungslicht für Blender-Modelle), Kaimauern nur falls sinnvoll; Weinberge erst nach Antwort des Nutzers. Zum Schluss Leistung prüfen und Nachher-Bilder (braucht Browser).
+Fotos gehen jetzt mit tools/shot.mjs (auch --plan für den Stadtplan). Noch nicht angesehen: Sonnenlauf/Abendlicht (--hour=19), Nacht (--hour=23: Erkerfenster dunkel? Laternen), Rennbahn (Nebelhafen), Gras/Blumen/Ufer-Schilf aus der Nähe, Grafikstufe 0/1.
+Dann in dieser Reihenfolge:
+1. Weinberge in Felsenburg (Nutzer: JA, Waldstücke am Hang; Stadtplan gleich mit anpassen).
+2. Verkehrsmittel aus Blender (Tram mit Drehgestellen, Metro, Gondel, Fähre) + realistische Tram-Fahrt (Plan).
+3. Gestaltungsideen 1 → 3 → 7, Viertel-Charakter (Plan).
+Offene Kleinigkeiten: Erker-Fenster leuchten nachts nicht; Fallrohre an Reihenhäusern evtl. in Nachbarwänden (bisher auf Fotos nicht gesehen); Leistung am Tablet (Fotos zeigen bis ~2,6 Mio. Dreiecke inkl. Schatten in Nebelhafen nah).
