@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 19:05
-Status: AKTIV
+Zuletzt aktiv: 2026-12-10 19:10
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -28,7 +28,8 @@ Status: AKTIV
 ## Plan
 - [~] Vorher-Bilder: Felsenburg erledigt; Nebelhafen/Nebelinsel später aus einem main-Arbeitsbaum (git worktree) aufnehmen
 - [x] Bäume & Vegetation, 1. Stufe: 9 Baumarten, 2 Büsche, 3 Felsen, je fein/grob (tools/blender/vegetation.py → public/models/vegetation.glb, src/ui/vegetation3d.ts)
-- [ ] Vegetation, 2. Stufe: Hecken, Schilf am Wasser, Blumenbeete, Felder/Weinberge, Gras-Büschel
+- [~] Vegetation, 2. Stufe: erledigt Schilf mit Rohrkolben (Hochmoor Nebelinsel, Parksee Nebelhafen) und Hecken um alle Friedhöfe (neue Laubkarten-Arten schilf/hecke in treeCards.ts, Plätze in vegetation3d.ts addReeds/addHedges). Offen: Blumenbeete, Felder/Weinberge, Gras-Büschel, Hecken in Gärten/Villenvierteln, Schilf an weiteren natürlichen Ufern
+- [x] Wasser in echter Farbe (Boden-Shader city3d.ts): flach/grünlich am Ufer, tief blaugrün draußen, Tiefe aus verwischter Mip-Stufe der Wassermaske
 - [x] Häuser-Baukasten, 1. Stufe: Fensterrahmen (klassisch, Läden in 3 Farben, Bogen, modern, Fachwerk), Türen (3 + Ladentür mit Markise), Gauben, Balkone (tools/blender/hauskit.py, src/ui/houseKit3d.ts; Raster aus wallWindows() in city3d.ts)
 - [ ] Häuser, 2. Stufe: Dachziegel-/Putz-/Backsteinstruktur im Shader, Erker, Dachrinnen, Fensterbank-Blumen, Hausnummern-Schilder
 - [x] Echte 3D-Straßen (Nutzerwunsch 2026-12-10 „richtige Straßen, ganze Map HD“): Kopfsteinpflaster, Rinnstein, Bordstein, Gehwegplatten, Kreuzungsplätze, Brückenbrüstungen – src/ui/roads3d.ts, Muster im Shader (scharf), Straßennamen aus dem Bodenbild
@@ -52,9 +53,10 @@ Vom Nutzer am 2026-12-10 freigegeben („Alles freigegeben“) – nur diese, nu
 Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben, als eigene .glb nach public/models; Lizenz/Quelle in `public/models/CREDITS.md`. Zip-Dateien bleiben außerhalb des Repos.
 
 ## Offene Fragen an den Nutzer
-(keine)
+- Himmel/Dunst: Die 3D-Stadt steht bisher als Modell auf dem Schreibtisch (Pinnwand, Tasse oben/unten sichtbar). Für „hyperrealistisch“ wäre Luftperspektive (Dunst zur Ferne) und ggf. ein Himmel statt Schreibtisch nötig – das ändert das Schreibtisch-Konzept. Soll die Stadt auf dem Schreibtisch bleiben (dann nur leichter Dunst in Schreibtisch-Tönen) oder einen Himmel bekommen?
 
 ## Protokoll
+- 2026-12-10 19:10 (Uhr laut date): Laubkarten-Rückseiten repariert (Ersetzung von faceDirection griff ins Leere, weil normal_fragment_begin noch als #include dastand → schwarze Ränder an Kronen; Bilder vorher/nachher-laubkarten-rueckseite.jpg). Schilf (Moor, Parksee), Wasserfarbe, Hecken um Friedhöfe. Hinweis: Vite lieferte einmal eine halbfertige treeCards.ts aus (zwischen zwei Edits gelesen) → 3D fiel still auf 2D zurück; touch auf die Datei half. Beim lokalen Test ist schattenjagd.grafik=0, d. h. nur grobe Fassungen sichtbar – grobe Fassungen müssen allein gut aussehen. Grabsteine (props) waren in Stufe 0 nicht zu sehen – prüfen, ob gewollt.
 - 2026-12-10 22:10: Realismus Stufe 1 (Boden, Bäume, Felsen). Bilder real-*.jpg. Offen: Häuser/Straßen noch im Modellstil – Frage an Nutzer, ob alles realistisch werden soll (Himmel, Licht, Hausfassaden).
 - 2026-12-10 21:25: Parks im 3D-Modus gelichtet (Hälfte der Parkbäume entfällt, Stadtplan unverändert).
 - 2026-12-10 21:10: Häuser-Feinmuster eingebaut, nah und mittel geprüft (kein Flimmern). Bilder nachher-haeuser-ziegel.jpg, nachher-felsenburg-markt.jpg.
@@ -68,4 +70,4 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Realismus Stufe 2 je nach Antwort: Licht (Himmel/Nebel/Farbstimmung), Gras-Halme in der Nähe, Hecken, Schilf; Häuserfassaden realistischer. Leistung am Tablet prüfen lassen.
+Ohne Antwort auf die Himmel-Frage weitermachen mit: Gras-Büschel/Blumenbeete in Parks und Gärten (Laubkarten wie Schilf), Hecken in Villen-/Gartenvierteln (Plätze aus cityGenerator-Gärten ableiten), Schilf an natürlichen Ufern (Felsenburg-See, Nebelinsel-Bucht). Danach Häuserfassaden realistischer (Putzfarben, Fensterglas mit Spiegelung). Leistung am Tablet prüfen lassen.
