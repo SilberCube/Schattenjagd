@@ -11,8 +11,8 @@
 import * as THREE from 'three';
 
 /** Zellen im Bildatlas (je 256 × 256, nebeneinander) */
-const CELL = { leaf: 0, small: 1, needle: 2, bark: 3 } as const;
-const CELLS = 4;
+const CELL = { leaf: 0, small: 1, needle: 2, bark: 3, reed: 4 } as const;
+const CELLS = 5;
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -125,6 +125,51 @@ function drawBark(g: CanvasRenderingContext2D, ox: number) {
   }
 }
 
+/**
+ * Schilf: schmale, leicht gebogene Halme vom unteren Rand nach oben, dazwischen einige
+ * Rohrkolben. Unten dunkel und dicht, oben hell und ausgefranst.
+ */
+function drawReeds(g: CanvasRenderingContext2D, ox: number) {
+  const r = rng(91);
+  const S = 256;
+  const blade = (x0: number, len: number, bend: number, w: number, color: string) => {
+    const tx = x0 + bend;
+    const ty = S - len;
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(ox + x0 - w, S);
+    g.quadraticCurveTo(ox + x0 - w * 0.6 + bend * 0.2, S - len * 0.55, ox + tx, ty);
+    g.quadraticCurveTo(ox + x0 + w * 0.6 + bend * 0.2, S - len * 0.55, ox + x0 + w, S);
+    g.closePath();
+    g.fill();
+  };
+  // hinten dunkle, vorn helle Halme
+  for (let i = 0; i < 120; i++) {
+    const light = i / 120;
+    const x = 16 + r() * (S - 32);
+    const len = 110 + r() * 140;
+    const h = 62 + r() * 26;
+    const sat = 22 + r() * 20;
+    const l = 20 + light * 24 + r() * 8;
+    blade(x, len, (r() - 0.5) * 70, 1.6 + r() * 2.2, `hsl(${h}, ${sat}%, ${l}%)`);
+  }
+  // Rohrkolben auf geraden Stängeln
+  for (let i = 0; i < 9; i++) {
+    const x = 30 + r() * (S - 60);
+    const top = 14 + r() * 50;
+    g.strokeStyle = 'hsl(70, 25%, 30%)';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(ox + x, S);
+    g.lineTo(ox + x, top);
+    g.stroke();
+    g.fillStyle = `hsl(${22 + r() * 8}, ${40 + r() * 10}%, ${20 + r() * 8}%)`;
+    g.beginPath();
+    g.ellipse(ox + x, top + 20, 4.2, 15, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
 let atlas: THREE.Texture | null = null;
 
 /** Der gemeinsame Bildatlas (einmal gezeichnet). */
@@ -138,6 +183,7 @@ export function treeAtlas(maxAniso = 4): THREE.Texture {
   drawLeaves(g, 256 * CELL.small, 360, [10, 18], 5, 2);
   drawNeedles(g, 256 * CELL.needle);
   drawBark(g, 256 * CELL.bark);
+  drawReeds(g, 256 * CELL.reed);
   // Durchsichtige Bildpunkte bekommen die Durchschnittsfarbe ihrer Zelle – sonst entsteht beim
   // Verkleinern (Mipmaps) ein dunkler Saum um jedes Blatt
   const img = g.getImageData(0, 0, c.width, c.height);
@@ -307,7 +353,42 @@ const SPECIES: Record<string, Species> = {
   busch2: { kind: 'bush', height: 1.0, crownY: 0.5, crownR: [0.9, 0.55], leaf: CELL.small, tint: '#eef3c4', bark: '#6b5240', trunkR: 0, clusters: 3 },
 };
 
-export const CARD_KINDS = Object.keys(SPECIES);
+export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf'];
+
+/**
+ * Schilfbüschel: mehrere senkrechte, über Kreuz gestellte Karten um die Mitte, etwa 1,2 hoch.
+ * Normalen zeigen überwiegend nach oben – so wird der Büschel gleichmäßig hell wie Gras.
+ */
+function buildReed(fine: boolean): THREE.BufferGeometry {
+  const G = new Geo();
+  const r = rng(fine ? 501 : 502);
+  const cards = fine ? 4 : 2;
+  const tint = new THREE.Color('#eef2cc');
+  for (let k = 0; k < cards; k++) {
+    const a = (k / cards) * Math.PI + (r() - 0.5) * 0.5;
+    const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const off = new THREE.Vector3(r() - 0.5, 0, r() - 0.5).multiplyScalar(0.35);
+    const w = 1.0 + r() * 0.35;
+    const h = 1.05 + r() * 0.3;
+    // leicht nach außen geneigt, wie ein Büschel auseinanderfällt
+    const lean = new THREE.Vector3(r() - 0.5, 0, r() - 0.5).multiplyScalar(0.25);
+    const base = G.pos.length / 3;
+    const corners: [number, number, number, number][] = [
+      [-0.5, 0, 0, 1],
+      [0.5, 0, 1, 1],
+      [0.5, 1, 1, 0],
+      [-0.5, 1, 0, 0],
+    ];
+    for (const [cu, cv, u, v] of corners) {
+      const p = off.clone().add(dir.clone().multiplyScalar(cu * w)).add(lean.clone().multiplyScalar(cv));
+      p.y = cv * h - 0.05;
+      const n = new THREE.Vector3(dir.z * 0.3, 1, -dir.x * 0.3).normalize();
+      G.vert(p, n, cellU(CELL.reed, u), cellV(v), tint.clone().multiplyScalar(0.62 + 0.42 * cv));
+    }
+    G.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  return G.build();
+}
 
 function buildTree(name: string, sp: Species, fine: boolean): THREE.BufferGeometry {
   const G = new Geo();
@@ -396,6 +477,8 @@ export function cardTrees(): Map<string, THREE.BufferGeometry> {
     out.set(`${name}_hi`, buildTree(name, sp, true));
     out.set(`${name}_lo`, buildTree(name, sp, false));
   }
+  out.set('schilf_hi', buildReed(true));
+  out.set('schilf_lo', buildReed(false));
   return out;
 }
 

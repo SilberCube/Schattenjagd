@@ -8,7 +8,7 @@
  * den einfachen Formen aus city3d.ts.
  */
 import * as THREE from 'three';
-import { geoOf } from '../game';
+import { PARK_LAKE, geoOf, inShape } from '../game';
 import type { GameMap } from '../game';
 import type { CityTree } from './cityGenerator';
 import { loadShapes } from './glbShapes';
@@ -87,6 +87,49 @@ function pick(pool: Pool, u: number): string {
   return pool[pool.length - 1][0];
 }
 
+/** Höhe eines Schilfbüschels in Karteneinheiten (Modell ≈ 1,2 hoch) */
+const REED_SCALE = 4;
+
+/**
+ * Schilf: in Mooren in losen Gruppen, am Parksee als lückiger Gürtel am Ufer.
+ * Rein aus den Zonen der Karte abgeleitet – Felder und Straßen liegen dort ohnehin nicht.
+ */
+function addReeds(map: GameMap, add: (x: number, y: number, kind: string, scale: number, k: number) => void) {
+  const geo = geoOf(map);
+  for (const z of geo.zones) {
+    if (z.kind === 'moor') {
+      const pts = z.shape.type === 'poly' ? z.shape.points : [[z.shape.cx - z.shape.rx, z.shape.cy - z.shape.ry], [z.shape.cx + z.shape.rx, z.shape.cy + z.shape.ry]];
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      const STEP = 3.5;
+      for (let x = Math.min(...xs); x <= Math.max(...xs); x += STEP) {
+        for (let y = Math.min(...ys); y <= Math.max(...ys); y += STEP) {
+          // Gruppen: grobes Raster entscheidet, ob hier Schilf wächst, feines, wie dicht
+          const group = hash(Math.floor(x / 26), Math.floor(y / 26), 41);
+          if (group < 0.5 || hash(x, y, 42) > group * 0.9 - 0.1) continue;
+          const px = x + (hash(x, y, 43) - 0.5) * STEP;
+          const py = y + (hash(x, y, 44) - 0.5) * STEP;
+          if (!inShape([px, py], z.shape, -4)) continue;
+          add(px, py, 'schilf', REED_SCALE * (0.7 + hash(x, y, 45) * 0.6), 11);
+        }
+      }
+    }
+    if (z.id === 'stadtpark' && geo.id === 'nebelhafen') {
+      const L = PARK_LAKE;
+      const n = 260;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        // lückig: an manchen Uferstücken kein Schilf (Blick aufs Wasser, Bootssteg)
+        if (hash(Math.floor(i / 16), 0, 51) < 0.35) continue;
+        const d = -2.5 + hash(i, 1, 52) * 6;
+        const px = L.cx + Math.cos(a) * (L.rx + d);
+        const py = L.cy + Math.sin(a) * (L.ry + d);
+        add(px, py, 'schilf', REED_SCALE * (0.65 + hash(i, 2, 53) * 0.5), 12);
+      }
+    }
+  }
+}
+
 interface Plant {
   pos: THREE.Vector3;
   scale: number;
@@ -144,6 +187,8 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
       add(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d, hash(t.x, t.y, 9) < 0.5 ? 'busch' : 'busch2', t.r * 0.5, 4);
     }
   }
+
+  addReeds(map, add);
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const byKind = new Map<string, Plant[]>();
