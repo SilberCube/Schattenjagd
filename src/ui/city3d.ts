@@ -997,7 +997,9 @@ vGlassUv = uv;`,
   float streak = smoothstep(0.07, 0.0, abs(vGlassUv.x + vGlassUv.y * 0.7 - 0.75)) + 0.6 * smoothstep(0.04, 0.0, abs(vGlassUv.x + vGlassUv.y * 0.7 - 0.95));
   float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   float lit = smoothstep(0.25, 0.45, lum);
-  float day = 1.0 - uNight;
+  // Spiegelung nur bei Tageslicht: die Glasfarbe selbst sagt, wie hell es draußen ist
+  // (unbeleuchtetes Glas tagsüber ≈ 0,11 linear, nachts ≈ 0,02)
+  float day = smoothstep(0.03, 0.09, lum);
   float k = day * (1.0 - lit);
   diffuseColor.rgb = mix(diffuseColor.rgb, sky, fres * 0.75 * k) + streak * 0.12 * k;
 }`,
@@ -1012,6 +1014,12 @@ vGlassUv = uv;`,
   const tone = Uint8Array.from({ length: n }, (_, i) => Math.floor(hash(i + 31337) * WARM.length));
   let light = -1;
   let nextFlip = 0;
+  // Ganzer Farbpuffer muss noch hoch (nach setLight): bis dahin keine Teil-Uploads, sonst ersetzt
+  // das Flackern im selben Bild den Voll-Upload und viele Fenster behielten ihre alte Farbe
+  let fullPending = false;
+  mesh.onAfterRender = () => {
+    fullPending = false;
+  };
   const c = new THREE.Color();
   const paint = (i: number) => {
     if (home[i] && light > threshold[i]) c.copy(WARM[tone[i]]);
@@ -1028,17 +1036,18 @@ vGlassUv = uv;`,
       for (let i = 0; i < n; i++) paint(i);
       colors.clearUpdateRanges();
       colors.needsUpdate = true;
+      fullPending = true;
     },
     tick(now: number) {
       if (light < 0.1 || now < nextFlip || !n) return;
       nextFlip = now + 260;
-      colors.clearUpdateRanges();
+      if (!fullPending) colors.clearUpdateRanges();
       for (let j = 0; j < 4; j++) {
         const i = Math.floor(Math.random() * n);
         // häufiger an als aus, damit nachts gut die Hälfte brennt
         home[i] = home[i] ? (Math.random() < 0.55 ? 0 : 1) : Math.random() < 0.6 ? 1 : 0;
         paint(i);
-        colors.addUpdateRange(i * 12, 12);
+        if (!fullPending) colors.addUpdateRange(i * 12, 12);
       }
       colors.needsUpdate = true;
     },
