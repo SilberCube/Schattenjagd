@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-10 21:15
-Status: AKTIV
+Zuletzt aktiv: 2026-12-10 21:23
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -53,7 +53,7 @@ Status: AKTIV
   - übergreifend: eigene Farbpalette je Viertel (Altstadt warm-ocker/rote Ziegel, Hafen Backstein/Schiefer, Neustadt hell-kühl) und Straßenbelag je Viertel (Kopfstein/Asphalt/Kies) – jeweils weich überblendet.
 - [~] Vorher-Bilder: Felsenburg erledigt; Nebelhafen/Nebelinsel später aus einem main-Arbeitsbaum (git worktree) aufnehmen
 - [x] Bäume & Vegetation, 1. Stufe: 9 Baumarten, 2 Büsche, 3 Felsen, je fein/grob (tools/blender/vegetation.py → public/models/vegetation.glb, src/ui/vegetation3d.ts)
-- [~] Vegetation, 2. Stufe: erledigt Schilf mit Rohrkolben (Hochmoor Nebelinsel, Parksee Nebelhafen) und Hecken um alle Friedhöfe (neue Laubkarten-Arten schilf/hecke in treeCards.ts, Plätze in vegetation3d.ts addReeds/addHedges). Dazu (Sitzung 2026-12-10 19:17): Laubkarten blumen/gras (Atlas-Zellen 5/6), Grasbüschel am Fuß vieler Laubbäume und fleckig auf Parkwiesen, Blumenbeete auf Rasenflecken der Gärten (Generator sammelt jetzt parts.lawns ohne Zufallsfolge zu ändern), Gartenhecken parallel zur Straße in Villen-/Wohnvierteln, Schilf an natürlichen Ufern (Felsenburg See/Bach, Nebelinsel Küste/Bucht; nicht an Häfen/Strandbad/Häusern/Straßen). Offen: Felder/Weinberge
+- [~] Vegetation, 2. Stufe: erledigt Schilf mit Rohrkolben (Hochmoor Nebelinsel, Parksee Nebelhafen) und Hecken um alle Friedhöfe (neue Laubkarten-Arten schilf/hecke in treeCards.ts, Plätze in vegetation3d.ts addReeds/addHedges). Dazu (Sitzung 2026-12-10 19:17): Laubkarten blumen/gras (Atlas-Zellen 5/6), Grasbüschel am Fuß vieler Laubbäume und fleckig auf Parkwiesen, Blumenbeete auf Rasenflecken der Gärten (Generator sammelt jetzt parts.lawns ohne Zufallsfolge zu ändern), Gartenhecken parallel zur Straße in Villen-/Wohnvierteln, Schilf an natürlichen Ufern (Felsenburg See/Bach, Nebelinsel Küste/Bucht; nicht an Häfen/Strandbad/Häusern/Straßen). Weinberge Felsenburg erledigt (8b74515: src/ui/vineyards.ts, Laubkarte „rebe“, Stadtplan mit Rebzeilen). Offen: ggf. weitere Felder
 - [x] Wasser in echter Farbe (Boden-Shader city3d.ts): flach/grünlich am Ufer, tief blaugrün draußen, Tiefe aus verwischter Mip-Stufe der Wassermaske
 - [x] Häuser-Baukasten, 1. Stufe: Fensterrahmen (klassisch, Läden in 3 Farben, Bogen, modern, Fachwerk), Türen (3 + Ladentür mit Markise), Gauben, Balkone (tools/blender/hauskit.py, src/ui/houseKit3d.ts; Raster aus wallWindows() in city3d.ts)
 - [~] Häuser, 2. Stufe: Struktur im Shader, Fensterbank-Blumen, Dachrinnen mit Fallrohren (alle Satteldächer, d8ffb36) und Erker (über der Haustür mancher Altbauten ab 3 Geschossen, 28b119c) erledigt; Hausnummern-Schilder bewusst weggelassen (aus Spielentfernung unsichtbar)
@@ -85,6 +85,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
 
 ## Protokoll
+- 2026-12-10 21:25 (geplanter Auftrag, Fortsetzung): Weinberge Felsenburg (8b74515) – drei Flächen an Südhängen (Seehang West zwischen Kurpark und Klarsee, über Adlerwand, über Teufelsplatte), Bäume/Rasen dort weg ohne Änderung der Zufallsfolge (Häuser geprüft identisch, andere Karten unverändert), Rebzeilen quer zum Hang in Stadtplan und 3D (4412 Stöcke, eigene Laubkarte „rebe“ mit Pfahl). Bilder nachher-weinberg*.jpg. Beobachtung Nacht (--hour=23): Fenster naher Häuser bleiben grau-bläulich (auch ohne Baukasten, also Fensterglas-Shader in city3d.ts windowsMesh: unbeleuchtete Fenster bekommen Himmelsspiegelung, solange uNight < 1), ferne leuchten warm – bei „Nachtstimmung“ (Gestaltungsidee 5) ansehen. Abendlicht 19 Uhr wirkte auf dem Foto kaum golden (evtl. setzt applyDaytime die Sonne nicht nach Spieluhr) – ebenfalls dort prüfen.
 - 2026-12-10 21:15 (geplanter Auftrag): Erstmals alles per tools/shot.mjs angesehen (läuft jetzt in geplanten Läufen). In Ordnung: Dachrinnen/Fallrohre, Gauben, Gartenzäune, Ruderboote Klarsee, Laternen. Behoben: Erker saßen teils in engen Höfen → nur noch mit freiem Blick vor der Tür, dafür 45 % statt 30 % (2dc23e2); Felswände hatten hängende „Zapfen“ → neues Profil (7965130, vorher/nachher-felswand.jpg); Fachwerk-Balken stachen durchs Dach → fenster_fachwerk_oben im obersten Geschoss (8e9e1e1). VORRANG Boote über Land: Fährwege führten großteils über Land (Nebelinsel 22–67 quer durch Kirchspiel) → Wasserwege (9a5ab02, Bilder vorher-faehre-ueber-land.jpg, nachher-faehre-*.jpg). Hinweis: Alle Fotos zeigen ~2,5 Mio. Dreiecke in Nebelhafen nah (inkl. Schatten) – Leistungsprüfung am Tablet steht aus.
 - 2026-12-10 20:52 (geplanter Auftrag): Dachrinnen + Fallrohre (d8ffb36), Erker (28b119c), Gartenzäune (886fbad), alles im Hausbaukasten bzw. Kleinkram aus Blender. Dev-Server-Start erneut abgelehnt → NICHT im Browser gesehen; geprüft nur per Blender-Nahansicht (docs/blender-bilder/vorschau-dachrinne.jpg, vorschau-erker.jpg, vorschau-gartenzaun.jpg), Tests und Build. Dreiecke Rinnen/Rohre geschätzt: in Kameranähe (380) ~54k Nebelhafen, ~47k Nebelinsel, ~96k Felsenburg (ohne Schatten); Erker 146 je Geschoss+Fuß+Dach, wenige Häuser. Weinberge geprüft und zurückgestellt: Felsenburg ist außerhalb des Sees fast lückenlos mit Häusern und Wald belegt (Rasterauswertung 25er-Zellen), Weinberge gingen nur auf Kosten von Waldflächen → Frage an den Nutzer.
 - 2026-12-10 20:43 (geplanter Auftrag): Sonnenlauf + kühleres Himmelslicht + weichere Schatten (e4c4023), Ruderboote auf dem Klarsee (d439780, 2 am Strandbad-Steg + 8 draußen, Abstand zu Fährkurven ≥ 26 und Anlegern ≥ 22). Dev-Server-Start wieder abgelehnt → NICHT im Browser gesehen, nur Tests/Build. Am Tablet prüfen: Gesamtfarbe (wirkt das Himmelslicht zu kühl? sonst SKY_LIGHT in scene3d.ts wärmer), Abendschatten (ab ~19 Uhr lang; bei Streifen/Flimmern MIN_EL in sunPath3d.ts anheben), Schattenkörnung durch radius 2.
@@ -104,9 +105,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-Fotos gehen jetzt mit tools/shot.mjs (auch --plan für den Stadtplan). Noch nicht angesehen: Sonnenlauf/Abendlicht (--hour=19), Nacht (--hour=23: Erkerfenster dunkel? Laternen), Rennbahn (Nebelhafen), Gras/Blumen/Ufer-Schilf aus der Nähe, Grafikstufe 0/1.
-Dann in dieser Reihenfolge:
-1. Weinberge in Felsenburg (Nutzer: JA, Waldstücke am Hang; Stadtplan gleich mit anpassen).
-2. Verkehrsmittel aus Blender (Tram mit Drehgestellen, Metro, Gondel, Fähre) + realistische Tram-Fahrt (Plan).
-3. Gestaltungsideen 1 → 3 → 7, Viertel-Charakter (Plan).
-Offene Kleinigkeiten: Erker-Fenster leuchten nachts nicht; Fallrohre an Reihenhäusern evtl. in Nachbarwänden (bisher auf Fotos nicht gesehen); Leistung am Tablet (Fotos zeigen bis ~2,6 Mio. Dreiecke inkl. Schatten in Nebelhafen nah).
+1. Verkehrsmittel aus Blender (Plan, Nutzerwunsch): Tram mit getrennten Drehgestellen/Rädern zuerst (Modell in tools/blender/, Einbau in VehicleKit.make in src/ui/vehicles3d.ts), dann realistische Tram-Fahrt (Nicken am Hang, Räder drehen, sanftes Anfahren), Metro, Gondel, Fähre; Metro-Eingänge. Fährfahrt nutzt jetzt Routes.ride (board-Bereich), Hintergrundverkehr Traffic.
+2. Gestaltungsideen 1 → 3 → 7, dann Viertel-Charakter (Plan).
+3. Nachtstimmung: graue Nachtfenster und Abendlicht prüfen (siehe Protokoll 21:25).
+Kleinigkeiten: Erker-Glas leuchtet nachts nicht; Leistung am Tablet (Fotos: bis ~2,7 Mio. Dreiecke inkl. Schatten nah; Weinberg +4412 Laubkarten in Felsenburg).
