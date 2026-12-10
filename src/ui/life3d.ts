@@ -29,6 +29,8 @@ interface Walker {
 const LOOK = 7;
 /** Seitlicher Abstand zur Fahrbahnmitte: Fußgänger auf dem Gehweg, Radler auf der Fahrspur (roads3d: Fahrbahn bis 5, Gehweg bis 6,75) */
 const WALK_SIDE = 5.9;
+/** So weit vor dem Kreuzungsmittelpunkt kehren Passanten und Radler um (Feldmarken frei lassen) */
+const PLAZA_KEEP = 15;
 const RIDE_SIDE = 2.6;
 /** Höhe von Gehweg bzw. Fahrbahn über dem Boden (wie in roads3d) */
 const WALK_UP = 0.55;
@@ -182,7 +184,9 @@ export class CityLife {
       for (let i = 0; i < shown; i++) {
         const w = list[i];
         // hin, kurz stehen und umdrehen, zurück, wieder stehen …
-        const walk = w.len / w.speed;
+        // Kreuzungsplätze mit den Feldmarken frei lassen: vorher umdrehen
+        const span = Math.max(2, w.len - 2 * PLAZA_KEEP);
+        const walk = span / w.speed;
         const t = (now + w.offset) % (2 * walk + 2 * w.pause);
         let s: number;
         let back: boolean;
@@ -190,16 +194,17 @@ export class CityLife {
           s = t * w.speed;
           back = false;
         } else if (t < walk + w.pause) {
-          s = w.len;
+          s = span;
           // erst ankommen, dann gemächlich umdrehen
           back = t > walk + w.pause * 0.35;
         } else if (t < 2 * walk + w.pause) {
-          s = w.len - (t - walk - w.pause) * w.speed;
+          s = span - (t - walk - w.pause) * w.speed;
           back = true;
         } else {
           s = 0;
           back = t < 2 * walk + w.pause * 1.35;
         }
+        s += Math.min(PLAZA_KEEP, w.len / 2 - 1);
         // Richtung der Straße hier, gemittelt über ein Stück davor und danach
         this.sample(w, s - LOOK, this.pa);
         this.sample(w, s + LOOK, this.pb);
