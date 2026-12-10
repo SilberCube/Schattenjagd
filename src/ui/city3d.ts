@@ -403,6 +403,10 @@ const BRICK = inkHex('#9a5440', 0.45);
 /** Oberflächenarten der Häuser – der Shader legt je Art ein feines Muster darüber */
 const SURF = { none: 0, plaster: 1, brick: 2, tiles: 3, flat: 4, stone: 5 } as const;
 const BRICK_WALLS = new Set(['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72']);
+/** Putzfarben des Stadtplans (alle fast gleich hell-beige) … */
+const PLASTER_WALLS = new Set(['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0']);
+/** … werden in 3D zu echten Putztönen: Kalkweiß, Creme, Ocker, Lachs, Salbei, Taubenblau, Sandstein */
+const PLASTER_3D = ['#f1ebdf', '#efe4cc', '#ead7ac', '#e7cd96', '#ecd2bc', '#e4bea2', '#d9dcc6', '#cfd6d2', '#dcd6c8', '#e6dcc0', '#f0dcb4', '#d8c7a6'];
 
 /**
  * Feinmuster der Häuser aus Weltkoordinaten: Dachziegel in versetzten Reihen, Backstein mit
@@ -510,7 +514,9 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn): { mesh: THREE.Mesh; smok
     const dir = (u: number, v: number): V3 => [u * cos - v * sin, 0, u * sin + v * cos];
     const hw = box.w / 2;
     const hd = box.d / 2;
-    const wall = inkHex(box.roof.wall, 0.45);
+    // Putz in echter Farbe (die Tusche würde alle Töne gleich machen), nur etwas abgedunkelt
+    const plaster = PLASTER_WALLS.has(box.roof.wall);
+    const wall = plaster ? shadeHex(PLASTER_3D[Math.floor(hash(i + 29) * PLASTER_3D.length)], 0.9) : inkHex(box.roof.wall, 0.45);
     // Dächer leicht unterschiedlich getönt, damit die Dachlandschaft nicht wie aus einem Guss wirkt
     const roof = shadeHex(inkHex(box.roof.color, 0.45), 0.94 + hash(i + 17) * 0.12);
     const roofTop = top + H;
