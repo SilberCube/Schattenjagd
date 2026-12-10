@@ -46,18 +46,30 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
   const lift = isFlat(hf) ? 0 : 0.6;
   const pos: number[] = [];
   const edge: number[] = [];
+  const along: number[] = [];
   const idx: number[] = [];
   const rails: number[] = [];
 
   /** Ein Punkt; `e` = Abstand von der Straßenmitte (für das Muster), y absolut */
-  const vert = (x: number, y: number, z: number, e: number) => {
+  const vert = (x: number, y: number, z: number, e: number, a = 999) => {
     pos.push(x, y, z);
     edge.push(e);
+    along.push(a);
     return pos.length / 3 - 1;
   };
   const quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, a, c, d);
 
   const roads = [...roadCurves(map).values()];
+  // Zebrastreifen vor manchen Kreuzungen (mindestens drei Straßen, etwa jede zweite Einmündung)
+  const degree = new Map<number, number>();
+  for (const { e } of roads) for (const id of [e.a, e.b]) degree.set(id, (degree.get(id) ?? 0) + 1);
+  // nicht auf Straßen mit Tram (das Gleisband läge darüber, es blieben nur Reste am Rand)
+  const tramPairs = new Set<string>();
+  for (const t of map.edges.filter((x) => x.transport === 'tram')) {
+    const path = [t.a, ...(t.via ?? []), t.b];
+    for (let i = 0; i < path.length - 1; i++) tramPairs.add(`${Math.min(path[i], path[i + 1])}-${Math.max(path[i], path[i + 1])}`);
+  }
+  const zebra = (node: number, other: number) => !tramPairs.has(`${Math.min(node, other)}-${Math.max(node, other)}`) && (degree.get(node) ?? 0) >= 3 && Math.abs(Math.sin(node * 12.9898 + other * 78.233) * 43758.5453) % 1 < 0.5;
   const ends = new Map<number, { x: number; y: number }>();
   for (const { e, cv } of roads) {
     const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
@@ -69,6 +81,8 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
     ];
     // Musterkennung je Querschnittspunkt: Gehweg/Bordstein |e| > LANE
     const tag = [SIDE + 1, -SIDE, -LANE - 0.01, -LANE + 0.001, LANE - 0.001, LANE + 0.01, SIDE, SIDE + 1];
+    const zA = zebra(e.a, e.b);
+    const zB = zebra(e.b, e.a);
     let prev: number[] | null = null;
     let railPrev: [number, number, number, number, number, number] | null = null;
     for (let i = 0; i <= n; i++) {
@@ -88,7 +102,9 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
         const base = hf(x, z) + lift;
         // Brücke: Seitenwangen reichen tiefer ins Wasser
         const y = h < 0 ? base + h - (bridge ? 1.5 : 0) : base + h;
-        return vert(x, y, z, open && h0 > 0 ? 0 : tag[k]);
+        // Abstand zur Kreuzung (nur an Einmündungen mit Zebrastreifen, sonst „weit weg“)
+        const al = t < 0.5 ? (zA ? t * len : 999) : zB ? (1 - t) * len : 999;
+        return vert(x, y, z, open && h0 > 0 ? 0 : tag[k], al);
       });
       if (prev) for (let k = 0; k < row.length - 1; k++) quad(prev[k], row[k], row[k + 1], prev[k + 1]);
       prev = row;
@@ -125,6 +141,7 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1));
+  g.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1));
   g.setIndex(idx);
   g.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
@@ -173,10 +190,10 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aEdge;\nvarying float vEdge;\nvarying vec2 vRoadXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;\nvRoadXZ = transformed.xz;');
+      .replace('#include <common>', '#include <common>\nattribute float aEdge;\nattribute float aAlong;\nvarying float vEdge;\nvarying float vAlong;\nvarying vec2 vRoadXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;\nvAlong = aAlong;\nvRoadXZ = transformed.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;')
+      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying float vAlong;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -212,6 +229,17 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
     col *= 1.0 - 0.14 * smoothstep(${(LANE - 0.9).toFixed(2)}, ${(LANE - 0.1).toFixed(2)}, ae);
     // Fahrspuren: aus der Ferne ein Hauch dunkler in der Mitte (abgefahren)
     col *= 1.0 - 0.04 * (1.0 - smoothstep(0.0, 2.5, abs(ae - 2.4)));
+    // Zebrastreifen kurz vor der Kreuzung: Balken in Fahrtrichtung, quer über die Fahrbahn verteilt
+    float zb = step(${(PLAZA + 1.0).toFixed(1)}, vAlong) * (1.0 - step(${(PLAZA + 4.2).toFixed(1)}, vAlong));
+    float stripe = step(0.5, fract((vEdge + ${LANE.toFixed(1)}) / 1.25 + 0.25)) * step(ae, ${(LANE - 0.5).toFixed(2)});
+    col = mix(col, vec3(0.93, 0.92, 0.88) * (0.95 + stone * 0.05), zb * stripe * 0.92);
+    // Gullydeckel: hier und da am Rinnstein ein dunkles Gitter
+    vec2 gc = floor(vRoadXZ / 7.0);
+    vec2 gp = (gc + vec2(fract(sin(dot(gc, vec2(3.1, 7.7))) * 437.5), fract(sin(dot(gc, vec2(5.3, 1.9))) * 911.3))) * 7.0;
+    vec2 gq = abs(vRoadXZ - gp);
+    float grate = step(max(gq.x, gq.y), 0.42) * step(${(LANE - 0.95).toFixed(2)}, ae) * step(ae, ${(LANE - 0.2).toFixed(2)}) * near;
+    float bars = step(0.45, fract((vRoadXZ.x + vRoadXZ.y) * 3.2));
+    col = mix(col, vec3(0.22, 0.21, 0.2) * (0.75 + 0.35 * bars), grate);
     // Straßennamen und Beschriftungen aus dem Bodenbild
     vec2 guv = vec2(vRoadXZ.x / uMapSize.x, 1.0 - vRoadXZ.y / uMapSize.y);
     vec3 tex = texture2D(uGround, guv).rgb;
