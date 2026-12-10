@@ -466,6 +466,13 @@ vec3 hCourse(vec2 uv, float seam) {
   vec2 w = fwidth(uv) * 1.2 + seam;
   float m = smoothstep(0.0, w.x, f.x) * smoothstep(0.0, w.x, 1.0 - f.x) * smoothstep(0.0, w.y, f.y) * smoothstep(0.0, w.y, 1.0 - f.y);
   return vec3(m, hRnd(cell), f.y);
+}
+// weiches Rauschen (für Moos und Schlieren)
+float hNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hRnd(i), hRnd(i + vec2(1.0, 0.0)), f.x), mix(hRnd(i + vec2(0.0, 1.0)), hRnd(i + vec2(1.0, 1.0)), f.x), f.y);
 }`,
       )
       .replace(
@@ -486,6 +493,11 @@ vec3 hCourse(vec2 uv, float seam) {
     vec3 c = hCourse(uv, 0.03);
     float t = mix(0.8, 1.05, smoothstep(0.0, 0.45, c.z)) * mix(0.9, 1.0, c.x) * (0.94 + c.y * 0.12);
     k = mix(1.0, t, fade);
+    // Patina: Moos und Flechten in Flecken, auf manchen Dächern mehr (je Stadtstück), olivgrün
+    float age = hNoise(vHousePos.xz * 0.035);
+    float moss = smoothstep(0.55, 0.85, hNoise(vHousePos.xz * 0.45 + vHousePos.y * 0.3) * 0.6 + hNoise(vHousePos.xz * 1.7) * 0.4) * smoothstep(0.35, 0.8, age);
+    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.4, 0.22) * (0.7 + lum * 0.6), moss * 0.45);
   } else if (surf == 2) {
     // Backstein mit hellen Fugen
     vec2 uv = vec2(along * 1.25, vHousePos.y * 2.7);
@@ -506,6 +518,11 @@ vec3 hCourse(vec2 uv, float seam) {
     float fine = hRnd(floor(uv * 9.0));
     float fade = 1.0 - smoothstep(0.4, 1.0, length(fwidth(uv * 9.0)));
     k = 0.975 + big * 0.04 + (fine - 0.5) * 0.05 * fade;
+    // Regenschlieren: schmale, nach unten auslaufende dunkle Streifen (je Geschoss neu ansetzend)
+    float col = hNoise(vec2(along * 1.3, 0.0)) * 0.7 + hNoise(vec2(along * 4.1, 3.0)) * 0.3;
+    float seg = fract((vHousePos.y - 0.8) / 4.2);
+    float streak = smoothstep(0.62, 0.9, col) * seg * smoothstep(0.0, 0.15, seg) * (1.0 - smoothstep(0.5, 1.2, length(fwidth(vec2(along * 4.1, vHousePos.y)))));
+    k *= 1.0 - streak * 0.1;
   } else if (surf == 4) {
     // Kies auf dem Flachdach
     vec2 uv = vHousePos.xz * 3.0;
