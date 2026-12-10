@@ -49,6 +49,9 @@ function zonePlaces(z: Zone): Placement[] {
       return [{ model: 'uni', x: cx, y: cy, rot: 0, clear: bounds }];
     case 'stadion':
       return [{ model: 'stadion', x: cx, y: cy, rot: 0, clear: bounds }];
+    case 'rennbahn':
+      // Zäune folgen der Bahn im Stadtplan; Tribüne außen an der Nordgeraden ersetzt den Klotz
+      return [{ model: 'rennbahn', x: cx, y: cy, rot: 0, clear: [cx - 36, b.minY - 10, cx + 36, b.minY + 13] }];
     case 'muehle':
       return [{ model: 'muehle', x: cx, y: cy, rot: 0, clear: [cx - 12, cy - 12, cx + 12, cy + 12], spin: { model: 'muehle_fluegel', at: [-5.6, 20.2, 0], axis: 'x', speed: 0.45 } }];
     case 'burg': {
