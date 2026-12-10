@@ -20,6 +20,8 @@ import type { P } from './transitGeometry';
 import { buildLandmarks, cleared } from './landmarks3d';
 import { boxTouches, buildProps } from './props3d';
 import { buildVegetation } from './vegetation3d';
+import { cardWind } from './treeCards';
+import { windAt } from './life3d';
 import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
 import { buildRoads } from './roads3d';
@@ -2019,6 +2021,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
         kit?.update(camera, now);
       }
       groundU.uTime.value = (now / 1000) % 3600;
+      // Pflanzen wiegen sich im selben Wind, der den Rauch treibt
+      const wind = windAt(now);
+      cardWind.uTime.value = (now / 1000) % 3600;
+      cardWind.uWind.value.set(Math.cos(wind.a), wind.s, -Math.sin(wind.a));
       windows.tick(now);
       marks.tick(now);
       tower?.tick(now);

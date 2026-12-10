@@ -38,6 +38,14 @@ const hash = (i: number) => {
   return x - Math.floor(x);
 };
 
+/** Wind (Richtung in rad, Stärke 0–1): dreht langsam und frischt in Böen auf – für Rauch und Pflanzen. */
+export function windAt(now: number): { a: number; s: number } {
+  return {
+    a: 0.4 + 0.55 * Math.sin(now / 61000) + 0.2 * Math.sin(now / 17000),
+    s: 0.55 + 0.3 * Math.sin(now / 23000) + 0.15 * Math.sin(now / 5300),
+  };
+}
+
 const CLOTHES = ['#3d4a6b', '#7a3b2c', '#5d6b3a', '#2f2f35', '#8a6d3b', '#6b3d5e', '#c9b48a', '#355c63'];
 
 function softTexture(): THREE.CanvasTexture {
@@ -237,8 +245,7 @@ export class CityLife {
 
     // Wind: dreht langsam und frischt in Böen auf; der Rauch steigt erst auf und wird dann
     // abgetrieben (bei viel Wind flacher), mit etwas Verwirbelung
-    const windA = 0.4 + 0.55 * Math.sin(now / 61000) + 0.2 * Math.sin(now / 17000);
-    const windS = 0.55 + 0.3 * Math.sin(now / 23000) + 0.15 * Math.sin(now / 5300);
+    const { a: windA, s: windS } = windAt(now);
     const wx = Math.cos(windA);
     const wz = -Math.sin(windA);
     for (const p of this.puffs) {

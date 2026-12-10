@@ -785,12 +785,47 @@ export function cardTrees(): Map<string, THREE.BufferGeometry> {
   return out;
 }
 
+/** Wind für alle Laubkarten: Zeit in s und Windrichtung (x, z) mit Stärke (y), je Bild gesetzt. */
+export const cardWind = { uTime: { value: 0 }, uWind: { value: new THREE.Vector3(1, 0.6, 0) } };
+
+/**
+ * Wiegen im Wind: je höher über dem Fuß, desto weiter (Krone, Schilfspitze), dazu Böen und ein
+ * leichtes Flattern der Blätter. Richtung in Modellkoordinaten zurückgedreht (Instanzen sind gedreht).
+ */
+const SWAY = `#include <begin_vertex>
+#ifdef USE_INSTANCING
+{
+  vec3 ip = instanceMatrix[3].xyz;
+  float ph = ip.x * 0.071 + ip.z * 0.053;
+  vec3 wl = transpose(mat3(instanceMatrix)) * vec3(uWind.x, 0.0, uWind.z);
+  wl.y = 0.0;
+  wl = length(wl) > 1e-4 ? normalize(wl) : vec3(1.0, 0.0, 0.0);
+  float hgt = max(0.0, transformed.y - 0.4);
+  float gust = 0.55 + 0.45 * sin(uTime * 0.6 + ph * 0.7) * sin(uTime * 0.23 + ph);
+  float bend = (0.022 * hgt + 0.06 * min(hgt, 2.5)) * uWind.y * gust;
+  float wave = sin(uTime * 1.3 + ph) * 0.7 + sin(uTime * 2.9 + ph * 1.7) * 0.3;
+  transformed.xz += wl.xz * bend * (0.6 + 0.4 * wave);
+  // Blätter flattern ein wenig (nur Kronenteile, nicht der Stamm am Boden)
+  float flut = sin(uTime * 5.0 + position.x * 2.3 + position.z * 1.9 + ph) * 0.05 * min(hgt, 6.0) * uWind.y;
+  transformed.xz += vec2(flut, -flut * 0.6) * step(1.0, hgt);
+}
+#endif`;
+
+function addSway(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string }) {
+  shader.uniforms.uTime = cardWind.uTime;
+  shader.uniforms.uWind = cardWind.uWind;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uWind;')
+    .replace('#include <begin_vertex>', SWAY);
+}
+
 /** Material für alle Kartenbäume (Blätter mit Alphatest, beidseitig) und dazu der Schattenwurf. */
 export function cardMaterials(maxAniso = 4): { material: THREE.MeshLambertMaterial; depth: THREE.MeshDepthMaterial } {
   const map = treeAtlas(maxAniso);
   const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
   // Rückseiten nicht umdrehen: die Kronen-Normale gilt für beide Seiten einer Karte
   material.onBeforeCompile = (shader) => {
+    addSway(shader);
     // Der Baustein steht hier noch als #include im Shader – erst einsetzen, dann ersetzen
     // (sonst greift die Ersetzung ins Leere und Rückseiten werden dunkel wie von unten beleuchtet)
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -800,5 +835,8 @@ export function cardMaterials(maxAniso = 4): { material: THREE.MeshLambertMateri
   };
   material.customProgramCacheKey = () => 'tree-cards';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 });
+  // der Schatten wiegt mit
+  depth.onBeforeCompile = (shader) => addSway(shader);
+  depth.customProgramCacheKey = () => 'tree-cards-depth';
   return { material, depth };
 }
