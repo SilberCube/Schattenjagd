@@ -15,6 +15,7 @@ import type { DistrictStyle, GameMap, Pt, Zone } from '../game';
 import { createRng } from '../game/rng';
 import { FELSENBURG_SCENERY, NEBELINSEL_SCENERY } from './cityScenery';
 import { ROAD_HALF, at, roadCurves, tangentAt } from './transitGeometry';
+import { inVineyard, vineRows } from './vineyards';
 import type { Curve } from './transitGeometry';
 
 /**
@@ -25,6 +26,9 @@ import type { Curve } from './transitGeometry';
 
 export const COLORS = {
   ground: '#e9e4d5',
+  /** Weinberg: Erde zwischen den Zeilen und Laub der Reben */
+  vineSoil: '#b49c76',
+  vine: '#5f8a34',
   water: '#4ea9de',
   waterDeep: '#3a96cf',
   waterEdge: '#2f7fb4',
@@ -169,6 +173,8 @@ export interface CityParts {
   trees: CityTree[];
   /** Gärten und Höfe – optional, nur wenn gesammelt werden soll */
   lawns?: CityLawn[];
+  /** Rebstöcke der Weinberge (Lage und Zeilenrichtung) – optional */
+  vines?: { x: number; y: number; ang: number }[];
 }
 
 export interface CityOptions {
@@ -463,15 +469,33 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
       const h = elev(p);
       // oben keine Gärten mehr, dafür ein Nadelwaldgürtel unter dem Fels
       const forest = 0.4 * ramp(h, 0.45, 0.65) * (1 - ramp(h, 0.8, 0.9));
+      // In Weinbergen wachsen weder Bäume noch Rasen – der Zufall läuft trotzdem gleich weiter,
+      // damit alles andere (Häuser, Bäume außerhalb) unverändert bleibt
+      const vine = inVineyard(geo.id, p);
       if (rng() < st.lawn * (1 - ramp(h, 0.45, 0.7))) {
         // gleiche Zufallsfolge wie vorher: erst der Radius, dann weiter
         const r = rand(5, 7);
-        lawns.push(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(r)}" fill="${COLORS.lawn}"/>`);
-        parts?.lawns?.push({ x: p[0], y: p[1], r, style: geo.districtAt(p).style });
+        if (!vine) {
+          lawns.push(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(r)}" fill="${COLORS.lawn}"/>`);
+          parts?.lawns?.push({ x: p[0], y: p[1], r, style: geo.districtAt(p).style });
+        }
       }
-      if (rng() < st.trees * 0.45 * (1 - ramp(h, 0.82, 0.95)) + forest && roadDist(p) > ROAD_HALF + 4) treesOut.push({ y: p[1], svg: tree(p[0], p[1], rand(2.3, 3.6)) });
+      if (rng() < st.trees * 0.45 * (1 - ramp(h, 0.82, 0.95)) + forest && roadDist(p) > ROAD_HALF + 4) {
+        const before = parts?.trees.length ?? 0;
+        const svg = tree(p[0], p[1], rand(2.3, 3.6));
+        if (!vine) treesOut.push({ y: p[1], svg });
+        else if (parts) parts.trees.length = before;
+      }
     }
   }
+  // Weinberge: Rebzeilen quer zum Hang, unterbrochen an Straßen, Häusern, Haltestellen und Zonen
+  for (const row of vineRows(geo.id, geo.elevation ? (q) => geo.elevation!(q) : undefined, (p) => !blocked(p, 2) && roadDist(p) > ROAD_HALF + 3 && !nearStation(p, 16) && !insideBuilding(p) && !geo.zones.some((z) => inShape(p, z.shape, 3)))) {
+    const d = row.pts.map((q, i) => `${i ? 'L' : 'M'}${f(q[0])} ${f(q[1])}`).join(' ');
+    lawns.push(`<path d="${d}" fill="none" stroke="${COLORS.vineSoil}" stroke-width="2.6" stroke-linecap="round"/>`);
+    lawns.push(`<path d="${d}" fill="none" stroke="${COLORS.vine}" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="1.8 0.6"/>`);
+    for (const q of row.pts) parts?.vines?.push({ x: q[0], y: q[1], ang: row.ang });
+  }
+
   // Uferpromenade mit Bäumen (Nebelhafen)
   for (const side of geo.id === 'nebelhafen' ? [-1, 1] : []) {
     for (let x = 6; x < coastX(riverCenterY(1300)) - 10; x += rand(8, 12)) {

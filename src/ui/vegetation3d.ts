@@ -453,6 +453,16 @@ export interface Vegetation {
 export interface VegetationExtras {
   lawns: CityLawn[];
   boxes: CityBox[];
+  /** Rebstöcke der Weinberge (aus dem Stadtplan-Generator) */
+  vines?: { x: number; y: number; ang: number }[];
+}
+
+/** Rebstock: niedriges Heckenstück (Laubkarte), etwa 1,3 hoch, Zeilen überlappen leicht */
+const VINE_SCALE = 1.3;
+
+/** Weinberge: an jedem Stock ein Stück Laubwand entlang der Zeile. */
+function addVines(vines: { x: number; y: number; ang: number }[], add: AddPlant) {
+  for (const v of vines) add(v.x, v.y, 'rebe', VINE_SCALE * (0.9 + hash(v.x, v.y, 71) * 0.2), 72, -v.ang + (hash(v.x, v.y, 73) - 0.5) * 0.08);
 }
 
 export async function buildVegetation(map: GameMap, trees: CityTree[], hf: HeightFn, extras?: VegetationExtras): Promise<Vegetation | null> {
@@ -510,6 +520,7 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   if (extras) {
     addGardens(shapes.has('zaun_weiss_hi') ? geoOf(map).id : '', extras.lawns, extras.boxes, roads, add);
     addShoreReeds(map, extras.boxes, roads.grid, add);
+    if (extras.vines) addVines(extras.vines, add);
   }
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });

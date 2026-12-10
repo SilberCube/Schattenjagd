@@ -514,25 +514,31 @@ const SPECIES: Record<string, Species> = {
   busch2: { kind: 'bush', height: 1.0, crownY: 0.5, crownR: [0.9, 0.55], leaf: CELL.small, tint: '#eef3c4', bark: '#6b5240', trunkR: 0, clusters: 3 },
 };
 
-export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf', 'hecke', 'blumen', 'gras', 'korn'];
+export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf', 'hecke', 'rebe', 'blumen', 'gras', 'korn'];
 
 /**
  * Heckenstück: eine geschnittene Blattwand, 2 lang (x), 0,9 hoch, 0,7 breit. Die Karten liegen auf
  * der Oberfläche, ihre Normalen zeigen von der Mittelachse weg – Seiten und Krone werden wie
  * ein Körper beleuchtet. Nebeneinander gesetzt ergeben die Stücke eine durchgehende Hecke.
  */
-function buildHedge(fine: boolean): THREE.BufferGeometry {
+/**
+ * Heckenstück (2,2 lang). vine = Rebzeile im Weinberg: schmaler, heller, lockerer, der feste Kern
+ * nur oben (unten sieht man Stämmchen und Erde), dazu ein Holzpfahl am Ende.
+ */
+function buildHedge(fine: boolean, vine = false): THREE.BufferGeometry {
   const G = new Geo();
-  const r = rng(fine ? 611 : 612);
+  const r = rng((fine ? 611 : 612) + (vine ? 10 : 0));
   const L = 2.2;
-  const H = 0.9;
-  const W = 0.7;
-  const tint = new THREE.Color('#d6e4b4');
+  const H = vine ? 1.0 : 0.9;
+  const W = vine ? 0.5 : 0.7;
+  const tint = new THREE.Color(vine ? '#eef3b2' : '#d6e4b4');
   // Fester Heckenkörper (etwas eingerückt), damit die Hecke nicht nur aus losen Karten besteht:
   // Längsseiten, Deckel und Stirnseiten aus der dichten Blattfläche, unten dunkler
-  const cw = W * 0.38;
-  const ch = H * 0.9;
+  const cw = W * (vine ? 0.3 : 0.38);
+  const ch = H * (vine ? 0.82 : 0.9);
   const cl = L * 0.5;
+  /** Unterkante des festen Kerns (Rebe: Laubwand beginnt erst auf Kniehöhe) */
+  const c0 = vine ? H * 0.38 : 0;
   const face = (o: THREE.Vector3, du: THREE.Vector3, dv: THREE.Vector3, n: THREE.Vector3, top: boolean) => {
     const base = G.pos.length / 3;
     const uv: [number, number][] = [
@@ -543,18 +549,42 @@ function buildHedge(fine: boolean): THREE.BufferGeometry {
     ];
     for (const [u, v] of uv) {
       const p = o.clone().add(du.clone().multiplyScalar(u)).add(dv.clone().multiplyScalar(1 - v));
-      const shade = top ? 1.0 : 0.55 + 0.45 * (p.y / ch);
+      const shade = top ? 1.0 : 0.55 + 0.45 * ((p.y - c0) / (ch - c0));
       G.vert(p, n, cellU(CELL.hedge, u), cellV(v), tint.clone().multiplyScalar(shade));
     }
     G.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  face(V(-cl, 0, cw), V(2 * cl, 0, 0), V(0, ch, 0), V(0, 0, 1), false);
-  face(V(cl, 0, -cw), V(-2 * cl, 0, 0), V(0, ch, 0), V(0, 0, -1), false);
+  face(V(-cl, c0, cw), V(2 * cl, 0, 0), V(0, ch - c0, 0), V(0, 0, 1), false);
+  face(V(cl, c0, -cw), V(-2 * cl, 0, 0), V(0, ch - c0, 0), V(0, 0, -1), false);
   face(V(-cl, ch, cw), V(2 * cl, 0, 0), V(0, 0, -2 * cw), V(0, 1, 0), true);
-  face(V(cl, 0, cw), V(0, 0, -2 * cw), V(0, ch, 0), V(1, 0, 0), false);
-  face(V(-cl, 0, -cw), V(0, 0, 2 * cw), V(0, ch, 0), V(-1, 0, 0), false);
-  const n = fine ? 40 : 20;
+  face(V(cl, c0, cw), V(0, 0, -2 * cw), V(0, ch - c0, 0), V(1, 0, 0), false);
+  face(V(-cl, c0, -cw), V(0, 0, 2 * cw), V(0, ch - c0, 0), V(-1, 0, 0), false);
+  if (vine) {
+    // Holzpfahl am Zeilenstück und zwei Stämmchen (Rinde aus dem Atlas, dunkel)
+    const wood = new THREE.Color('#7a6a55');
+    const post = (x: number, w: number, h: number) => {
+      for (const [n, o, du] of [
+        [V(0, 0, 1), V(x - w, 0, w), V(2 * w, 0, 0)],
+        [V(0, 0, -1), V(x + w, 0, -w), V(-2 * w, 0, 0)],
+        [V(1, 0, 0), V(x + w, 0, w), V(0, 0, -2 * w)],
+        [V(-1, 0, 0), V(x - w, 0, -w), V(0, 0, 2 * w)],
+      ] as const) {
+        const base = G.pos.length / 3;
+        for (const [u, v] of [[0, 1], [1, 1], [1, 0], [0, 0]] as const) {
+          const q = o.clone().add(du.clone().multiplyScalar(u)).add(V(0, h * (1 - v), 0));
+          G.vert(q, n, cellU(CELL.bark, u * 0.2), cellV(v), wood.clone().multiplyScalar(0.7 + 0.3 * (1 - v)));
+        }
+        G.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    };
+    post(-L * 0.48, 0.05, H * 1.12);
+    if (fine) {
+      post(-L * 0.18, 0.035, c0 + 0.05);
+      post(L * 0.22, 0.035, c0 + 0.05);
+    }
+  }
+  const n = (fine ? 40 : 20) * (vine ? 0.6 : 1);
   for (let i = 0; i < n; i++) {
     // Seite wählen: links, rechts (je 35 %) oder oben (30 %)
     const t = r();
@@ -562,7 +592,7 @@ function buildHedge(fine: boolean): THREE.BufferGeometry {
     let p: THREE.Vector3;
     if (t < 0.7) {
       const side = t < 0.35 ? -1 : 1;
-      p = new THREE.Vector3(x, 0.12 + r() * (H - 0.2), side * W * 0.5);
+      p = new THREE.Vector3(x, (vine ? c0 : 0.12) + r() * (H - 0.2 - (vine ? c0 : 0)), side * W * 0.5);
     } else {
       p = new THREE.Vector3(x, H, (r() - 0.5) * W * 0.9);
     }
@@ -742,6 +772,8 @@ export function cardTrees(): Map<string, THREE.BufferGeometry> {
   }
   out.set('hecke_hi', buildHedge(true));
   out.set('hecke_lo', buildHedge(false));
+  out.set('rebe_hi', buildHedge(true, true));
+  out.set('rebe_lo', buildHedge(false, true));
   out.set('schilf_hi', buildReed(true));
   out.set('schilf_lo', buildReed(false));
   out.set('blumen_hi', buildTuft(CELL.flower, true, 0.55, 1.0, '#f4f4e8', 701));
