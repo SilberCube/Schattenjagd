@@ -87,6 +87,45 @@ function pick(pool: Pool, u: number): string {
   return pool[pool.length - 1][0];
 }
 
+type AddPlant = (x: number, y: number, kind: string, scale: number, k: number, rot?: number) => void;
+
+/** Heckenstück: Modell 2,2 lang und 0,9 hoch, so skaliert etwa mannshoch */
+const HEDGE_SCALE = 3.4;
+
+/**
+ * Hecken rund um die Friedhöfe, etwas nach innen gerückt; an der Mitte der ersten Seite bleibt
+ * ein Durchgang frei. Die Stücke überlappen leicht, damit keine Lücken entstehen.
+ */
+function addHedges(map: GameMap, add: AddPlant) {
+  const geo = geoOf(map);
+  for (const z of geo.zones) {
+    if (z.kind !== 'friedhof' || z.shape.type !== 'poly') continue;
+    const pts = z.shape.points;
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+    const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    // Ecken etwas zur Mitte ziehen
+    const inset = pts.map(([x, y]) => {
+      const d = Math.hypot(cx - x, cy - y);
+      return [x + ((cx - x) / d) * 3, y + ((cy - y) / d) * 3] as const;
+    });
+    const step = 2.2 * HEDGE_SCALE * 0.85;
+    inset.forEach((a, i) => {
+      const b = inset[(i + 1) % inset.length];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      const n = Math.max(1, Math.ceil(len / step));
+      const rot = Math.atan2(-dy, dx);
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n;
+        // Durchgang (Friedhofstor) in der Mitte der ersten Seite
+        if (i === 0 && Math.abs(t - 0.5) < 0.6 / n + 0.02) continue;
+        add(a[0] + dx * t, a[1] + dy * t, 'hecke', HEDGE_SCALE * (0.97 + hash(a[0] + k, a[1], 61) * 0.06), 13, rot);
+      }
+    });
+  }
+}
+
 /** Höhe eines Schilfbüschels in Karteneinheiten (Modell ≈ 1,2 hoch) */
 const REED_SCALE = 4;
 
@@ -94,7 +133,7 @@ const REED_SCALE = 4;
  * Schilf: in Mooren in losen Gruppen, am Parksee als lückiger Gürtel am Ufer.
  * Rein aus den Zonen der Karte abgeleitet – Felder und Straßen liegen dort ohnehin nicht.
  */
-function addReeds(map: GameMap, add: (x: number, y: number, kind: string, scale: number, k: number) => void) {
+function addReeds(map: GameMap, add: AddPlant) {
   const geo = geoOf(map);
   for (const z of geo.zones) {
     if (z.kind === 'moor') {
@@ -162,11 +201,11 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   const leafMat = cardMaterials();
   const pool = pools(map);
   const plants: Plant[] = [];
-  const add = (x: number, y: number, kind: string, scale: number, k: number) => {
+  const add: AddPlant = (x, y, kind, scale, k, rot) => {
     plants.push({
       pos: new THREE.Vector3(x, hf(x, y), y),
       scale,
-      rot: hash(x, y, k + 1) * Math.PI * 2,
+      rot: rot ?? hash(x, y, k + 1) * Math.PI * 2,
       tint: 0.86 + hash(x, y, k + 2) * 0.26,
       kind,
     });
@@ -189,6 +228,7 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   }
 
   addReeds(map, add);
+  addHedges(map, add);
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const byKind = new Map<string, Plant[]>();

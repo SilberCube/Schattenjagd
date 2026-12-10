@@ -353,7 +353,39 @@ const SPECIES: Record<string, Species> = {
   busch2: { kind: 'bush', height: 1.0, crownY: 0.5, crownR: [0.9, 0.55], leaf: CELL.small, tint: '#eef3c4', bark: '#6b5240', trunkR: 0, clusters: 3 },
 };
 
-export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf'];
+export const CARD_KINDS = [...Object.keys(SPECIES), 'schilf', 'hecke'];
+
+/**
+ * Heckenstück: eine geschnittene Blattwand, 2 lang (x), 0,9 hoch, 0,7 breit. Die Karten liegen auf
+ * der Oberfläche, ihre Normalen zeigen von der Mittelachse weg – Seiten und Krone werden wie
+ * ein Körper beleuchtet. Nebeneinander gesetzt ergeben die Stücke eine durchgehende Hecke.
+ */
+function buildHedge(fine: boolean): THREE.BufferGeometry {
+  const G = new Geo();
+  const r = rng(fine ? 611 : 612);
+  const L = 2.2;
+  const H = 0.9;
+  const W = 0.7;
+  const tint = new THREE.Color('#d6e4b4');
+  const n = fine ? 40 : 20;
+  for (let i = 0; i < n; i++) {
+    // Seite wählen: links, rechts (je 35 %) oder oben (30 %)
+    const t = r();
+    const x = (r() - 0.5) * L;
+    let p: THREE.Vector3;
+    if (t < 0.7) {
+      const side = t < 0.35 ? -1 : 1;
+      p = new THREE.Vector3(x, 0.12 + r() * (H - 0.2), side * W * 0.5);
+    } else {
+      p = new THREE.Vector3(x, H, (r() - 0.5) * W * 0.9);
+    }
+    const crown = new THREE.Vector3(x, Math.min(p.y, H * 0.55), 0);
+    const facing = p.clone().sub(crown).normalize().add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.8));
+    const up = THREE.MathUtils.clamp(p.y / H, 0, 1);
+    card(G, { cell: CELL.small, center: p, size: fine ? 0.62 : 0.9, facing, crown, color: tint.clone().multiplyScalar((0.6 + 0.45 * up) * (0.92 + r() * 0.16)) }, r);
+  }
+  return G.build();
+}
 
 /**
  * Schilfbüschel: mehrere senkrechte, über Kreuz gestellte Karten um die Mitte, etwa 1,2 hoch.
@@ -477,6 +509,8 @@ export function cardTrees(): Map<string, THREE.BufferGeometry> {
     out.set(`${name}_hi`, buildTree(name, sp, true));
     out.set(`${name}_lo`, buildTree(name, sp, false));
   }
+  out.set('hecke_hi', buildHedge(true));
+  out.set('hecke_lo', buildHedge(false));
   out.set('schilf_hi', buildReed(true));
   out.set('schilf_lo', buildReed(false));
   return out;
