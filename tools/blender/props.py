@@ -110,6 +110,55 @@ def marktstand(name, stripe):
     return P.finish()
 
 
+def container():
+    """Seecontainer, 11 lang (X), 3,4 breit (Y), 3,06 hoch (Generator-Klotz 1,8 × Haus-Maßstab 1,7).
+    Hell gefärbt – die eigentliche Farbe kommt im Spiel je Container als Instanzfarbe dazu.
+    Türen an +X mit vier Verriegelungsstangen, Wände aus Wellblech (Profil abwechselnd vor und zurück)."""
+    P = Part('container')
+    L, W, Hc = 11.0, 3.4, 3.06
+    hl, hw = L / 2, W / 2
+    rail = 0.2
+    body = '#f2f2f0'
+    frame = '#8d8f90'
+    # Rahmen: unten und oben umlaufend, vier Eckpfosten
+    P.box(-hl, hl, -hw, hw, 0, rail, frame, skip_back=False)
+    P.box(-hl, hl, -hw, hw, Hc - rail, Hc, frame, skip_back=False)
+    for x in (-hl, hl - 0.22):
+        for y in (-hw, hw - 0.22):
+            P.box(x, x + 0.22, y, y + 0.22, rail, Hc - rail, frame, skip_back=False)
+    # Wellblech an beiden Längsseiten
+    n = 22
+    x0 = -hl + 0.22
+    x1 = hl - 0.22
+    for side in (-1, 1):
+        y = side * hw
+        for i in range(n):
+            a = x0 + (x1 - x0) * i / n
+            b = x0 + (x1 - x0) * (i + 1) / n
+            m = (a + b) / 2
+            out = side * 0.07
+            pts1 = [(a, y, rail), (m, y + out, rail), (m, y + out, Hc - rail), (a, y, Hc - rail)]
+            pts2 = [(m, y + out, rail), (b, y, rail), (b, y, Hc - rail), (m, y + out, Hc - rail)]
+            if side > 0:
+                pts1 = pts1[::-1]
+                pts2 = pts2[::-1]
+            P.face(pts1, body, 0.86)
+            P.face(pts2, body, 1.0)
+    # Dach mit flachen Sicken
+    for i in range(6):
+        a = x0 + (x1 - x0) * i / 6
+        b = x0 + (x1 - x0) * (i + 1) / 6
+        P.face([(a, -hw, Hc - 0.02), (b, -hw, Hc - 0.02), (b, hw, Hc - 0.02), (a, hw, Hc - 0.02)], body, 1.04 if i % 2 else 0.97)
+    # Rückwand (-X) und Türen (+X)
+    P.face([(-hl + 0.02, hw - 0.22, rail), (-hl + 0.02, -hw + 0.22, rail), (-hl + 0.02, -hw + 0.22, Hc - rail), (-hl + 0.02, hw - 0.22, Hc - rail)], body, 0.9)
+    P.face([(hl - 0.02, -hw + 0.22, rail), (hl - 0.02, hw - 0.22, rail), (hl - 0.02, hw - 0.22, Hc - rail), (hl - 0.02, -hw + 0.22, Hc - rail)], body, 0.95)
+    # Türfuge in der Mitte und vier Verriegelungsstangen
+    P.box(hl - 0.02, hl + 0.02, -0.03, 0.03, rail, Hc - rail, frame, skip_back=False)
+    for y in (-1.15, -0.45, 0.45, 1.15):
+        P.box(hl, hl + 0.06, y - 0.03, y + 0.03, rail + 0.05, Hc - rail - 0.05, frame, skip_back=False)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -120,6 +169,7 @@ BUILDERS = [
     lambda: marktstand('marktstand_rot', RED),
     lambda: marktstand('marktstand_blau', BLUE),
     lambda: marktstand('marktstand_gruen', GREEN),
+    container,
 ]
 
 if __name__ == '__main__':

@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import { geoOf, inShape, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
-import type { CityTree } from './cityGenerator';
+import type { CityBox, CityTree } from './cityGenerator';
+
 import { loadShapes } from './glbShapes';
 import type { HeightFn } from './terrain3d';
 
@@ -23,12 +24,20 @@ interface Spot {
   /** Drehung um die Hochachse (0 = Vorderseite nach Süden, +Karten-y) */
   rot: number;
   scale?: number;
+  /** Höhe über dem Boden (gestapelte Container) */
+  lift?: number;
+  /** Ungleichmäßige Größe (Container auf das Maß des Klotzes) */
+  size?: [number, number, number];
+  /** Instanzfarbe */
+  color?: string;
 }
 
 export interface Props {
   objects: THREE.Object3D[];
   /** Rechtecke, in denen die Generator-Klötze entfallen (Marktbuden) */
   clears: [number, number, number, number][];
+  /** Generator-Klötze, die durch ein Modell ersetzt sind (Container) */
+  replaced: Set<CityBox>;
   /** Stufe 0 ohne Kleinkram */
   setDetail(q: number): void;
 }
@@ -99,10 +108,49 @@ function stalls(z: Zone): { spots: Spot[]; clears: Props['clears'] } {
   return { spots, clears };
 }
 
-export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn): Promise<Props | null> {
+/** Wie HOUSE_SCALE in city3d.ts (Höhe der Generator-Klötze in 3D) – dort nicht importiert, um keinen Ring zu bauen */
+const HOUSE_SCALE = 1.7;
+
+/** Containerfarben wie bei Reedereien: verwittertes Rot, Blau, Grün, Ocker, Grau, Petrol, Weiß */
+// (hell gewählt: sie werden mit der getönten Grundfarbe des Modells multipliziert)
+const CONTAINER_COLORS = ['#e07a62', '#7eaad6', '#8dbb7e', '#f0c068', '#c4c9cc', '#6cbab4', '#fbf8f0', '#b98aad', '#ec8a52', '#e8e2d2'];
+
+/**
+ * Container: die flachen 11 × 3,4-Klötze im Containerhafen werden zu Seecontainern aus Blender.
+ * Ein Teil wird ein- oder zweimal übereinander gestapelt (nur Kulisse, kein Klotz dazu).
+ */
+function containers(map: GameMap, boxes: CityBox[]): { spots: Spot[]; replaced: Set<CityBox> } {
+  const geo = geoOf(map);
+  const harbors = geo.zones.filter((z) => z.kind === 'hafen');
+  const spots: Spot[] = [];
+  const replaced = new Set<CityBox>();
+  for (const b of boxes) {
+    if (b.roof.kind !== 'flat' || Math.abs(b.w - 11) > 0.6 || Math.abs(b.d - 3.4) > 0.4 || b.H > 2.5) continue;
+    if (!harbors.some((z) => inShape([b.cx, b.cy], z.shape))) continue;
+    replaced.add(b);
+    const h = HOUSE_SCALE * b.H;
+    const levels = 1 + (hash(b.cx, b.cy, 21) < 0.45 ? 1 : 0) + (hash(b.cx, b.cy, 22) < 0.15 ? 1 : 0);
+    for (let k = 0; k < levels; k++) {
+      spots.push({
+        kind: 'container',
+        x: b.cx + (k ? (hash(b.cx, b.cy, 23 + k) - 0.5) * 0.3 : 0),
+        y: b.cy,
+        rot: -b.ang + (k ? (hash(b.cx, b.cy, 25 + k) - 0.5) * 0.03 : 0),
+        lift: k * h,
+        size: [b.w / 11, h / 3.06, b.d / 3.4],
+        color: CONTAINER_COLORS[Math.floor(hash(b.cx + k, b.cy, 27) * CONTAINER_COLORS.length)],
+      });
+    }
+  }
+  return { spots, replaced };
+}
+
+export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
   const clears: Props['clears'] = [];
+  const cont = containers(map, boxes);
+  spots.push(...cont.spots);
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'park') spots.push(...benches(z, trees));
@@ -137,11 +185,14 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn):
   for (const [kind, list] of byKind) {
     const mesh = new THREE.InstancedMesh(shapes.get(kind)!, material, list.length);
     mesh.name = `props-${kind}`;
+    const col = new THREE.Color();
     list.forEach((s, i) => {
       q.setFromAxisAngle(up, s.rot);
-      pos.set(s.x, hf(s.x, s.y), s.y);
-      scl.setScalar(s.scale ?? 1);
+      pos.set(s.x, hf(s.x, s.y) + (s.lift ?? 0), s.y);
+      if (s.size) scl.set(...s.size);
+      else scl.setScalar(s.scale ?? 1);
       mesh.setMatrixAt(i, m.compose(pos, q, scl));
+      if (s.color) mesh.setColorAt(i, col.set(s.color));
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = true;
@@ -154,8 +205,10 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn):
   return {
     objects,
     clears: stallsLoaded ? clears : [],
+    replaced: byKind.has('container') ? cont.replaced : new Set(),
     setDetail(level: number) {
-      for (const o of objects) o.visible = level > 0;
+      // Container ersetzen Klötze und bleiben daher auch in Stufe 0 stehen
+      for (const o of objects) o.visible = level > 0 || o.name === 'props-container';
     },
   };
 }
