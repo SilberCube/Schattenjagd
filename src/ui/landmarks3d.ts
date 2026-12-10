@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PARK_LAKE, coastX, geoOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import { inkHex } from './inkStyle';
+import { at, curveOf } from './transitGeometry';
 import type { HeightFn } from './terrain3d';
 
 interface Placement {
@@ -89,9 +90,50 @@ function zonePlaces(z: Zone): Placement[] {
   }
 }
 
+/** Wunschplätze für Ruderboote auf dem Klarsee (Felsenburg): Kartenkoordinaten und Drehung */
+const KLARSEE_BOATS: [number, number, number][] = [
+  [330, 905, 0.4], [345, 925, 2.6], [610, 845, 1.1], [700, 900, -0.5], [905, 860, 2.0],
+  [1000, 930, 0.2], [1290, 905, -1.2], [1310, 925, 1.9], [470, 960, 2.9],
+];
+const BOAT_COLORS = ['ruderboot_gruen', 'ruderboot_weiss', 'ruderboot_blau'];
+
+/**
+ * Ruderboote auf dem Klarsee: zwei liegen am Strandbad-Steg, ein paar treiben draußen.
+ * Wer der Fähre im Weg wäre oder zu nah am Ufer läge, entfällt.
+ */
+export function lakeBoats(map: GameMap): Placement[] {
+  const geo = geoOf(map);
+  if (geo.id !== 'felsenburg') return [];
+  const pos = new Map(map.nodes.map((n) => [n.id, n]));
+  const ferry: { x: number; y: number }[] = [];
+  for (const e of map.edges) {
+    if (e.transport !== 'faehre') continue;
+    const cv = curveOf(e, pos, map);
+    for (let i = 0; i <= 40; i++) ferry.push(at(cv, i / 40));
+  }
+  const free = (x: number, y: number) =>
+    geo.inSea([x, y], -7) && ferry.every((q) => Math.hypot(q.x - x, q.y - y) > 26) && map.nodes.every((n) => Math.hypot(n.x - x, n.y - y) > 22);
+  const out: Placement[] = [];
+  // am Steg des Strandbads (der Steg läuft von der Zonenmitte nach Süden ins Wasser)
+  const bad = geo.zones.find((z) => z.kind === 'strandbad');
+  if (bad) {
+    const [cx] = shapeCenter(bad.shape);
+    const b = shapeBounds(bad.shape);
+    for (const [dx, k] of [[7, 0], [-7, 1]] as const) {
+      const x = cx + dx;
+      const y = b.maxY + 23 - k * 4;
+      if (geo.inSea([x, y], -3)) out.push({ model: BOAT_COLORS[k], x, y, rot: -Math.PI / 2 + (k ? 0.06 : -0.05), float: true });
+    }
+  }
+  KLARSEE_BOATS.forEach(([x, y, rot], i) => {
+    if (free(x, y)) out.push({ model: BOAT_COLORS[(i + 2) % 3], x, y, rot, float: true });
+  });
+  return out;
+}
+
 function placesFor(map: GameMap): Placement[] {
   const geo = geoOf(map);
-  const zones = geo.zones.flatMap(zonePlaces);
+  const zones = [...geo.zones.flatMap(zonePlaces), ...lakeBoats(map)];
   if (geo.id !== 'nebelhafen') return zones;
   const out: Placement[] = [
     ...zones,
