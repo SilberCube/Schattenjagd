@@ -6,6 +6,7 @@
  * die möglichen Ziele; fährt eine Figur, folgt sie ihr. Ziehen, Drehen und Zoomen geht jederzeit.
  */
 import * as THREE from 'three';
+import { sunAt } from './sunPath3d';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { UNKNOWN, activeBlocks, geoOf } from '../game';
@@ -71,11 +72,13 @@ interface Flight {
   dur: number;
 }
 
-/** Sonne: Richtung vom Blickpunkt aus (Südwesten, gut 50° hoch) und die Achsen der Schattenkarte. */
-const SUN_OFFSET = new THREE.Vector3(-520, 900, 380);
-const LIGHT_DIR = SUN_OFFSET.clone().normalize();
-const LIGHT_RIGHT = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), LIGHT_DIR).normalize();
-const LIGHT_UP = new THREE.Vector3().crossVectors(LIGHT_DIR, LIGHT_RIGHT).normalize();
+/** Abstand der Sonne vom Blickpunkt (Richtung wandert mit der Uhrzeit, siehe sunPath3d.ts) */
+const SUN_DIST = 1160;
+/** Sonnenfarbe mittags und bei tiefer Sonne; Himmels- und Bodenlicht (kühl von oben, warm-erdig von unten) */
+const SUN_NOON = new THREE.Color('#fff3dc');
+const SUN_LOW = new THREE.Color('#ffc078');
+const SKY_LIGHT = '#e9eef8';
+const GROUND_LIGHT = '#665640';
 /** Stufen, in denen der Schattenausschnitt wächst oder schrumpft. */
 const SHADOW_STEP = 1.25;
 
@@ -350,6 +353,10 @@ export class Scene3D {
   private tiltShift: TiltShift | null = null;
   /** Grundhelligkeit des Himmelslichts (ohne Blitz) */
   private hemiBase = 1.25;
+  /** Richtung zur Sonne und die Achsen der Schattenkarte (wandern mit der Uhrzeit) */
+  private sunOffset = new THREE.Vector3(-520, 900, 380).setLength(SUN_DIST);
+  private lightRight = new THREE.Vector3();
+  private lightUp = new THREE.Vector3();
   /** Scheinwerfer für das Auftauchen des Schattens (immer da, sonst aus – spart Neuübersetzen der Shader) */
   private spotLight = new THREE.SpotLight('#fff1c8', 0, 420, 0.32, 0.45, 1.2);
   private spotCone: THREE.Mesh;
@@ -419,7 +426,7 @@ export class Scene3D {
     this.controls.addEventListener('end', () => (this.userMoving = false));
     this.overview(true);
 
-    this.hemi = new THREE.HemisphereLight('#fff6e2', '#5a4a36', 1.25);
+    this.hemi = new THREE.HemisphereLight(SKY_LIGHT, GROUND_LIGHT, 1.25);
     this.sun = new THREE.DirectionalLight('#fff3dc', 2.4);
     this.sun.castShadow = true;
     // Am PC schärfere Schatten (4096), auf schwächeren Geräten 2048
@@ -428,6 +435,9 @@ export class Scene3D {
     this.fullShadow = shadowSize;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.5;
+    // weichere Schattenkanten (gleich viele Proben, nur weiter gestreut)
+    this.sun.shadow.radius = 2;
+    this.setSunDir(new THREE.Vector3(-520, 900, 380).normalize());
     this.scene.add(this.hemi, this.sun, this.sun.target, this.blocks);
     this.h = heightOf(map);
     this.routes = new Routes(map, this.h);
@@ -968,12 +978,22 @@ export class Scene3D {
     this.scene.add(this.route);
   }
 
+  /** Sonnenrichtung setzen (Länge 1) und die Achsen der Schattenkarte nachführen. */
+  private setSunDir(dir: THREE.Vector3) {
+    this.sunOffset.copy(dir).multiplyScalar(SUN_DIST);
+    this.lightRight.crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+    this.lightUp.crossVectors(dir, this.lightRight).normalize();
+  }
+
   private applyDaytime(hour?: number) {
     const sky = skyAt(hour ?? 12);
     const night = sky.tintOpacity / 0.6;
     const tint = new THREE.Color(sky.tint);
-    this.sun.intensity = 2.4 * (1 - 0.8 * night);
-    this.sun.color.set('#fff3dc').lerp(tint, sky.tintOpacity);
+    // Sonnenlauf: Richtung, Höhe und Farbe nach der Uhrzeit
+    const sun = sunAt(hour ?? 12, night);
+    this.setSunDir(new THREE.Vector3(...sun.dir));
+    this.sun.intensity = 2.4 * sun.strength * (1 - 0.8 * night);
+    this.sun.color.copy(SUN_NOON).lerp(SUN_LOW, sun.warm).lerp(tint, sky.tintOpacity);
     // Bei Regen etwas trüber
     const rain = this.weather?.rainAt(hour ?? 12) ?? 0;
     this.weather?.set(rain);
@@ -983,7 +1003,7 @@ export class Scene3D {
     const ground = this.city?.group.getObjectByName('ground') as THREE.Mesh | undefined;
     // nasse Straßen: Boden etwas dunkler und kühler
     if (ground) (ground.material as THREE.MeshLambertMaterial).color.setRGB(1 - 0.16 * (this.weather?.wet ?? 0), 1 - 0.13 * (this.weather?.wet ?? 0), 1 - 0.06 * (this.weather?.wet ?? 0));
-    this.hemi.color.set('#fff6e2').lerp(tint, Math.min(1, sky.tintOpacity * 1.4));
+    this.hemi.color.set(SKY_LIGHT).lerp(tint, Math.min(1, sky.tintOpacity * 1.4));
     for (const n of this.nodes.values()) {
       n.glow.visible = sky.lamps > 0.05;
       (n.glow.material as THREE.SpriteMaterial).opacity = sky.lamps * 0.85;
@@ -1469,12 +1489,12 @@ export class Scene3D {
     // Schatten-Pixel immer an derselben Stelle der Stadt, egal wie die Kamera gleitet.
     const texel = (2 * half) / this.sun.shadow.mapSize.x;
     const c = this.controls.target.clone().setY(0);
-    const r = c.dot(LIGHT_RIGHT);
-    const u = c.dot(LIGHT_UP);
-    c.addScaledVector(LIGHT_RIGHT, Math.round(r / texel) * texel - r);
-    c.addScaledVector(LIGHT_UP, Math.round(u / texel) * texel - u);
+    const r = c.dot(this.lightRight);
+    const u = c.dot(this.lightUp);
+    c.addScaledVector(this.lightRight, Math.round(r / texel) * texel - r);
+    c.addScaledVector(this.lightUp, Math.round(u / texel) * texel - u);
     this.sun.target.position.copy(c);
-    this.sun.position.copy(c).add(SUN_OFFSET);
+    this.sun.position.copy(c).add(this.sunOffset);
     this.sun.shadow.normalBias = texel * 0.9;
 
     this.draw();
