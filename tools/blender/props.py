@@ -186,16 +186,16 @@ LAMP_IRON = '#3b3732'
 LAMP_GLASS = '#ffffff'  # weiß: wird im Spiel je nach Tageszeit eingefärbt (aus → warm)
 
 
-def _octa(P, r, z0, z1, col, k=1.0, r1=None):
-    """Achteckiger Schaft/Kegelstumpf um die Hochachse."""
+def _octa(P, r, z0, z1, col, k=1.0, r1=None, x=0.0, y=0.0):
+    """Achteckiger Schaft/Kegelstumpf um die Hochachse (Mitte x, y)."""
     r1 = r if r1 is None else r1
     n = 8
     for i in range(n):
         a0 = 2 * math.pi * (i + 0.5) / n
         a1 = 2 * math.pi * (i + 1.5) / n
-        P.face([(r * math.cos(a0), r * math.sin(a0), z0), (r * math.cos(a1), r * math.sin(a1), z0),
-                (r1 * math.cos(a1), r1 * math.sin(a1), z1), (r1 * math.cos(a0), r1 * math.sin(a0), z1)], col, k * (0.85 + 0.15 * (i % 2)))
-    P.face([(r1 * math.cos(2 * math.pi * (i + 0.5) / n), r1 * math.sin(2 * math.pi * (i + 0.5) / n), z1) for i in range(n)], col, k * 1.05)
+        P.face([(x + r * math.cos(a0), y + r * math.sin(a0), z0), (x + r * math.cos(a1), y + r * math.sin(a1), z0),
+                (x + r1 * math.cos(a1), y + r1 * math.sin(a1), z1), (x + r1 * math.cos(a0), y + r1 * math.sin(a0), z1)], col, k * (0.85 + 0.15 * (i % 2)))
+    P.face([(x + r1 * math.cos(2 * math.pi * (i + 0.5) / n), y + r1 * math.sin(2 * math.pi * (i + 0.5) / n), z1) for i in range(n)], col, k * 1.05)
 
 
 def laterne_mast():
@@ -601,6 +601,39 @@ def badesteg():
     return P.finish()
 
 
+def fischersteg():
+    """Verwitterter Fischersteg (Nebelinsel): vom Ufer (y = 0) 15 weit ins Wasser (-Y), 2,2 breit,
+    Belag auf z = 0,8; graue, ungleich lange Bohlen mit Lücken, schiefe Pfähle, am Ende zwei hohe
+    Festmachepfähle und ein Netzkasten."""
+    P = Part('fischersteg')
+    L, hw, z = 15.0, 1.1, 0.8
+    greys = ['#8f877a', '#7d766b', '#9b9283', '#857c6e']
+    n = 24
+    for k in range(n):
+        if k in (7, 16):
+            continue  # fehlende Bohlen
+        y0 = -L * k / n
+        y1 = -L * (k + 1) / n + 0.1
+        # Bohlen unterschiedlich lang, mal links, mal rechts zurückversetzt
+        cut = (0.0, 0.25, 0.0, 0.15, 0.4, 0.0)[k % 6]
+        left, right = (-hw + cut, hw) if k % 2 else (-hw, hw - cut)
+        P.box(left, right, y1, y0, z - 0.12, z, greys[(k * 7) % 4], skip_back=False)
+    for x in (-hw + 0.2, hw - 0.2):
+        P.box(x - 0.12, x + 0.12, -L, 0.0, z - 0.4, z - 0.12, '#5c5348', skip_back=False)
+    # Pfähle (leicht unterschiedlich hoch)
+    for i, y in enumerate((-2.0, -6.5, -11.0, -L + 0.2)):
+        for j, x in enumerate((-hw, hw)):
+            top = z + 0.05 + 0.12 * ((i + j) % 3)
+            P.box(x - 0.16, x + 0.16, y - 0.16, y + 0.16, -2.0, top, '#4e463c', skip_back=False)
+    # hohe Festmachepfähle am Ende
+    for x in (-hw - 0.15, hw + 0.15):
+        _octa(P, 0.2, -2.0, 2.4, '#5a5045', 1.0, r1=0.17, x=x, y=-L + 0.4)
+    # Netzkasten (Holzkiste) und aufgerolltes Tau
+    P.box(-hw + 0.2, -hw + 1.0, -L + 2.2, -L + 3.4, z, z + 0.55, '#6f5a3e', skip_back=False)
+    _octa(P, 0.32, z, z + 0.14, '#c8b48a', 1.0, x=hw - 0.5, y=-L + 2.0)
+    return P.finish()
+
+
 def ruderboot_kai(name, hull):
     """Kleines Ruderboot zum Festmachen am Kai: 6 lang (Bug nach +X), 2,2 breit, Wasserlinie z = 0.
     Rumpf aus fünf Spanten, Innenboden, zwei Duchten, Heckspiegel. Eckfarben (Instanz-Sammeldatei)."""
@@ -659,6 +692,7 @@ BUILDERS = [
     lambda: ruderboot_kai('ruderboot_kai_blau', '#3a6a9a'),
     lambda: ruderboot_kai('ruderboot_kai_rot', '#a8443a'),
     badesteg,
+    fischersteg,
 ]
 
 if __name__ == '__main__':

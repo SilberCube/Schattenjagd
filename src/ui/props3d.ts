@@ -14,7 +14,7 @@ import type { CityBox, CityTree } from './cityGenerator';
 import { loadShapes } from './glbShapes';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
-import { ferryRoute, resample } from './waterway';
+import { beachOf, ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
 import { lakeY } from '../game/city/felsenburg';
 import { floatingPlaces, landmarkClears, parkFountains } from './landmarks3d';
@@ -209,6 +209,99 @@ export function lakeJetties(map: GameMap, boxes: CityBox[], hf: HeightFn, trees:
     // Modell: Steg läuft nach −Y (im Spiel +Karten-y); Drehung so, dass er der Normalen folgt.
     // Belag knapp über dem Wasser (Wasserspiegel 0), auch wenn das Ufer höher liegt
     out.push({ kind: 'badesteg', x: rx, y: ry, rot: Math.atan2(nx, ny), lift: Math.max(0, Math.min(hf(rx, ry), 1.2)) - hf(rx, ry) });
+  }
+  return out;
+}
+
+/**
+ * Verwitterte Fischerstege an der Küste der Nebelinsel: am natürlichen Ufer 15 weit senkrecht ins
+ * Wasser (Richtung aus dem Mittel der nassen Punkte ringsum), weit auseinander; nicht an Häfen,
+ * Strandbad, Leuchtturm, Feldern, Straßen, Häusern, Bäumen, Wahrzeichen, Fährwegen und Booten. An
+ * manchen liegt längsseits ein Ruderboot.
+ */
+export function coastJetties(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: CityTree[] = []): Spot[] {
+  const geo = geoOf(map);
+  if (geo.id !== 'nebelinsel') return [];
+  const wet = (x: number, y: number, pad: number) => inWaterOf(geo, [x, y], pad);
+  const ferry: [number, number][] = [];
+  for (const e of map.edges) if (e.transport === 'faehre') for (const p of resample(ferryRoute(map, e).water, 4)) ferry.push([p.x, p.y]);
+  const road: [number, number][] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const n = Math.max(4, Math.ceil((Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15) / 3));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push([p.x, p.y]);
+    }
+  }
+  const boats: [number, number][] = floatingPlaces(map).map((p) => [p.x, p.y]);
+  const near = (pts: [number, number][], x: number, y: number, r: number) =>
+    pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
+  const nodes: [number, number][] = map.nodes.map((n) => [n.x, n.y]);
+  const marks = landmarkClears(map);
+  const busy = geo.zones.filter((z) => ['strandbad', 'fischerhafen', 'hafen', 'leuchtturm', 'markt'].includes(z.kind));
+  const out: Spot[] = [];
+  const placed: [number, number][] = [];
+  const STEP = 5;
+  for (let gx = 30; gx < geo.width - 30; gx += STEP) {
+    for (let gy = 30; gy < geo.height - 30; gy += STEP) {
+      // Uferpunkt: an Land, höchstens 1,5 vom Wasser
+      if (wet(gx, gy, 0) || !wet(gx, gy, 1.5)) continue;
+      if (hash(gx, gy, 131) > 0.6 || near(placed, gx, gy, 130)) continue;
+      let sx = 0;
+      let sy = 0;
+      let cnt = 0;
+      for (let a = 0; a < 16; a++) {
+        const c = Math.cos((a * Math.PI) / 8);
+        const s = Math.sin((a * Math.PI) / 8);
+        if (wet(gx + c * 10, gy + s * 10, 0)) {
+          sx += c;
+          sy += s;
+          cnt++;
+        }
+      }
+      // gerades Ufer: etwa die Hälfte ringsum nass (keine Landzungen, keine engen Buchten)
+      if (cnt < 6 || cnt > 10) continue;
+      const l = Math.hypot(sx, sy) || 1;
+      const nx = sx / l;
+      const ny = sy / l;
+      const tx = -ny;
+      const ty = nx;
+      // Das Stadtbild zeichnet Sand 8 über die Uferlinie ins Wasser: Steg beginnt 3 vor dessen Kante
+      // (auf dem Sand) und reicht 12 ins sichtbare Wasser – dort auch seitlich nass
+      const beach = beachOf(map);
+      const bx0 = gx + nx * (beach - 3);
+      const by0 = gy + ny * (beach - 3);
+      let ok = !boxes.some((b) => Math.hypot(b.cx - gx, b.cy - gy) < Math.max(b.w, b.d) / 2 + 5);
+      ok &&= !trees.some((t) => Math.abs(t.x - gx) < 12 && Math.abs(t.y - gy) < 12 && Math.hypot(t.x - gx, t.y - gy) < t.r + 3);
+      for (let k = 0; ok && k <= 18; k += 2) {
+        const px = bx0 + nx * k;
+        const py = by0 + ny * k;
+        if (k >= 4 && !(wet(px, py, -beach - 1) && wet(px + tx * 3, py + ty * 3, -beach) && wet(px - tx * 3, py - ty * 3, -beach))) ok = false;
+        else if (near(nodes, px, py, 16) || near(road, px, py, 10) || near(ferry, px, py, 18) || near(boats, px, py, 14)) ok = false;
+        else if (busy.some((z) => inShape([px, py], z.shape, 25))) ok = false;
+        else if (marks.some(([x0, y0, x1, y1]) => px > x0 - 10 && px < x1 + 10 && py > y0 - 10 && py < y1 + 10)) ok = false;
+      }
+      if (!ok) continue;
+      placed.push([gx, gy]);
+      const rot = Math.atan2(nx, ny) + (hash(gx, gy, 132) - 0.5) * 0.12;
+      out.push({ kind: 'fischersteg', x: bx0, y: by0, rot, lift: Math.max(0, Math.min(hf(bx0, by0), 1)) - hf(bx0, by0) });
+      // Ruderboot längsseits am Stegende (Bug landeinwärts oder hinaus), Seite nach Zufall
+      if (hash(gx, gy, 133) < 0.7) {
+        const side = hash(gx, gy, 134) < 0.5 ? 1 : -1;
+        const bx = bx0 + nx * 11 + tx * side * 2.7;
+        const by = by0 + ny * 11 + ty * side * 2.7;
+        if ([-3.2, 0, 3.2].every((s) => wet(bx + nx * s, by + ny * s, -beach - 0.9) && wet(bx + nx * s + tx * side * 1.2, by + ny * s + ty * side * 1.2, -beach - 0.5))) {
+          const kinds = ['ruderboot_kai_gruen', 'ruderboot_kai_blau', 'ruderboot_kai_rot'];
+          out.push({
+            kind: kinds[Math.floor(hash(bx, by, 135) * kinds.length)],
+            x: bx,
+            y: by,
+            rot: Math.atan2(-ny, nx) + (hash(bx, by, 136) - 0.5) * 0.1 + (hash(bx, by, 137) < 0.5 ? Math.PI : 0),
+            lift: -hf(bx, by),
+          });
+        }
+      }
+    }
   }
   return out;
 }
@@ -918,6 +1011,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...buoys(map));
   spots.push(...quayside(map, boxes, hf, trees));
   spots.push(...lakeJetties(map, boxes, hf, trees));
+  spots.push(...coastJetties(map, boxes, hf, trees));
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
