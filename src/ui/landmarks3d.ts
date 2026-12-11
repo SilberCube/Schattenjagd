@@ -188,6 +188,7 @@ export function pavilions(map: GameMap): { x: number; y: number; rot: number }[]
     }
   }
   const out: { x: number; y: number; rot: number }[] = [];
+  const fountains: { x: number; y: number }[] = [];
   for (const z of parks) {
     const [cx, cy] = shapeCenter(z.shape);
     const b = shapeBounds(z.shape);
@@ -197,16 +198,26 @@ export function pavilions(map: GameMap): { x: number; y: number; rot: number }[]
     cand.sort((p, q) => p[2] - q[2]);
     const close = (pts: [number, number][], x: number, y: number, r: number) =>
       pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
-    for (const [x, y] of cand) {
-      // ganz innen (Sockel + Beete + Laternen ~ Radius 18)
-      if (!inShape([x, y], z.shape) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !inShape([x + Math.cos(k * 0.785) * 22, y + Math.sin(k * 0.785) * 22], z.shape))) continue;
-      if (map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 32)) continue;
-      if (z.id === 'stadtpark') {
-        if (((x - PARK_LAKE.cx) / (PARK_LAKE.rx + 26)) ** 2 + ((y - PARK_LAKE.cy) / (PARK_LAKE.ry + 26)) ** 2 < 1) continue;
-        if (Math.hypot(x - 690, y - 132) < 40) continue;
+    /** Erster Kandidat mit Radius r ganz im Park und Abstand `gap` zu Feldern, Straßen, Linien, Wasser */
+    const find = (r: number, gap: number, avoid: [number, number][]) => {
+      for (const [x, y] of cand) {
+        if (!inShape([x, y], z.shape) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !inShape([x + Math.cos(k * 0.785) * r, y + Math.sin(k * 0.785) * r], z.shape))) continue;
+        if (map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < gap + 8)) continue;
+        if (z.id === 'stadtpark') {
+          if (((x - PARK_LAKE.cx) / (PARK_LAKE.rx + gap + 2)) ** 2 + ((y - PARK_LAKE.cy) / (PARK_LAKE.ry + gap + 2)) ** 2 < 1) continue;
+          if (Math.hypot(x - 690, y - 132) < gap + 16) continue;
+        }
+        if (close(avoid, x, y, 48)) continue;
+        if (close(road, x, y, gap) || close(lines, x, y, gap + 4)) continue;
+        if (inWaterOf(geo, [x, y], gap + 2)) continue;
+        return [x, y] as [number, number];
       }
-      if (close(road, x, y, 24) || close(lines, x, y, 28)) continue;
-      if (inWaterOf(geo, [x, y], 26)) continue;
+      return null;
+    };
+    // Pavillon (Sockel + Beete + Laternen ~ Radius 18)
+    const pav = find(22, 24, []);
+    if (pav) {
+      const [x, y] = pav;
       // Treppe zur nächsten Straße
       let near = Infinity;
       let rx = x;
@@ -220,11 +231,22 @@ export function pavilions(map: GameMap): { x: number; y: number; rot: number }[]
         }
       }
       out.push({ x, y, rot: Math.atan2(rx - x, ry - y) });
-      break;
     }
+    // Springbrunnen (Becken Radius 6) an einer zweiten freien Stelle, weit genug vom Pavillon
+    const well = find(12, 16, pav ? [pav] : []);
+    if (well) fountains.push({ x: well[0], y: well[1] });
   }
   pavilionCache.set(map, out);
+  fountainCache.set(map, fountains);
   return out;
+}
+
+const fountainCache = new WeakMap<GameMap, { x: number; y: number }[]>();
+
+/** Springbrunnen in den Parks (an einer zweiten freien Wiesenstelle, nicht am Pavillon) */
+export function parkFountains(map: GameMap): { x: number; y: number }[] {
+  pavilions(map);
+  return fountainCache.get(map) ?? [];
 }
 
 /** Vier Parklaternen auf den Diagonalen um jeden Musikpavillon (Kartenkoordinaten) */

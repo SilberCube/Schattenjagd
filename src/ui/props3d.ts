@@ -16,7 +16,7 @@ import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
 import { ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
-import { landmarkClears } from './landmarks3d';
+import { landmarkClears, parkFountains } from './landmarks3d';
 import { cascadeMeshes } from './cascades3d';
 import { dryWalls } from './drywalls3d';
 import { CLOTHES, figureMaterial, personGeometry } from './people3d';
@@ -932,7 +932,9 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     const b = shapeBounds(z.shape);
     return { x: b.maxX - 14, y: b.maxY - 12 };
   });
-  if (fountains.length) objects.push(...fountainMeshes(fountains, hf));
+  // dazu Springbrunnen in den Parks (Bäume dort entfallen, siehe treeClears)
+  const wells = parkFountains(map);
+  if (fountains.length || wells.length) objects.push(...fountainMeshes([...fountains, ...wells], hf));
   // Marktplatz-Leben: plaudernde Gruppen und pickende Tauben
   const plaza = plazaLife(map, boxes, clears, fountains);
   const pecking: { i: number; pos: THREE.Vector3; yaw: number; ph: number }[] = [];
@@ -1019,7 +1021,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   }
   // Marktstände nur, wenn sie auch geladen sind – sonst bleiben die Buden stehen
   const stallsLoaded = STALLS.some((k) => byKind.has(k));
-  const free = [...(byKind.has('metro_eingang') ? metro.clears : []), ...(byKind.has('wartehaeuschen') ? shelters.clears : [])];
+  const free = [...(byKind.has('metro_eingang') ? metro.clears : []), ...(byKind.has('wartehaeuschen') ? shelters.clears : []), ...wells.map((w): [number, number, number, number] => [w.x - 9, w.y - 9, w.x + 9, w.y + 9])];
   return {
     objects,
     clears: [...(stallsLoaded ? clears : []), ...free],
