@@ -15,6 +15,7 @@ import { loadShapes } from './glbShapes';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
 import { ferryRoute, resample } from './waterway';
+import { inVineyard } from './vineyards';
 import { CLOTHES, figureMaterial, personGeometry } from './people3d';
 import type { HeightFn } from './terrain3d';
 
@@ -344,6 +345,8 @@ export function grazing(map: GameMap, trees: CityTree[], boxes: CityBox[]): { x:
     x > 20 && y > 20 && x < map.width - 20 && y < map.height - 20 &&
     !inWaterOf(geo, [x, y], 8) &&
     !geo.zones.some((z) => inShape([x, y], z.shape)) &&
+    // keine Kuh zwischen den Rebzeilen (Fläche samt Rand von 10)
+    ![[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10]].some(([dx, dy]) => inVineyard(geo.id, [x + dx, y + dy])) &&
     !near(x, y, road, 15) &&
     !near(x, y, treePts, 9.5) &&
     !boxes.some((b) => Math.abs(b.cx - x) < 30 && Math.abs(b.cy - y) < 30 && Math.hypot(b.cx - x, b.cy - y) < Math.max(b.w, b.d) / 2 + 9);
@@ -388,26 +391,34 @@ function cowMesh(cows: { x: number; y: number; rot: number; color: string }[], h
     if (g.attributes.uv) g.deleteAttribute('uv');
     parts.push(g);
   };
-  // Rumpf: liegende Kapsel, Blick in +x
-  put(new THREE.CapsuleGeometry(1.3, 3.4, 4, 12), '#ffffff', (g) => g.rotateZ(Math.PI / 2).scale(1, 1, 0.9).translate(0, 3.45, 0));
-  // Hals und Kopf, leicht gesenkt (grasend)
-  put(new THREE.CylinderGeometry(0.7, 0.95, 1.6, 10), '#f6f6f6', (g) => g.rotateZ(-1.0).translate(2.75, 3.35, 0));
-  put(new THREE.CapsuleGeometry(0.55, 0.9, 4, 10), '#f6f6f6', (g) => g.rotateZ(-0.75).translate(3.75, 2.75, 0));
-  put(new THREE.SphereGeometry(0.5, 10, 8), '#f1e8df', (g) => g.scale(1, 0.85, 1.05).translate(4.25, 2.15, 0));
+  // Rumpf: liegende Kapsel, höher als breit, Blick in +x; Widerrist und Hüfthöcker
+  put(new THREE.CapsuleGeometry(1.15, 3.2, 4, 14), '#ffffff', (g) => g.rotateZ(Math.PI / 2).scale(1, 1.05, 0.78).translate(0, 3.3, 0));
+  put(new THREE.SphereGeometry(0.9, 12, 8), '#ffffff', (g) => g.scale(1.3, 0.75, 0.75).translate(1.55, 3.95, 0));
+  for (const side of [1, -1]) put(new THREE.SphereGeometry(0.42, 8, 6), '#ffffff', (g) => g.translate(-1.95, 4.1, side * 0.5));
+  // schlanker Hals, schräg nach vorn unten (grasend)
+  put(new THREE.CylinderGeometry(0.45, 0.82, 1.8, 10), '#f6f6f6', (g) => g.scale(1, 1, 0.8).rotateZ(-1.1).translate(2.8, 3.15, 0));
+  // Kopf: verjüngter Keil vom Schädel zum Maul, dunkles feuchtes Flotzmaul
+  const dir = [0.5, -0.87];
+  const hx = 3.8, hy = 2.3;
+  put(new THREE.CylinderGeometry(0.3, 0.48, 1.5, 10), '#f4f0ea', (g) => g.scale(1, 1, 0.78).rotateZ(-2.62).translate(hx, hy, 0));
+  put(new THREE.SphereGeometry(0.34, 10, 6), '#4a3c36', (g) => g.scale(1.05, 0.8, 1.15).translate(hx + dir[0] * 0.78, hy + dir[1] * 0.78, 0));
   for (const side of [1, -1]) {
-    put(new THREE.BoxGeometry(0.2, 0.32, 0.6), '#e8e8e8', (g) => g.rotateX(side * 0.3).translate(3.45, 3.3, side * 0.7));
-    put(new THREE.ConeGeometry(0.1, 0.5, 6), '#efe6cf', (g) => g.rotateX(side * 0.9).translate(3.4, 3.55, side * 0.42));
+    // Ohren seitlich abstehend, kurze helle Hörner
+    put(new THREE.BoxGeometry(0.14, 0.26, 0.55), '#e6e2dc', (g) => g.rotateX(side * 0.25).translate(hx - dir[0] * 0.55, hy - dir[1] * 0.55, side * 0.6));
+    put(new THREE.ConeGeometry(0.08, 0.42, 6), '#efe6cf', (g) => g.rotateX(side * 1.1).rotateZ(-0.4).translate(hx - dir[0] * 0.75, hy - dir[1] * 0.75 + 0.12, side * 0.36));
   }
-  // Beine mit Hufen
-  for (const [lx, lz] of [[2.0, 0.65], [2.0, -0.65], [-2.0, 0.65], [-2.0, -0.65]]) {
-    put(new THREE.CylinderGeometry(0.33, 0.24, 2.4, 8), '#ececec', (g) => g.translate(lx, 1.35, lz));
-    put(new THREE.CylinderGeometry(0.27, 0.3, 0.3, 8), '#2e2622', (g) => g.translate(lx, 0.15, lz));
+  // Beine: kräftiger Oberschenkel, schlanker Unterlauf, dunkle Hufe
+  for (const [lx, lz] of [[1.8, 0.48], [1.8, -0.48], [-1.9, 0.5], [-1.9, -0.5]]) {
+    put(new THREE.CylinderGeometry(0.32, 0.2, 1.4, 8), '#efefef', (g) => g.translate(lx, 1.8, lz));
+    put(new THREE.CylinderGeometry(0.17, 0.15, 1.1, 7), '#e4e4e4', (g) => g.translate(lx, 0.68, lz));
+    put(new THREE.CylinderGeometry(0.18, 0.21, 0.24, 8), '#2e2622', (g) => g.translate(lx, 0.12, lz));
   }
-  // Euter und Schwanz mit Quaste
-  put(new THREE.SphereGeometry(0.55, 10, 6), '#e9c2b4', (g) => g.scale(1.2, 0.8, 1).translate(-1.3, 2.15, 0));
-  put(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 5), '#dddddd', (g) => g.rotateZ(-0.12).translate(-3.05, 2.85, 0));
-  put(new THREE.SphereGeometry(0.2, 6, 4), '#3a302a', (g) => g.scale(1, 1.6, 1).translate(-2.95, 1.7, 0));
-  const geo = mergeGeometries(parts);
+  // Euter und dünner Schwanz mit Quaste
+  put(new THREE.SphereGeometry(0.5, 10, 6), '#e9c2b4', (g) => g.scale(1.15, 0.75, 1).translate(-1.15, 2.05, 0));
+  put(new THREE.CylinderGeometry(0.06, 0.07, 2.2, 5), '#dddddd', (g) => g.rotateZ(-0.08).translate(-2.95, 3.15, 0));
+  put(new THREE.SphereGeometry(0.17, 6, 4), '#3a302a', (g) => g.scale(1, 1.7, 1).translate(-2.88, 1.95, 0));
+  // etwas kleiner als bisher: passt neben Rebzeilen und Häuser
+  const geo = mergeGeometries(parts).scale(0.85, 0.85, 0.85);
   // Normalen der gerundeten Formen bleiben erhalten (weich schattiert)
   const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), cows.length);
   const m = new THREE.Matrix4();
