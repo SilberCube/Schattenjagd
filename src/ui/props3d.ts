@@ -18,6 +18,7 @@ import { ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
 import { landmarkClears } from './landmarks3d';
 import { cascadeMeshes } from './cascades3d';
+import { dryWalls } from './drywalls3d';
 import { CLOTHES, figureMaterial, personGeometry } from './people3d';
 import type { HeightFn } from './terrain3d';
 
@@ -717,6 +718,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   }
   // Kaskaden des Wildbachs in der Klamm (Felsenburg)
   if (geo.id === 'felsenburg') objects.push(...(cascadeMeshes(hf) as THREE.InstancedMesh[]));
+  // Trockenmauern an steilen Bergstraßen (nur Karten mit Gelände)
+  objects.push(...(dryWalls(map, hf, boxes) as THREE.InstancedMesh[]));
   // Weidetiere auf den Almwiesen (Felsenburg)
   const herd = grazing(map, trees, boxes);
   if (herd.length) objects.push(cowMesh(herd, hf));
