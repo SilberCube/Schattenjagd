@@ -131,6 +131,11 @@ export function floatingPlaces(map: GameMap): Placement[] {
   return placesFor(map).filter((p) => p.float);
 }
 
+/** Flächen, die Wahrzeichen belegen (für Kulisse, die dort nicht stehen darf). */
+export function landmarkClears(map: GameMap): [number, number, number, number][] {
+  return placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
+}
+
 function placesFor(map: GameMap): Placement[] {
   const geo = geoOf(map);
   const zones = [...geo.zones.flatMap(zonePlaces), ...lakeBoats(map)];

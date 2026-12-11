@@ -16,6 +16,7 @@ import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
 import { ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
+import { landmarkClears } from './landmarks3d';
 import { CLOTHES, figureMaterial, personGeometry } from './people3d';
 import type { HeightFn } from './terrain3d';
 
@@ -567,6 +568,85 @@ export function buoys(map: GameMap): Spot[] {
   return out;
 }
 
+/**
+ * Leben auf den Marktplätzen: freie Pflasterstellen (nicht in Häusern, Wahrzeichen, Ständen, am
+ * Brunnen oder an Feldmarken). Darauf stehen kleine Gruppen, die miteinander reden, und Tauben picken.
+ */
+function plazaLife(map: GameMap, boxes: CityBox[], stallRects: Props['clears'], fountains: { x: number; y: number }[]) {
+  const geo = geoOf(map);
+  const blocked = [...landmarkClears(map), ...stallRects];
+  const people: { x: number; y: number; yaw: number }[] = [];
+  const birds: { x: number; y: number; yaw: number; ph: number }[] = [];
+  for (const z of geo.zones.filter((zz) => zz.kind === 'markt')) {
+    const b = shapeBounds(z.shape);
+    const free = (x: number, y: number, pad: number) =>
+      inShape([x, y], z.shape) &&
+      !blocked.some(([x0, y0, x1, y1]) => x > x0 - pad && x < x1 + pad && y > y0 - pad && y < y1 + pad) &&
+      !boxes.some((bx) => Math.abs(bx.cx - x) < 25 && Math.abs(bx.cy - y) < 25 && boxTouches([[x - pad, y - pad, x + pad, y + pad]], bx)) &&
+      !fountains.some((f) => Math.hypot(f.x - x, f.y - y) < 7 + pad) &&
+      !map.nodes.some((n) => Math.abs(n.x - x) < 9 && Math.abs(n.y - y) < 9 && Math.hypot(n.x - x, n.y - y) < 7 + pad);
+    // Gruppen: zwei bis vier Leute im lockeren Kreis, einander zugewandt
+    const centers: [number, number][] = [];
+    for (let i = 0; i < 60 && centers.length < 4; i++) {
+      const cx = b.minX + hash(b.minX, i, 71) * (b.maxX - b.minX);
+      const cy = b.minY + hash(b.minY, i, 73) * (b.maxY - b.minY);
+      if (!free(cx, cy, 2.5) || centers.some(([x, y]) => Math.hypot(x - cx, y - cy) < 12)) continue;
+      centers.push([cx, cy]);
+      const n = 2 + Math.floor(hash(cx, cy, 75) * 3);
+      const a0 = hash(cx, cy, 77) * Math.PI * 2;
+      const r = n === 2 ? 1.4 : 1.7;
+      for (let k = 0; k < n; k++) {
+        const a = a0 + (k / n) * Math.PI * 2 + (hash(cx, cy, 79 + k) - 0.5) * 0.5;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        // Blick zur Kreismitte (Figuren schauen in ihre lokale +x-Richtung)
+        const look = Math.atan2(cy - y, cx - x);
+        people.push({ x, y, yaw: -look + (hash(x, y, 81) - 0.5) * 0.5 });
+      }
+    }
+    // Tauben: Schwärme von 6–12 Vögeln, picken verstreut
+    const flocks: [number, number][] = [];
+    for (let i = 0; i < 80 && flocks.length < 3; i++) {
+      const fx = b.minX + hash(b.maxX, i, 83) * (b.maxX - b.minX);
+      const fy = b.minY + hash(b.maxY, i, 85) * (b.maxY - b.minY);
+      if (!free(fx, fy, 1.5) || flocks.some(([x, y]) => Math.hypot(x - fx, y - fy) < 14) || centers.some(([x, y]) => Math.hypot(x - fx, y - fy) < 5)) continue;
+      flocks.push([fx, fy]);
+      const n = 6 + Math.floor(hash(fx, fy, 87) * 7);
+      for (let k = 0; k < n * 3 && birds.filter((bd) => Math.hypot(bd.x - fx, bd.y - fy) < 6).length < n; k++) {
+        const a = hash(fx, fy, 89 + k) * Math.PI * 2;
+        const d = Math.sqrt(hash(fx, fy, 91 + k)) * 4.5;
+        const x = fx + Math.cos(a) * d;
+        const y = fy + Math.sin(a) * d;
+        if (!free(x, y, 0.3) || birds.some((bd) => Math.hypot(bd.x - x, bd.y - y) < 0.7)) continue;
+        birds.push({ x, y, yaw: hash(x, y, 93) * Math.PI * 2, ph: hash(x, y, 95) * 100 });
+      }
+    }
+  }
+  return { people, birds };
+}
+
+/** Straßentaube: gedrungener Rumpf, runder Kopf mit Schnabel, Schwanz, rötliche Beinchen; Farbe je Instanz. */
+function pigeonGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const put = (g0: THREE.BufferGeometry, color: string) => {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    const c = new THREE.Color(color);
+    const n = g.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    if (g.attributes.uv) g.deleteAttribute('uv');
+    parts.push(g);
+  };
+  // Maße in Spieleinheiten (Figur ~5 hoch = 1,75 m → Taube gut 0,9 lang)
+  put(new THREE.SphereGeometry(0.3, 8, 6).scale(1.45, 0.95, 0.9).rotateZ(0.15).translate(0, 0.42, 0), '#ffffff');
+  put(new THREE.SphereGeometry(0.15, 7, 5).translate(0.4, 0.66, 0), '#d8d8e0');
+  put(new THREE.ConeGeometry(0.045, 0.14, 4).rotateZ(-Math.PI / 2).translate(0.58, 0.64, 0), '#3a3432');
+  put(new THREE.BoxGeometry(0.42, 0.05, 0.22).rotateZ(0.3).translate(-0.48, 0.42, 0), '#9a9aa2');
+  for (const side of [1, -1]) put(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 4).translate(0.02, 0.11, side * 0.08), '#b4564a');
+  return mergeGeometries(parts);
+}
+
 export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
@@ -643,6 +723,43 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     return { x: b.maxX - 14, y: b.maxY - 12 };
   });
   if (fountains.length) objects.push(...fountainMeshes(fountains, hf));
+  // Marktplatz-Leben: plaudernde Gruppen und pickende Tauben
+  const plaza = plazaLife(map, boxes, clears, fountains);
+  const pecking: { i: number; pos: THREE.Vector3; yaw: number; ph: number }[] = [];
+  let pigeons: THREE.InstancedMesh | null = null;
+  if (plaza.people.length) {
+    const g = personGeometry();
+    g.setAttribute('aWalk', new THREE.InstancedBufferAttribute(new Float32Array(plaza.people.length * 2), 2));
+    const mesh = new THREE.InstancedMesh(g, figureMaterial(new THREE.Vector2(0, 2.6), 4.5), plaza.people.length);
+    mesh.name = 'props-plaudernde';
+    const col = new THREE.Color();
+    plaza.people.forEach((p, i) => {
+      q.setFromAxisAngle(up, p.yaw);
+      pos.set(p.x, hf(p.x, p.y) + 0.05, p.y);
+      mesh.setMatrixAt(i, m.compose(pos, q, scl.setScalar(1)));
+      mesh.setColorAt(i, col.set(CLOTHES[Math.floor(hash(p.x, p.y, 97) * CLOTHES.length)]));
+    });
+    mesh.castShadow = true;
+    mesh.computeBoundingSphere();
+    objects.push(mesh);
+  }
+  if (plaza.birds.length) {
+    // Taubengrau, ab und zu eine dunkle, eine braune oder eine helle
+    const FEATHERS = ['#6f727c', '#777a84', '#656872', '#7b7d87', '#45464d', '#8a7262', '#bdbab4', '#72747e'];
+    pigeons = new THREE.InstancedMesh(pigeonGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), plaza.birds.length);
+    pigeons.name = 'props-tauben';
+    const col = new THREE.Color();
+    plaza.birds.forEach((b, i) => {
+      const p = new THREE.Vector3(b.x, hf(b.x, b.y) + 0.03, b.y);
+      q.setFromAxisAngle(up, b.yaw);
+      pigeons!.setMatrixAt(i, m.compose(p, q, scl.setScalar(1.25)));
+      pigeons!.setColorAt(i, col.set(FEATHERS[Math.floor(hash(b.x, b.y, 99) * FEATHERS.length)]));
+      pecking.push({ i, pos: p, yaw: b.yaw, ph: b.ph });
+    });
+    pigeons.castShadow = true;
+    pigeons.computeBoundingSphere();
+    objects.push(pigeons);
+  }
   // Wartende an den Tram-Häuschen: ein bis drei Leute auf dem Gehweg davor, meist zum Gleis gewandt
   if (byKind.has('wartehaeuschen')) {
     const people: { x: number; y: number; yaw: number }[] = [];
@@ -699,9 +816,21 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     treeClears: free,
     replaced: byKind.has('container') ? cont.replaced : new Set(),
     tick(now: number) {
-      if (!floating.length) return;
       const t = now / 1000;
       const e = new THREE.Euler();
+      if (pigeons && pigeons.visible) {
+        // Picken: kurz nach vorn kippen, dazwischen Kopf hoch; ab und zu ein kleiner Schwenk
+        for (const b of pecking) {
+          const c = (t * 0.9 + b.ph) % 3;
+          const dip = c < 0.5 ? Math.sin((c / 0.5) * Math.PI) * 0.55 : c > 1.6 && c < 1.9 ? Math.sin(((c - 1.6) / 0.3) * Math.PI) * 0.4 : 0;
+          const turn = Math.sin(t * 0.3 + b.ph) * 0.4;
+          e.set(0, b.yaw + turn, -dip, 'YXZ');
+          q.setFromEuler(e);
+          pigeons.setMatrixAt(b.i, m.compose(b.pos, q, scl.setScalar(1.25)));
+        }
+        pigeons.instanceMatrix.needsUpdate = true;
+      }
+      if (!floating.length) return;
       for (const b of floating) {
         // langsames Kippen in zwei Richtungen und leichtes Auf und Ab
         e.set(Math.sin(t * 1.1 + b.ph) * 0.13, b.rot, Math.sin(t * 0.83 + b.ph * 1.3) * 0.11, 'YXZ');
