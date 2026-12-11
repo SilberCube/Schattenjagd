@@ -851,3 +851,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 1100px) {
   .dossier .setup-head .stamp.cover { display: none; }
 }
+/* Rollenseite: rechte Spalte, gesperrte Plätze (online), Vollbild im Warteraum */
+.roles-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+.roles-locked { margin: 0; font-family: var(--f-type); font-size: 13px; color: var(--ink-soft); }
+.roles-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 14px; background: #120c08b8; transition: opacity 0.25s ease, visibility 0.25s; }
+.roles-backdrop.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+.roles-page.fixed { position: relative; inset: auto; width: min(1200px, 100%); height: min(760px, 100%); border-radius: var(--r); box-shadow: 0 30px 70px #000c; }
+.roles-page.fixed.hidden { opacity: 1; visibility: inherit; }
+.seat-role .det-role { margin: -4px 0 6px 30px; max-width: calc(100% - 30px); }
+.seat-role .det-role:disabled { opacity: 1; cursor: default; text-decoration: none; color: var(--ink-soft); }
+.seat-role .det-role.hidden { opacity: 0; }
+.lobby-roles { min-height: 36px; display: flex; justify-content: flex-end; align-items: center; }
+@media (orientation: portrait), (max-width: 900px) {
+  .roles-page.fixed { height: 100%; overflow-y: auto; }
+}

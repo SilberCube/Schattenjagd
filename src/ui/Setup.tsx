@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ABILITY_INFO, CITY_MAPS, DETECTIVE_ABILITIES, MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN, geoOf, mapDataOf } from '../game';
+import { ABILITY_INFO, CITY_MAPS, MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN, geoOf, mapDataOf } from '../game';
 import type { DetectiveAbility, GameMap } from '../game';
 import { ONLINE_AVAILABLE, createRoom, lastRoom } from '../online/client';
 import { CODE_ALPHABET, CODE_LENGTH, isRoomCode } from '../online/protocol';
 import { AbilityModeRow, completeRoles, randomRoles } from './Abilities';
+import { RolesPage } from './RolesPage';
 import type { AbilityMode } from './Abilities';
 import { Collapse } from './Collapse';
 import { SmallGroupNote } from './SmallGroupNote';
@@ -105,11 +106,6 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
     ...(customMap ? [{ id: 'eigene' as MapChoice, map: customMap, name: 'Eigene', blurb: `Im Karten-Editor gebaut · ${customMap.nodes.length} Felder` }] : []),
   ];
   const detName = (i: number) => names[i]?.trim() || `Detektiv ${i + 1}`;
-  const assignRole = (i: number, r: DetectiveAbility | null) => {
-    setRoles((prev) => prev.map((x, j) => (j === i ? r : x)));
-    // gleich weiter zum nächsten Detektiv
-    if (i + 1 < count) setRoleFor(i + 1);
-  };
   const chooseMode = (m: AbilityMode) => {
     setAbilityMode(m);
     if (m === 'wahl') setRolesOpen(true);
@@ -249,67 +245,16 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
     </div>
   );
 
-  const active = Math.min(roleFor, count - 1);
   const rolesPage = (
-    <div className={rolesOpen ? 'roles-page' : 'roles-page hidden'} aria-hidden={!rolesOpen} inert={!rolesOpen}>
-      <div className="roles-head">
-        <div>
-          <span className="case-note-tag">Dienstmarken verteilen</span>
-          <h2>Wer übernimmt welche Abteilung?</h2>
-        </div>
-        <button className="primary" onClick={() => setRolesOpen(false)}>
-          Fertig
-        </button>
-      </div>
-      <div className="roles-body">
-        <div className="roles-team" role="tablist" aria-label="Detektive">
-          {Array.from({ length: count }, (_, i) => (
-            <button key={i} role="tab" aria-selected={i === active} className={i === active ? 'roles-member active' : 'roles-member'} onClick={() => setRoleFor(i)}>
-              <span className="dot" style={{ background: playerColor(i + 1, colorNames) }} />
-              <span className="roles-member-text">
-                <strong>{detName(i)}</strong>
-                <span className={roles[i] ? '' : 'random'}>{roles[i] ? `${ABILITY_INFO[roles[i]!].role} · ${ABILITY_INFO[roles[i]!].name}` : 'Zufall'}</span>
-              </span>
-            </button>
-          ))}
-          <button
-            className="ghost-btn small-btn roles-dice"
-            onClick={() => setRoles([...randomRoles(count), ...Array.from({ length: MAX_DETECTIVES - count }, () => null)])}
-          >
-            Alle auswürfeln
-          </button>
-        </div>
-        <div className="role-cards roles-grid" role="radiogroup" aria-label={`Rolle für ${detName(active)}`}>
-          <button className={roles[active] === null ? 'role-card random chosen' : 'role-card random'} role="radio" aria-checked={roles[active] === null} onClick={() => assignRole(active, null)}>
-            <span className="role-card-role">Zufall</span>
-            <span className="role-card-skill">Los ziehen</span>
-            <span className="role-card-text">Beim Start wird eine der freien Rollen ausgelost.</span>
-          </button>
-          {DETECTIVE_ABILITIES.map((a) => {
-            const owner = roles.slice(0, count).findIndex((r, j) => r === a && j !== active);
-            const chosen = roles[active] === a;
-            return (
-              <button
-                key={a}
-                className={chosen ? 'role-card chosen' : owner >= 0 ? 'role-card taken' : 'role-card'}
-                role="radio"
-                aria-checked={chosen}
-                disabled={owner >= 0}
-                onClick={() => assignRole(active, a)}
-              >
-                <span className="role-card-role">{ABILITY_INFO[a].role}</span>
-                <span className="role-card-skill">{ABILITY_INFO[a].name}</span>
-                <span className="role-card-text">{ABILITY_INFO[a].text}</span>
-                {owner >= 0 && <span className="role-card-owner">bei {detName(owner)}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <p className="roles-foot muted small">
-        Jede Fähigkeit wirkt einmal im Spiel, im eigenen Zug vor dem Ziehen. Der Schatten bekommt dafür „{ABILITY_INFO.zeugen.name}“: {ABILITY_INFO.zeugen.text}
-      </p>
-    </div>
+    <RolesPage
+      open={rolesOpen}
+      members={Array.from({ length: count }, (_, i) => ({ name: detName(i), color: playerColor(i + 1, colorNames), role: roles[i], editable: true }))}
+      active={roleFor}
+      onActive={setRoleFor}
+      onAssign={(i, r) => setRoles((prev) => prev.map((x, j) => (j === i ? r : x)))}
+      onDice={() => setRoles([...randomRoles(count), ...Array.from({ length: MAX_DETECTIVES - count }, () => null)])}
+      onClose={() => setRolesOpen(false)}
+    />
   );
 
   return (

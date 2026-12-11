@@ -1,5 +1,6 @@
 import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
+  ABILITY_INFO,
   MAX_DETECTIVES,
   MIN_DETECTIVES,
   canDeclareDouble,
@@ -18,7 +19,8 @@ import { Newspaper } from './Paper';
 import { QrCode } from './QrCode';
 import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
-import { AbilityHelp, AbilityModeRow, RoleSelect } from './Abilities';
+import { AbilityModeRow, randomRoles } from './Abilities';
+import { RolesPage } from './RolesPage';
 import type { AbilityMode } from './Abilities';
 import { CaseFile } from './CaseFile';
 import { Collapse } from './Collapse';
@@ -173,7 +175,14 @@ function Lobby({
   const allTaken = room.seats.every((s) => s.taken);
   const ab = room.abilities;
   const abMode: AbilityMode = !ab.on ? 'aus' : ab.random ? 'zufall' : 'wahl';
-  const takenRoles = ab.roles.slice(1, room.detectiveCount + 1);
+  // Rollenwahl als eigene Seite (wie auf der Startseite); zuerst der eigene Platz
+  const [rolesOpen, setRolesOpen] = useState(false);
+  const firstMine = room.seats.findIndex((s) => s.index > 0 && s.mine);
+  const [roleFor, setRoleFor] = useState(Math.max(0, firstMine - 1));
+  const openRoles = (i?: number) => {
+    setRoleFor(i ?? Math.max(0, room.seats.findIndex((s) => s.index > 0 && s.mine) - 1));
+    setRolesOpen(true);
+  };
 
   const share = async () => {
     try {
@@ -245,7 +254,13 @@ function Lobby({
         <SmallGroupNote detectives={room.detectiveCount} city={city} />
 
         {room.host ? (
-          <AbilityModeRow mode={abMode} onChange={(m) => send({ t: 'abilities', on: m !== 'aus', random: m !== 'wahl' })} />
+          <AbilityModeRow
+            mode={abMode}
+            onChange={(m) => {
+              send({ t: 'abilities', on: m !== 'aus', random: m !== 'wahl' });
+              if (m === 'wahl') openRoles();
+            }}
+          />
         ) : (
           <Collapse open={ab.on}>
             <p className="hint left">
@@ -260,15 +275,14 @@ function Lobby({
               <SeatRow seat={s} seatNames={seatNames} host={room.host} send={send} blocked={s.index === 0 ? mineCount > 0 : room.seats[0].mine} />
               {s.index > 0 && (
                 <li className="seat-role">
-                  <Collapse open={abMode === 'wahl'}>
-                    <RoleSelect
-                      value={ab.roles[s.index]}
-                      taken={takenRoles}
-                      owners={seatNames.slice(1)}
-                      disabled={!s.mine && !room.host}
-                      onChange={(role) => send({ t: 'role', seat: s.index, role })}
-                    />
-                  </Collapse>
+                  {/* Rolle als kleine Zeile unter dem Platz – Platz immer reserviert, damit nichts springt */}
+                  <button
+                    className={abMode === 'wahl' ? 'det-role' : 'det-role hidden'}
+                    tabIndex={abMode === 'wahl' ? 0 : -1}
+                    onClick={() => openRoles(s.index - 1)}
+                  >
+                    {ab.roles[s.index] ? ABILITY_INFO[ab.roles[s.index]!].role : 'Rolle wird ausgelost'}
+                  </button>
                 </li>
               )}
             </Fragment>
@@ -286,14 +300,41 @@ function Lobby({
                 <span className="small-btn" />
               </li>
               <li className="seat-role">
-                <Collapse open={false}>{null}</Collapse>
+                <span className="det-role hidden" aria-hidden="true" />
               </li>
             </Fragment>
           ))}
         </ul>
-        <Collapse open={ab.on}>
-          <AbilityHelp />
-        </Collapse>
+        <div className="lobby-roles">
+          {abMode === 'wahl' && (
+            <button className="ghost-btn small-btn" onClick={() => openRoles()}>
+              Rollen verteilen
+            </button>
+          )}
+        </div>
+        <RolesPage
+          fixed
+          open={rolesOpen && abMode === 'wahl'}
+          members={room.seats.slice(1, room.detectiveCount + 1).map((s) => ({
+            name: s.name || `Detektiv ${s.index}`,
+            color: playerColor(s.index, seatNames),
+            role: ab.roles[s.index] ?? null,
+            editable: s.mine || room.host,
+          }))}
+          active={roleFor}
+          onActive={setRoleFor}
+          onAssign={(i, role) => send({ t: 'role', seat: i + 1, role })}
+          onDice={
+            room.host
+              ? () => {
+                  // erst alle freigeben, sonst lehnt der Server Rollen ab, die noch ein anderer hält
+                  for (let i = 1; i <= room.detectiveCount; i++) send({ t: 'role', seat: i, role: null });
+                  randomRoles(room.detectiveCount).forEach((role, i) => send({ t: 'role', seat: i + 1, role }));
+                }
+              : undefined
+          }
+          onClose={() => setRolesOpen(false)}
+        />
 
         <Collapse open={!room.seats[0].mine && room.seats.some((s) => s.index > 0 && !s.taken)}>
           <button className="ghost-btn big" onClick={takeAllDetectives}>
