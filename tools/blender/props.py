@@ -575,6 +575,32 @@ def poller():
     return P.finish()
 
 
+def badesteg():
+    """Badesteg aus Holz: vom Ufer (y = 0) 17 weit ins Wasser (-Y = Vorderseite, im Spiel Richtung
+    Wasser), 2,8 breit, Belag auf z = 0,9 über dem Wasser, Pfähle bis z = -2, am Ende eine Leiter."""
+    P = Part('badesteg')
+    L, hw, z = 17.0, 1.4, 0.9
+    # Bohlen quer, mit kleinen Fugen und etwas Farbwechsel
+    n = 26
+    for k in range(n):
+        y0 = -L * k / n
+        y1 = -L * (k + 1) / n + 0.08
+        P.box(-hw, hw, y1, y0, z - 0.14, z, ['#a98657', '#9b7a4d', '#b08d5e'][k % 3], skip_back=False)
+    # Längsträger
+    for x in (-hw + 0.25, hw - 0.25):
+        P.box(x - 0.15, x + 0.15, -L, 0.0, z - 0.45, z - 0.14, '#6e5234', skip_back=False)
+    # Pfähle
+    for y in (-1.5, -6.0, -10.5, -15.0, -L + 0.2):
+        for x in (-hw, hw):
+            P.box(x - 0.18, x + 0.18, y - 0.18, y + 0.18, -2.0, z + 0.1, '#5e4630', skip_back=False)
+    # Badeleiter am Ende (seitlich)
+    for x in (hw - 0.1, hw + 0.5):
+        P.box(x - 0.05, x + 0.05, -L + 0.6, -L + 0.7, -1.2, z + 1.0, '#c9ccd0', skip_back=False)
+    for zz in (-0.6, 0.0, 0.6):
+        P.box(hw - 0.1, hw + 0.5, -L + 0.6, -L + 0.7, zz - 0.04, zz + 0.04, '#c9ccd0', skip_back=False)
+    return P.finish()
+
+
 def ruderboot_kai(name, hull):
     """Kleines Ruderboot zum Festmachen am Kai: 6 lang (Bug nach +X), 2,2 breit, Wasserlinie z = 0.
     Rumpf aus fünf Spanten, Innenboden, zwei Duchten, Heckspiegel. Eckfarben (Instanz-Sammeldatei)."""
@@ -632,6 +658,7 @@ BUILDERS = [
     lambda: ruderboot_kai('ruderboot_kai_gruen', '#3f7a52'),
     lambda: ruderboot_kai('ruderboot_kai_blau', '#3a6a9a'),
     lambda: ruderboot_kai('ruderboot_kai_rot', '#a8443a'),
+    badesteg,
 ]
 
 if __name__ == '__main__':

@@ -16,7 +16,8 @@ import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
 import { ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
-import { landmarkClears, parkFountains } from './landmarks3d';
+import { lakeY } from '../game/city/felsenburg';
+import { floatingPlaces, landmarkClears, parkFountains } from './landmarks3d';
 import { cascadeMeshes } from './cascades3d';
 import { dryWalls } from './drywalls3d';
 import { CLOTHES, figureMaterial, personGeometry } from './people3d';
@@ -160,6 +161,57 @@ function containers(map: GameMap, boxes: CityBox[]): { spots: Spot[]; replaced: 
 }
 
 const QUAY_GOODS = ['kistenstapel', 'faesser', 'netzhaufen'];
+
+/**
+ * Badestege am Nordufer des Klarsees (Felsenburg): vom Sandufer 17 weit senkrecht ins Wasser, in
+ * großem Abstand zueinander; nicht an Feldern, Straßen, Häusern, Bäumen, Fährweg, Booten und Strandbad.
+ */
+export function lakeJetties(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: CityTree[] = []): Spot[] {
+  const geo = geoOf(map);
+  if (geo.id !== 'felsenburg') return [];
+  const ferry: [number, number][] = [];
+  for (const e of map.edges) if (e.transport === 'faehre') for (const p of resample(ferryRoute(map, e).water, 4)) ferry.push([p.x, p.y]);
+  const road: [number, number][] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const n = Math.max(4, Math.ceil((Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15) / 3));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push([p.x, p.y]);
+    }
+  }
+  const boats: [number, number][] = floatingPlaces(map).map((p) => [p.x, p.y]);
+  const near = (pts: [number, number][], x: number, y: number, r: number) =>
+    pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
+  const nodes: [number, number][] = map.nodes.map((n) => [n.x, n.y]);
+  const busy = geo.zones.filter((z) => ['strandbad', 'fischerhafen', 'hafen'].includes(z.kind));
+  const out: Spot[] = [];
+  const placed: number[] = [];
+  for (let x = 90; x < geo.width - 90; x += 7) {
+    if (placed.some((px) => Math.abs(px - x) < 160) || hash(x, 0, 71) > 0.5) continue;
+    // Uferrichtung aus der Steigung der Uferlinie, Normale zeigt ins Wasser (+y)
+    const y0 = lakeY(x);
+    const s = (lakeY(x + 2) - lakeY(x - 2)) / 4;
+    const l = Math.hypot(s, 1);
+    const nx = -s / l;
+    const ny = 1 / l;
+    const rx = x + nx * 2;
+    const ry = y0 + ny * 2;
+    let ok = !boxes.some((b) => Math.hypot(b.cx - rx, b.cy - ry) < Math.max(b.w, b.d) / 2 + 4);
+    ok &&= !trees.some((t) => Math.hypot(t.x - rx, t.y - ry) < t.r + 3) && !inVineyard(geo.id, [rx, ry]);
+    for (let k = 0; ok && k <= 18; k += 2) {
+      const px = rx + nx * k;
+      const py = ry + ny * k;
+      if (near(nodes, px, py, 16) || near(road, px, py, 10) || near(ferry, px, py, 18) || near(boats, px, py, 12)) ok = false;
+      else if (busy.some((z) => inShape([px, py], z.shape, 20))) ok = false;
+    }
+    if (!ok) continue;
+    placed.push(x);
+    // Modell: Steg läuft nach −Y (im Spiel +Karten-y); Drehung so, dass er der Normalen folgt.
+    // Belag knapp über dem Wasser (Wasserspiegel 0), auch wenn das Ufer höher liegt
+    out.push({ kind: 'badesteg', x: rx, y: ry, rot: Math.atan2(nx, ny), lift: Math.max(0, Math.min(hf(rx, ry), 1.2)) - hf(rx, ry) });
+  }
+  return out;
+}
 
 /** Nächster Punkt auf einer Kanalachse: Lage, Richtung (Einheitsvektor) und Abstand */
 function nearestCanalSegment(canals: [number, number][][], x: number, y: number): { p: [number, number]; t: [number, number]; d: number } | null {
@@ -865,6 +917,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...cat.spots);
   spots.push(...buoys(map));
   spots.push(...quayside(map, boxes, hf, trees));
+  spots.push(...lakeJetties(map, boxes, hf, trees));
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
