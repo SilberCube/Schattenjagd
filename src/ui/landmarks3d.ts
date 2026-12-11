@@ -35,7 +35,7 @@ interface Placement {
   /** Bewegliches Teil (eigenes Modell), sitzt an `at` (Modellkoordinaten, y nach oben) und dreht sich */
   spin?: { model: string; at: [number, number, number]; axis: 'x' | 'y' | 'z'; speed: number; gondolas?: boolean };
   /** Wehende Fahnen: obere Mastecke in Modellkoordinaten (y nach oben), Tuchlänge, Farbe, ggf. eigener Mast */
-  flags?: { at: [number, number, number]; size: number; color: string; pole?: boolean }[];
+  flags?: { at: [number, number, number]; size: number; color: string; pole?: boolean | number }[];
   /** Modellteile mit diesem Materialnamen ausblenden (z. B. die starre Fahne, wenn eine wehende kommt) */
   hide?: string;
 }
@@ -83,7 +83,8 @@ function zonePlaces(z: Zone): Placement[] {
     case 'kloster':
       return [{ model: 'kloster', x: cx, y: cy, rot: 0, clear: bounds }];
     case 'strandbad':
-      return [{ model: 'strandbad', x: cx, y: cy, rot: 0, clear: bounds }];
+      // wehende Fahne am Mast neben dem Badehaus (Blender: bx1 + 3, by0, 10,8)
+      return [{ model: 'strandbad', x: cx, y: cy, rot: 0, clear: bounds, hide: 'fahne', flags: [{ at: [-28.5, 10.8, -16], size: 4, color: '#c8372c' }] }];
     case 'fischerhafen':
       return [
         { model: 'fischerhafen', x: cx, y: cy, rot: 0, clear: bounds },
@@ -158,7 +159,8 @@ function placesFor(map: GameMap): Placement[] {
     ...zones,
     // Dom ersetzt die Klötze am Westrand des Marktplatzes, Rathaus steht an der Ostseite
     { model: 'dom', x: 543, y: 379.5, rot: 0, clear: [510, 362, 576, 397] },
-    { model: 'rathaus', x: 574, y: 377, rot: 0, clear: [562, 364, 587, 391] },
+    // Rathaus mit Stadtfahne auf dem Treppengiebel zum Markt
+    { model: 'rathaus', x: 574, y: 377, rot: 0, clear: [562, 364, 587, 391], flags: [{ at: [-10.35, 33, 0], size: 4, color: '#2f5d8a', pole: 5.9 }] },
     // Bootsverleih: Steg mit Kassenhäuschen, Boote am Steg und draußen auf dem See
     { model: 'bootssteg', x: PARK_JETTY.x, y: PARK_JETTY.y, rot: 0, clear: [PARK_JETTY.x - 6, PARK_JETTY.y - 9, PARK_JETTY.x + 9, PARK_JETTY.y] },
     { model: 'ruderboot_gruen', x: PARK_JETTY.x - 3.4, y: PARK_JETTY.y + 9, rot: -Math.PI / 2 + 0.05, float: true },
@@ -298,10 +300,11 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
     if (p.flags) {
       obj.updateMatrixWorld(true);
       for (const fl of p.flags) {
-        // Stadion-Masten stehen auf dem Gelände: Höhe über Grund statt über dem Modellursprung
+        // pole true: Mast steht auf dem Gelände (Höhe über Grund); Zahl: kurzer Mast dieser Länge auf dem Modell
         const pos = obj.localToWorld(new THREE.Vector3(...fl.at));
-        if (fl.pole) pos.y = hf(pos.x, pos.z) + fl.at[1];
-        flagSpots.push({ pos, size: fl.size * (p.scale ?? 1), color: fl.color, pole: fl.pole ? fl.at[1] : undefined });
+        if (fl.pole === true) pos.y = hf(pos.x, pos.z) + fl.at[1];
+        const k = p.scale ?? 1;
+        flagSpots.push({ pos, size: fl.size * k, color: fl.color, pole: fl.pole === true ? fl.at[1] : fl.pole ? fl.pole * k : undefined });
       }
     }
     if (p.smoke) {
@@ -309,7 +312,7 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
       smoke.push(obj.localToWorld(new THREE.Vector3(...p.smoke)));
     }
   });
-  for (const o of flagMeshes(flagSpots, hf)) group.add(o);
+  for (const o of flagMeshes(flagSpots)) group.add(o);
 
   return {
     group,

@@ -12,7 +12,7 @@ export interface FlagSpot {
   /** Länge des Tuchs (Höhe = 0,6 × Länge) */
   size: number;
   color: string;
-  /** eigener Mast dieser Höhe bis zum Boden unter `pos` (fehlt: Mast gehört zum Modell) */
+  /** eigener Mast dieser Länge von `pos` abwärts (fehlt: Mast gehört zum Modell) */
   pole?: number;
 }
 
@@ -65,7 +65,7 @@ function flagMaterial(): THREE.MeshLambertMaterial {
   return mat;
 }
 
-export function flagMeshes(spots: FlagSpot[], hf: (x: number, z: number) => number): THREE.Object3D[] {
+export function flagMeshes(spots: FlagSpot[]): THREE.Object3D[] {
   if (!spots.length) return [];
   // Tuch: x 0..1 vom Mast weg, y 0..-0,6 nach unten; fein unterteilt für die Welle
   const cloth = new THREE.PlaneGeometry(1, FLAG_H, 12, 2).translate(0.5, -FLAG_H / 2, 0);
@@ -91,7 +91,7 @@ export function flagMeshes(spots: FlagSpot[], hf: (x: number, z: number) => numb
     mast.name = 'fahnenmasten';
     knob.name = 'fahnenmasten-knauf';
     poles.forEach((s, i) => {
-      const ground = hf(s.pos.x, s.pos.z);
+      const ground = s.pos.y - s.pole!;
       const top = s.pos.y + 0.3;
       mast.setMatrixAt(i, m.makeScale(1, top - ground, 1).setPosition(s.pos.x, ground, s.pos.z));
       knob.setMatrixAt(i, m.makeTranslation(s.pos.x, top + 0.15, s.pos.z));

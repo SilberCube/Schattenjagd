@@ -245,7 +245,7 @@ def strandbad():
         M.poly([(xa, by0, 4.6), (xa + 2, by0, 4.6), (xa + 2, by0 - 2.6, 3.6), (xa, by0 - 2.6, 3.6)], BLUE() if i % 2 else WHITE())
     # Flaggenmast
     M.beam((bx1 + 3, by0, 0), (bx1 + 3, by0, 11), 0.3, WHITE())
-    M.poly([(bx1 + 3, by0, 10.8), (bx1 + 7, by0, 10.0), (bx1 + 3, by0, 9.2)], RED())
+    M.poly([(bx1 + 3, by0, 10.8), (bx1 + 7, by0, 10.0), (bx1 + 3, by0, 9.2)], FLAG())
     # Steg in den See (Karte: cx-3 … cx+3, maxY-4 … +30 → Modell y -23 … -57)
     M.box(-3, 3, -57, -22, 0.3, 0.8, PLANK())
     for y in range(-56, -22, 4):
