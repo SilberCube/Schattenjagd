@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CITY_MAPS, MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN, geoOf, mapDataOf } from '../game';
+import { ABILITY_INFO, CITY_MAPS, DETECTIVE_ABILITIES, MAX_DETECTIVES, MIN_DETECTIVES, NEBELHAFEN, geoOf, mapDataOf } from '../game';
 import type { DetectiveAbility, GameMap } from '../game';
 import { ONLINE_AVAILABLE, createRoom, lastRoom } from '../online/client';
 import { CODE_ALPHABET, CODE_LENGTH, isRoomCode } from '../online/protocol';
-import { AbilityHelp, AbilityModeRow, RoleSelect, completeRoles, randomRoles } from './Abilities';
+import { AbilityModeRow, completeRoles, randomRoles } from './Abilities';
 import type { AbilityMode } from './Abilities';
 import { Collapse } from './Collapse';
 import { SmallGroupNote } from './SmallGroupNote';
@@ -13,8 +13,6 @@ import type { SavedGame } from './savegame';
 import { playerColor } from './theme';
 import { loadPrefs, savePrefs, supports3d } from './setupPrefs';
 import type { BoardView, MapChoice } from './setupPrefs';
-import { UI_VARIANTS, applyUiVariant, loadUiVariant } from './uiVariant';
-import type { UiVariant } from './uiVariant';
 
 export interface SetupResult {
   schattenName: string;
@@ -40,11 +38,9 @@ type Mode = 'lokal' | 'online';
 
 export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline }: SetupProps) {
   const [mode, setMode] = useState<Mode>('lokal');
-  const [variant, setVariantState] = useState<UiVariant>(loadUiVariant);
-  const setVariant = (v: UiVariant) => {
-    applyUiVariant(v);
-    setVariantState(v);
-  };
+  // Rollenwahl als eigene Seite über der Akte: welcher Detektiv gerade wählt
+  const [rolesOpen, setRolesOpen] = useState(false);
+  const [roleFor, setRoleFor] = useState(0);
   // Die Runde vom letzten Mal steht schon da: Namen, Anzahl, Fähigkeiten, Karte
   const [prefs] = useState(loadPrefs);
   const [mapChoice, setMapChoice] = useState<MapChoice>(prefs.map);
@@ -108,125 +104,21 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
     ...CITY_MAPS.map((c) => ({ id: c.id as MapChoice, map: c.map, name: c.map.name, blurb: c.blurb })),
     ...(customMap ? [{ id: 'eigene' as MapChoice, map: customMap, name: 'Eigene', blurb: `Im Karten-Editor gebaut · ${customMap.nodes.length} Felder` }] : []),
   ];
-  const mapStyle = variant === 'a' ? 'cards' : variant === 'b' ? 'polaroids' : variant === 'c' ? 'hero' : 'chips';
-
-  const header = (
-    <div className="setup-head">
-      <div className="stamp cover">Streng geheim</div>
-      <div className="file-no">Akte Nr. 0417 · Polizei {geoOf(map).name}</div>
-      <div className="title-row">
-        <LogoMark />
-        <h1>Schattenjagd</h1>
-      </div>
-      <p className="subtitle">Ein Schatten. Eine Stadt. Keine Spur.</p>
-    </div>
-  );
-
-  const modeTabs = (
-    <div className="mode-tabs">
-      <button className={mode === 'lokal' ? 'tool-chip active' : 'tool-chip'} onClick={() => setMode('lokal')}>
-        An einem Gerät
-      </button>
-      <button className={mode === 'online' ? 'tool-chip active' : 'tool-chip'} onClick={() => setMode('online')}>
-        Online &amp; Hybrid
-      </button>
-    </div>
-  );
-
-  const mapPicker = (
-    <div className={`map-choice map-${mapStyle}`}>
-      <span className="map-choice-label">Karte</span>
-      {mapStyle === 'chips' ? (
-        <div className="map-chips">
-          {choices.map((c) => (
-            <button key={c.id} className={map === c.map ? 'chip wide active' : 'chip wide'} onClick={() => setMapChoice(c.id)}>
-              <MapIcon id={c.id} />
-              {c.name}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <>
-          {mapStyle === 'hero' && (
-            <div className="map-hero-frame">
-              {/* alle Fotos übereinander, das gewählte blendet ein (kein Springen beim Wechsel) */}
-              {choices.map((c) => (
-                <MapPhoto key={c.id} choice={c} className={map === c.map ? 'shown' : ''} />
-              ))}
-              <div className="map-hero-caption">
-                <strong>{map === customMap ? 'Eigene Karte' : map.name}</strong>
-                <span>{blurb}</span>
-              </div>
-            </div>
-          )}
-          <div className="map-tiles">
-            {choices.map((c) => (
-              <button key={c.id} className={map === c.map ? 'map-tile active' : 'map-tile'} onClick={() => setMapChoice(c.id)} aria-pressed={map === c.map}>
-                <MapPhoto choice={c} />
-                <span className="map-tile-name">
-                  <MapIcon id={c.id} />
-                  {c.name}
-                </span>
-                {mapStyle !== 'hero' && <span className="map-tile-blurb">{c.blurb}</span>}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {mapStyle === 'chips' && <p className="map-blurb">{blurb}</p>}
-    </div>
-  );
-
-  const viewPicker = (
-    <div className="map-choice view-choice">
-      <span className="map-choice-label">Ansicht</span>
-      <div className="map-chips">
-        <button className={view === '2d' || !can3d ? 'chip wide active' : 'chip wide'} onClick={() => setView('2d')}>
-          Stadtplan
-        </button>
-        <button className={view === '3d' && can3d ? 'chip wide active' : 'chip wide'} disabled={!can3d} onClick={() => setView('3d')}>
-          Modellstadt 3D
-        </button>
-      </div>
-      <p className="map-blurb">
-        {!can3d
-          ? `3D gibt es für diese Karte noch nicht.`
-          : view === '3d'
-            ? mode === 'online'
-              ? 'Gilt nur für dieses Gerät · im Warteraum änderbar'
-              : 'Die Kamera folgt der Figur am Zug · am besten am PC'
-            : 'Der klassische Stadtplan von oben'}
-      </p>
-    </div>
-  );
-
-  // Einsatzzettel (Variante A): was die gewählte Stadt an Linien hat
-  const lineCount = (t: string) => new Set((map.lines ?? []).filter((l) => l.transport === t).map((l) => l.name)).size;
-  const hasEdge = (t: string) => map.edges.some((e) => e.transport === t);
-  const facts = [
-    `${map.nodes.length} Felder`,
-    lineCount('tram') && `${lineCount('tram')} Tramlinien`,
-    lineCount('metro') && `${lineCount('metro')} Metrolinien`,
-    hasEdge('seilbahn') && 'Seilbahn',
-    hasEdge('faehre') && 'Fähre (nur Schatten)',
-  ].filter(Boolean) as string[];
-  const caseNote = (
-    <div className="case-note">
-      <span className="case-note-tag">Einsatzgebiet</span>
-      <strong>{map === customMap ? 'Eigene Karte' : map.name}</strong>
-      <span className="case-note-blurb">{blurb}</span>
-      <ul>
-        {facts.map((f) => (
-          <li key={f}>{f}</li>
-        ))}
-      </ul>
-    </div>
-  );
+  const detName = (i: number) => names[i]?.trim() || `Detektiv ${i + 1}`;
+  const assignRole = (i: number, r: DetectiveAbility | null) => {
+    setRoles((prev) => prev.map((x, j) => (j === i ? r : x)));
+    // gleich weiter zum nächsten Detektiv
+    if (i + 1 < count) setRoleFor(i + 1);
+  };
+  const chooseMode = (m: AbilityMode) => {
+    setAbilityMode(m);
+    if (m === 'wahl') setRolesOpen(true);
+  };
 
   const lokalPanel = (
     <div className={mode === 'lokal' ? 'mode-panel lokal' : 'mode-panel lokal hidden'} aria-hidden={mode !== 'lokal'}>
       {saved && (
-        <div className="grp-resume resume-card">
+        <div className="resume-card">
           <div>
             <strong>Laufendes Spiel</strong>
             <div className="muted small">
@@ -241,25 +133,23 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
         </div>
       )}
 
-      <div className="grp-team">
-        <label className="field">
-          <span className="dot" style={{ background: playerColor(0, colorNames), borderColor: 'var(--blut)' }} />
-          <span className="field-label">Schatten</span>
-          <input value={schattenName} onChange={(e) => setSchattenName(e.target.value)} maxLength={16} />
-        </label>
+      <label className="field">
+        <span className="dot" style={{ background: playerColor(0, colorNames), borderColor: 'var(--blut)' }} />
+        <span className="field-label">Schatten</span>
+        <input value={schattenName} onChange={(e) => setSchattenName(e.target.value)} maxLength={16} />
+      </label>
 
-        <div className="count-row">
-          <span>Detektive</span>
-          {Array.from({ length: MAX_DETECTIVES - MIN_DETECTIVES + 1 }, (_, i) => i + MIN_DETECTIVES).map((n) => (
-            <button key={n} className={n === count ? 'chip active' : 'chip'} onClick={() => setCount(n)}>
-              {n}
-            </button>
-          ))}
-        </div>
-        <SmallGroupNote detectives={count} city={map.city} />
+      <div className="count-row">
+        <span>Detektive</span>
+        {Array.from({ length: MAX_DETECTIVES - MIN_DETECTIVES + 1 }, (_, i) => i + MIN_DETECTIVES).map((n) => (
+          <button key={n} className={n === count ? 'chip active' : 'chip'} onClick={() => setCount(n)}>
+            {n}
+          </button>
+        ))}
       </div>
+      <SmallGroupNote detectives={count} city={map.city} />
 
-      <div className="grp-dets">
+      <div className="det-grid">
         {names.map((name, i) => (
           <div key={i} className={i < count ? 'det-row' : 'det-row off'} onClick={i < count ? undefined : () => setCount(i + 1)}>
             <label className="field">
@@ -273,41 +163,41 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
                 onChange={(e) => setNames((prev) => prev.map((p, j) => (j === i ? e.target.value : p)))}
               />
             </label>
-            <Collapse open={abilityMode === 'wahl' && i < count}>
-              <div className="role-row">
-                <RoleSelect
-                  value={roles[i]}
-                  taken={roles.slice(0, count)}
-                  owners={names.slice(0, count)}
-                  onChange={(r) => setRoles((prev) => prev.map((x, j) => (j === i ? r : x)))}
-                />
-              </div>
-            </Collapse>
+            {/* Rolle als kleine Zeile unter dem Namen – Platz ist immer reserviert, damit nichts springt */}
+            <button
+              className={abilityMode === 'wahl' && i < count ? 'det-role' : 'det-role hidden'}
+              tabIndex={abilityMode === 'wahl' && i < count ? 0 : -1}
+              onClick={() => {
+                setRoleFor(i);
+                setRolesOpen(true);
+              }}
+            >
+              {roles[i] ? ABILITY_INFO[roles[i]!].role : 'Rolle wird ausgelost'}
+            </button>
           </div>
         ))}
       </div>
 
-      <div className="grp-abil">
-        <AbilityModeRow mode={abilityMode} onChange={setAbilityMode} />
-        <Collapse open={abilityMode === 'wahl'}>
-          <button
-            className="ghost-btn small-btn dice-btn"
-            onClick={() => setRoles([...randomRoles(count), ...Array.from({ length: MAX_DETECTIVES - count }, () => null)])}
-          >
-            Rollen auswürfeln
+      <AbilityModeRow mode={abilityMode} onChange={chooseMode} />
+      <div className="ability-actions">
+        {abilityMode === 'wahl' ? (
+          <button className="ghost-btn small-btn" onClick={() => setRolesOpen(true)}>
+            Rollen verteilen
           </button>
-        </Collapse>
-        <Collapse open={abilityMode !== 'aus'}>
-          <AbilityHelp />
-        </Collapse>
+        ) : (
+          <span className="muted small">
+            {abilityMode === 'zufall' ? 'Jeder Detektiv bekommt beim Start eine zufällige Rolle.' : 'Ohne Spezialfähigkeiten – das klassische Spiel.'}
+          </span>
+        )}
       </div>
 
       <div className="grp-start">
         <button className={saved ? 'ghost-btn big' : 'primary big'} onClick={start}>
           {saved ? 'Neues Spiel starten' : 'Spiel starten'}
         </button>
-        {saved && <p className="hint">Ein neues Spiel überschreibt den gespeicherten Spielstand.</p>}
-        <p className="hint">Alle spielen am selben Tablet. Ein Spieler kann auch mehrere Detektive steuern.</p>
+        <p className="hint">
+          {saved ? 'Ein neues Spiel überschreibt den gespeicherten Spielstand.' : 'Alle spielen am selben Tablet. Ein Spieler kann auch mehrere Detektive steuern.'}
+        </p>
       </div>
     </div>
   );
@@ -359,65 +249,143 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
     </div>
   );
 
-  const footer = (
-    <div className="setup-foot">
-      <button className="link-btn editor-link" onClick={onEditor}>
-        Karten-Editor
-      </button>
-      {/* Testhilfe: Gestaltung umschalten (wird nach der Entscheidung entfernt) */}
-      <div className="ui-switch" role="group" aria-label="Gestaltung">
-        <span>Gestaltung</span>
-        {UI_VARIANTS.map((v) => (
-          <button key={v.id} className={v.id === variant ? 'active' : ''} onClick={() => setVariant(v.id)}>
-            {v.label}
-          </button>
-        ))}
+  const active = Math.min(roleFor, count - 1);
+  const rolesPage = (
+    <div className={rolesOpen ? 'roles-page' : 'roles-page hidden'} aria-hidden={!rolesOpen} inert={!rolesOpen}>
+      <div className="roles-head">
+        <div>
+          <span className="case-note-tag">Dienstmarken verteilen</span>
+          <h2>Wer übernimmt welche Abteilung?</h2>
+        </div>
+        <button className="primary" onClick={() => setRolesOpen(false)}>
+          Fertig
+        </button>
       </div>
+      <div className="roles-body">
+        <div className="roles-team" role="tablist" aria-label="Detektive">
+          {Array.from({ length: count }, (_, i) => (
+            <button key={i} role="tab" aria-selected={i === active} className={i === active ? 'roles-member active' : 'roles-member'} onClick={() => setRoleFor(i)}>
+              <span className="dot" style={{ background: playerColor(i + 1, colorNames) }} />
+              <span className="roles-member-text">
+                <strong>{detName(i)}</strong>
+                <span className={roles[i] ? '' : 'random'}>{roles[i] ? `${ABILITY_INFO[roles[i]!].role} · ${ABILITY_INFO[roles[i]!].name}` : 'Zufall'}</span>
+              </span>
+            </button>
+          ))}
+          <button
+            className="ghost-btn small-btn roles-dice"
+            onClick={() => setRoles([...randomRoles(count), ...Array.from({ length: MAX_DETECTIVES - count }, () => null)])}
+          >
+            Alle auswürfeln
+          </button>
+        </div>
+        <div className="role-cards roles-grid" role="radiogroup" aria-label={`Rolle für ${detName(active)}`}>
+          <button className={roles[active] === null ? 'role-card random chosen' : 'role-card random'} role="radio" aria-checked={roles[active] === null} onClick={() => assignRole(active, null)}>
+            <span className="role-card-role">Zufall</span>
+            <span className="role-card-skill">Los ziehen</span>
+            <span className="role-card-text">Beim Start wird eine der freien Rollen ausgelost.</span>
+          </button>
+          {DETECTIVE_ABILITIES.map((a) => {
+            const owner = roles.slice(0, count).findIndex((r, j) => r === a && j !== active);
+            const chosen = roles[active] === a;
+            return (
+              <button
+                key={a}
+                className={chosen ? 'role-card chosen' : owner >= 0 ? 'role-card taken' : 'role-card'}
+                role="radio"
+                aria-checked={chosen}
+                disabled={owner >= 0}
+                onClick={() => assignRole(active, a)}
+              >
+                <span className="role-card-role">{ABILITY_INFO[a].role}</span>
+                <span className="role-card-skill">{ABILITY_INFO[a].name}</span>
+                <span className="role-card-text">{ABILITY_INFO[a].text}</span>
+                {owner >= 0 && <span className="role-card-owner">bei {detName(owner)}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <p className="roles-foot muted small">
+        Jede Fähigkeit wirkt einmal im Spiel, im eigenen Zug vor dem Ziehen. Der Schatten bekommt dafür „{ABILITY_INFO.zeugen.name}“: {ABILITY_INFO.zeugen.text}
+      </p>
     </div>
   );
 
   return (
-    <div className={`setup v-${variant}`}>
+    <div className="setup dossier">
       <DeskScene />
-      {variant === 'b' ? (
-        <div className="setup-desk">
-          <div className="desk-top">
-            {header}
-            {mapPicker}
-          </div>
-          <div className="setup-card">
-            <div className="sheet-left">
-              {modeTabs}
-              {viewPicker}
+      <div className="setup-card">
+        <div className="sheet-left">
+          <div className="map-choice">
+            <div className="map-hero-frame">
+              {/* alle Fotos übereinander, das gewählte blendet ein (kein Springen beim Wechsel) */}
+              {choices.map((c) => (
+                <MapPhoto key={c.id} choice={c} className={map === c.map ? 'shown' : ''} />
+              ))}
+              <div className="map-hero-caption">
+                <strong>{map === customMap ? 'Eigene Karte' : map.name}</strong>
+                <span>{blurb}</span>
+              </div>
             </div>
-            <div className="sheet-right mode-panels">
-              {lokalPanel}
-              {onlinePanel}
+            <div className="map-tiles" role="radiogroup" aria-label="Karte">
+              {choices.map((c) => (
+                <button key={c.id} role="radio" className={map === c.map ? 'map-tile active' : 'map-tile'} onClick={() => setMapChoice(c.id)} aria-checked={map === c.map}>
+                  <MapPhoto choice={c} />
+                  <span className="map-tile-name">{c.name}</span>
+                </button>
+              ))}
             </div>
           </div>
-          {footer}
+          <div className="view-choice">
+            <span className="map-choice-label">Ansicht</span>
+            <div className="map-chips">
+              <button className={view === '2d' || !can3d ? 'chip wide active' : 'chip wide'} onClick={() => setView('2d')}>
+                Stadtplan
+              </button>
+              <button className={view === '3d' && can3d ? 'chip wide active' : 'chip wide'} disabled={!can3d} onClick={() => setView('3d')}>
+                Modellstadt 3D
+              </button>
+            </div>
+            <p className="map-blurb">
+              {!can3d
+                ? `3D gibt es für diese Karte noch nicht.`
+                : view === '3d'
+                  ? mode === 'online'
+                    ? 'Gilt nur für dieses Gerät · im Warteraum änderbar'
+                    : 'Die Kamera folgt der Figur am Zug · am besten am PC'
+                  : 'Der klassische Stadtplan von oben'}
+            </p>
+          </div>
         </div>
-      ) : (
-        <div className="setup-card">
-          <div className="sheet-left">
-            {variant === 'c' ? mapPicker : header}
-            {variant === 'klassisch' && modeTabs}
-            {variant === 'c' ? viewPicker : mapPicker}
-            {variant !== 'c' && viewPicker}
-            {variant === 'a' && caseNote}
-          </div>
-          <div className="sheet-right">
-            {variant === 'c' && header}
-            {variant !== 'klassisch' && modeTabs}
-            {/* Beide Reiter liegen übereinander: die Karte behält ihre Größe, der Wechsel blendet weich über */}
-            <div className="mode-panels">
-              {lokalPanel}
-              {onlinePanel}
+        <div className="sheet-right">
+          <div className="setup-head">
+            <div className="stamp cover">Streng geheim</div>
+            <div className="file-no">Akte Nr. 0417 · Polizei {geoOf(map).name}</div>
+            <div className="title-row">
+              <LogoMark />
+              <h1>Schattenjagd</h1>
             </div>
-            {footer}
           </div>
+          <div className="mode-tabs">
+            <button className={mode === 'lokal' ? 'tool-chip active' : 'tool-chip'} onClick={() => setMode('lokal')}>
+              An einem Gerät
+            </button>
+            <button className={mode === 'online' ? 'tool-chip active' : 'tool-chip'} onClick={() => setMode('online')}>
+              Online &amp; Hybrid
+            </button>
+          </div>
+          {/* Beide Reiter liegen übereinander: die Karte behält ihre Größe, der Wechsel blendet weich über */}
+          <div className="mode-panels">
+            {lokalPanel}
+            {onlinePanel}
+          </div>
+          <button className="link-btn editor-link" onClick={onEditor}>
+            Karten-Editor
+          </button>
         </div>
-      )}
+        {rolesPage}
+      </div>
     </div>
   );
 }
@@ -449,21 +417,6 @@ function MapPhoto({ choice, className }: { choice: { id: MapChoice; map: GameMap
       {nodes.map((n) => (
         <circle key={n.id} cx={n.x} cy={n.y} r={9} fill="#fffaf0" stroke="#2a2018" strokeWidth={3} />
       ))}
-    </svg>
-  );
-}
-
-/** Kleines Strichsymbol je Karte: Anker, Leuchtturm, Berg mit Burg, Bleistift. */
-function MapIcon({ id }: { id: MapChoice }) {
-  const d: Record<MapChoice, string> = {
-    nebelhafen: 'M9 3.5 V15 M5.5 7 H12.5 M3.5 11 Q4 15.5 9 15.5 Q14 15.5 14.5 11 M9 3.5 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0',
-    nebelinsel: 'M7 16 L8 6 H10 L11 16 Z M7.5 6 L9 3 L10.5 6 M8 10 H10 M3 16 H15 M11.5 4.5 L15 3.5 M11.5 5.5 L15 6.5',
-    felsenburg: 'M1.5 16 L7 6 L10 11 L12 8 L16.5 16 Z M5.5 8.5 V5.5 H8.5 V8.5 M5.5 5.5 V4.5 M7 5.5 V4.5 M8.5 5.5 V4.5',
-    eigene: 'M3 15 L4 11.5 L12.5 3 L15 5.5 L6.5 14 Z M11 4.5 L13.5 7',
-  };
-  return (
-    <svg className="map-icon" viewBox="0 0 18 18" aria-hidden="true">
-      <path d={d[id]} fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
