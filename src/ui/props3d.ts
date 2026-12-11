@@ -161,6 +161,25 @@ function containers(map: GameMap, boxes: CityBox[]): { spots: Spot[]; replaced: 
 
 const QUAY_GOODS = ['kistenstapel', 'faesser', 'netzhaufen'];
 
+/** Nächster Punkt auf einer Kanalachse: Lage, Richtung (Einheitsvektor) und Abstand */
+function nearestCanalSegment(canals: [number, number][][], x: number, y: number): { p: [number, number]; t: [number, number]; d: number } | null {
+  let best: { p: [number, number]; t: [number, number]; d: number } | null = null;
+  for (const c of canals) {
+    for (let i = 0; i < c.length - 1; i++) {
+      const [ax, ay] = c[i];
+      const [bx, by] = c[i + 1];
+      const l = Math.hypot(bx - ax, by - ay) || 1;
+      const tx = (bx - ax) / l;
+      const ty = (by - ay) / l;
+      const s = Math.max(0, Math.min(l, (x - ax) * tx + (y - ay) * ty));
+      const p: [number, number] = [ax + tx * s, ay + ty * s];
+      const d = Math.hypot(x - p[0], y - p[1]);
+      if (!best || d < best.d) best = { p, t: [tx, ty], d };
+    }
+  }
+  return best;
+}
+
 /**
  * Hafenleben am Kai: Kistenstapel, Fässer und Netzhaufen in lockeren Gruppen an der Uferkante,
  * dazwischen Festmachepoller – in Hafen-/Kanalvierteln (fließend nach districtAt), im Containerhafen
@@ -232,6 +251,7 @@ export function quayside(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: Ci
   const out: Spot[] = [];
   const groups: [number, number][] = [];
   const bollards: [number, number][] = [];
+  const moor: [number, number, number, number][] = [];
   const cells = new Map<number, boolean>();
   const shoreCell = (x: number, y: number) => {
     const i = Math.floor(x / 12);
@@ -281,8 +301,62 @@ export function quayside(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: Ci
       if (!near(bollards, px, py, 13) && !near(groups, px, py, 6) && !inHouse(px, py, 1) && !wet([px, py], 0.3)) {
         bollards.push([px, py]);
         out.push({ kind: 'poller', x: px, y: py, rot: 0 });
+        moor.push([px, py, w[0], w[1]]);
       }
     }
+  }
+  // Vertäute Ruderboote: an manchen Pollern längsseits im Wasser (Bug und Heck mit Abstand zum Ufer),
+  // nicht unter Brücken, nicht im Fährweg und nicht dicht an anderen Booten
+  const ferry: [number, number][] = [];
+  for (const e of map.edges) if (e.transport === 'faehre') for (const p of resample(ferryRoute(map, e).water, 4)) ferry.push([p.x, p.y]);
+  const boats: [number, number][] = [];
+  for (const [px, py, wx, wy] of moor) {
+    if (hash(px, py, 61) > 0.4) continue;
+    let tx = -wy;
+    let ty = wx;
+    const off = 2.6 + hash(px, py, 62) * 0.6;
+    const along = (hash(px, py, 63) - 0.5) * 3;
+    let bx = px + wx * off + tx * along;
+    let by = py + wy * off + ty * along;
+    // im gemauerten Kanal: längs der Kanalachse, auf der Seite des Pollers am Rand des Wasserbands
+    const seg = nearestCanalSegment(geo.canals, bx, by);
+    if (seg && seg.d < 8) {
+      [tx, ty] = seg.t;
+      const side = (px - seg.p[0]) * -ty + (py - seg.p[1]) * tx > 0 ? 1 : -1;
+      bx = seg.p[0] + -ty * side * 3.1 + tx * along;
+      by = seg.p[1] + tx * side * 3.1 + ty * along;
+    }
+    // Richtung mit dem meisten Uferabstand des Rumpfs (an Einmündungen zeigt die Wasserrichtung in zwei
+    // Arme); bei Gleichstand die zur Kante parallele
+    const depth = (x: number, y: number) => {
+      let k = 0;
+      while (k < 3 && wet([x, y], -(k + 0.5))) k += 0.5;
+      return k;
+    };
+    const clearance = (ax: number, ay: number) =>
+      Math.min(...[-3.1, -1.5, 0, 1.5, 3.1].flatMap((s) => [-0.9, 0.9].map((q) => depth(bx + ax * s - ay * q, by + ay * s + ax * q))));
+    let bestC = clearance(tx, ty) + 0.01;
+    for (let a = 0; a < Math.PI; a += Math.PI / 12) {
+      const c = clearance(Math.cos(a), Math.sin(a));
+      if (c > bestC) {
+        bestC = c;
+        tx = Math.cos(a);
+        ty = Math.sin(a);
+      }
+    }
+    // Bootsrumpf 6 lang, 2,2 breit: Bug, Heck und Mitte im Wasser, mit etwas Abstand zum Ufer
+    if (![-3.2, 0, 3.2].every((s) => wet([bx + tx * s, by + ty * s], -0.9))) continue;
+    if (nearRoad(bx, by, 12) || near(ferry, bx, by, 12) || near(boats, bx, by, 8) || inMark(bx, by)) continue;
+    boats.push([bx, by]);
+    const kinds = ['ruderboot_kai_gruen', 'ruderboot_kai_blau', 'ruderboot_kai_rot'];
+    // Modell-Bug zeigt nach +x; Drehung so, dass der Rumpf parallel zur Kante liegt (leicht schräg)
+    out.push({
+      kind: kinds[Math.floor(hash(bx, by, 64) * kinds.length)],
+      x: bx,
+      y: by,
+      rot: Math.atan2(-ty, tx) + (hash(bx, by, 65) - 0.5) * 0.12 + (hash(bx, by, 66) < 0.5 ? Math.PI : 0),
+      lift: -hf(bx, by),
+    });
   }
   return out;
 }
@@ -825,7 +899,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   const scl = new THREE.Vector3();
   const objects: THREE.InstancedMesh[] = [];
   // Bojen: Lage merken, damit sie je Bild schaukeln können
-  const floating: { mesh: THREE.InstancedMesh; i: number; pos: THREE.Vector3; rot: number; ph: number }[] = [];
+  const floating: { mesh: THREE.InstancedMesh; i: number; pos: THREE.Vector3; rot: number; ph: number; amp: number }[] = [];
   for (const [kind, list] of byKind) {
     const mesh = new THREE.InstancedMesh(shapes.get(kind)!, material, list.length);
     mesh.name = `props-${kind}`;
@@ -837,7 +911,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
       else scl.setScalar(s.scale ?? 1);
       mesh.setMatrixAt(i, m.compose(pos, q, scl));
       if (s.color) mesh.setColorAt(i, col.set(s.color));
-      if (kind.startsWith('boje')) floating.push({ mesh, i, pos: pos.clone(), rot: s.rot, ph: hash(s.x, s.y, 17) * 6.28 });
+      // Bojen schaukeln kräftig, vertäute Boote im Stadtwasser nur sacht
+      if (kind.startsWith('boje') || kind.startsWith('ruderboot')) floating.push({ mesh, i, pos: pos.clone(), rot: s.rot, ph: hash(s.x, s.y, 17) * 6.28, amp: kind.startsWith('boje') ? 1 : 0.4 });
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = true;
@@ -968,10 +1043,10 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
       if (!floating.length) return;
       for (const b of floating) {
         // langsames Kippen in zwei Richtungen und leichtes Auf und Ab
-        e.set(Math.sin(t * 1.1 + b.ph) * 0.13, b.rot, Math.sin(t * 0.83 + b.ph * 1.3) * 0.11, 'YXZ');
+        e.set(Math.sin(t * 1.1 + b.ph) * 0.13 * b.amp, b.rot, Math.sin(t * 0.83 + b.ph * 1.3) * 0.11 * b.amp, 'YXZ');
         q.setFromEuler(e);
         pos.copy(b.pos);
-        pos.y += Math.sin(t * 1.4 + b.ph * 0.7) * 0.18 - 0.05;
+        pos.y += (Math.sin(t * 1.4 + b.ph * 0.7) * 0.18 - 0.05) * b.amp;
         b.mesh.setMatrixAt(b.i, m.compose(pos, q, scl.setScalar(1)));
         b.mesh.instanceMatrix.needsUpdate = true;
       }

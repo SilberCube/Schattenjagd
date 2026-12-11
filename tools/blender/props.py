@@ -575,6 +575,30 @@ def poller():
     return P.finish()
 
 
+def ruderboot_kai(name, hull):
+    """Kleines Ruderboot zum Festmachen am Kai: 6 lang (Bug nach +X), 2,2 breit, Wasserlinie z = 0.
+    Rumpf aus fünf Spanten, Innenboden, zwei Duchten, Heckspiegel. Eckfarben (Instanz-Sammeldatei)."""
+    P = Part(name)
+    # Spanten: x, halbe Breite oben, halbe Breite am Boden, Bodenhöhe
+    sec = [(-2.8, 0.9, 0.55, -0.3), (-1.6, 1.1, 0.7, -0.38), (0.0, 1.12, 0.72, -0.4), (1.6, 0.92, 0.5, -0.36), (2.95, 0.04, 0.02, 0.05)]
+    top = 0.55
+    for (x0, w0, b0, z0), (x1, w1, b1, z1) in zip(sec, sec[1:]):
+        for s in (-1, 1):
+            # Bordwand (obere Planke heller) und Kimm
+            P.face([(x0, s * w0, top), (x1, s * w1, top), (x1, s * b1, z1), (x0, s * b0, z0)], hull, 0.95)
+            P.face([(x0, s * w0, top), (x1, s * w1, top), (x1, s * w1, top - 0.12), (x0, s * w0, top - 0.12)], '#efe9db', 1.0)
+        P.face([(x0, -b0, z0), (x1, -b1, z1), (x1, b1, z1), (x0, b0, z0)], '#5a4632', 0.8)
+        # Innenboden (Holz)
+        P.face([(x0, -w0 * 0.8, 0.12), (x1, -w1 * 0.8, 0.12), (x1, w1 * 0.8, 0.12), (x0, w0 * 0.8, 0.12)], '#b08a5c', 1.05)
+    # Heckspiegel
+    x0, w0, b0, z0 = sec[0]
+    P.face([(x0, -w0, top), (x0, w0, top), (x0, b0, z0), (x0, -b0, z0)], hull, 0.85)
+    # Duchten
+    for x in (-1.2, 0.6):
+        P.box(x - 0.25, x + 0.25, -1.0, 1.0, 0.32, 0.42, '#8a6440', skip_back=False)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -605,6 +629,9 @@ BUILDERS = [
     faesser,
     netzhaufen,
     poller,
+    lambda: ruderboot_kai('ruderboot_kai_gruen', '#3f7a52'),
+    lambda: ruderboot_kai('ruderboot_kai_blau', '#3a6a9a'),
+    lambda: ruderboot_kai('ruderboot_kai_rot', '#a8443a'),
 ]
 
 if __name__ == '__main__':
