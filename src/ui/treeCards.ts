@@ -824,7 +824,7 @@ function addSway(shader: { uniforms: Record<string, THREE.IUniform>; vertexShade
  * verschieden gelb, orange oder rot (manche bleiben länger grün), Hecken bräunlich, Gras strohig;
  * Nadelbäume, Rinde, Schilf und Blumen bleiben, wie sie sind.
  */
-export const cardSeason = { uAutumn: { value: 0 } };
+export const cardSeason = { uAutumn: { value: 0 }, uSpring: { value: 0 } };
 
 const AUTUMN_VERT = `#include <begin_vertex>
 #ifdef USE_INSTANCING
@@ -834,6 +834,18 @@ vSeed = 0.5;
 #endif`;
 
 const AUTUMN_FRAG = `#include <map_fragment>
+if (uSpring > 0.001) {
+  float cellS = floor(vMapUv.x * ${CELLS.toFixed(1)});
+  float lumS = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  // frisches Hellgrün überall im Laub, Hecken und Gras
+  if (cellS < 1.5 || abs(cellS - 6.0) < 0.5 || abs(cellS - 7.0) < 0.5)
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.82, 0.3) * lumS * 2.0, uSpring * 0.35);
+  // Blüte: kleinblättrige Bäume und Büsche (Obstbäume) zur Hälfte weiß bis rosa, manche Büsche gelb
+  if (abs(cellS - 1.0) < 0.5 && vSeed < 0.55) {
+    vec3 bloom = fract(vSeed * 13.7) < 0.2 ? vec3(0.98, 0.86, 0.25) : mix(vec3(1.0, 0.98, 0.96), vec3(0.98, 0.72, 0.8), fract(vSeed * 5.3));
+    diffuseColor.rgb = mix(diffuseColor.rgb, bloom * clamp(lumS * 2.4, 0.6, 1.05), uSpring * 0.8);
+  }
+}
 if (uAutumn > 0.001) {
   float cell = floor(vMapUv.x * ${CELLS.toFixed(1)});
   float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -854,9 +866,10 @@ if (uAutumn > 0.001) {
 
 function addAutumn(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) {
   shader.uniforms.uAutumn = cardSeason.uAutumn;
+  shader.uniforms.uSpring = cardSeason.uSpring;
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSeed;').replace('#include <begin_vertex>', AUTUMN_VERT);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uAutumn;\nvarying float vSeed;')
+    .replace('#include <common>', '#include <common>\nuniform float uAutumn;\nuniform float uSpring;\nvarying float vSeed;')
     .replace('#include <map_fragment>', AUTUMN_FRAG);
 }
 
