@@ -2124,6 +2124,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
       windows.setLight(k);
       lamps.setLight(k);
       tower?.setLight(k);
+      kit?.setLight(k);
     },
     setDetail(q: number) {
       plants?.setDetail(q);

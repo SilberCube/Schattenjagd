@@ -73,6 +73,71 @@ export interface HouseKit {
   update(camera: THREE.Vector3, now: number): void;
   /** Grafikstufe 0–2: Stufe 0 ohne Baukasten */
   setDetail(q: number): void;
+  /** 0 = Tag … 1 = Nacht: Glas in Erkern, Gauben und Schaufenstern leuchtet warm */
+  setLight(k: number): void;
+}
+
+/** Teile mit Glas, das nachts wie die Fenster der Hauswände leuchtet */
+const GLOW_KINDS = new Set(['erker', 'tuer_laden', 'gaube_front']);
+
+/**
+ * Glasflächen erkennen: in diesen Teilen ist nur das Glas so dunkel und dabei kaum rötlich (nach der
+ * Tusche-Umfärbung ≈ 0,047/0,038/0,032; dunkles Holz hat drei- bis viermal so viel Rot wie Blau,
+ * Rahmen und Wand sind hell). Ergibt je Ecke 1 (Glas) oder 0.
+ */
+function glassMask(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geo.clone();
+  const col = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+  const mask = new Float32Array(g.getAttribute('position').count);
+  if (col) {
+    for (let i = 0; i < mask.length; i++) {
+      const r = col.getX(i);
+      const gg = col.getY(i);
+      const b = col.getZ(i);
+      mask[i] = r < 0.055 && r < b * 1.7 && gg >= b ? 1 : 0;
+    }
+  }
+  g.setAttribute('aGlass', new THREE.BufferAttribute(mask, 1));
+  return g;
+}
+
+/**
+ * Wie die Fenster der Hauswände (windowsMesh in city3d.ts): in der Dämmerung geht ein Licht nach dem
+ * anderen an (Schwelle je Instanz aus ihrer Lage), gut die Hälfte brennt, warm in vier Tönen.
+ */
+function glowMaterial(uLight: { value: number }): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLight = uLight;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aGlass;\nvarying float vGlass;\nvarying vec2 vSeed;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vGlass = aGlass;
+        #ifdef USE_INSTANCING
+          vSeed = instanceMatrix[3].xz;
+        #else
+          vSeed = vec2(0.0);
+        #endif`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uLight;\nvarying float vGlass;\nvarying vec2 vSeed;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          float h1 = fract(sin(dot(floor(vSeed * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+          float h2 = fract(sin(dot(floor(vSeed * 4.0), vec2(39.346, 11.135))) * 24634.6345);
+          float lit = step(0.08 + h1 * 0.85, uLight) * step(h2, 0.62) * vGlass;
+          vec3 warm = mix(vec3(1.0, 0.85, 0.54), vec3(1.0, 0.7, 0.35), h1);
+          diffuseColor.rgb *= 1.0 - lit;
+          totalEmissiveRadiance += warm * lit * 0.95;
+        }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'hauskit-glow';
+  return m;
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
@@ -263,6 +328,8 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
 
   // je Teil ein InstancedMesh
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const uLight = { value: 0 };
+  const glowMat = glowMaterial(uLight);
   const byKind = new Map<string, Item[]>();
   for (const it of items) {
     if (!shapes.has(it.kind)) continue;
@@ -272,7 +339,8 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
   }
   const groups: { list: Item[]; mesh: THREE.InstancedMesh }[] = [];
   for (const [kind, list] of byKind) {
-    const mesh = new THREE.InstancedMesh(shapes.get(kind)!, material, list.length);
+    const glow = GLOW_KINDS.has(kind);
+    const mesh = new THREE.InstancedMesh(glow ? glassMask(shapes.get(kind)!) : shapes.get(kind)!, glow ? glowMat : material, list.length);
     mesh.name = `hauskit-${kind}`;
     mesh.count = 0;
     mesh.frustumCulled = false;
@@ -325,6 +393,9 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
       lastAt = now;
       last.copy(camera);
       distribute(camera);
+    },
+    setLight(k: number) {
+      uLight.value = k;
     },
     setDetail(q: number) {
       const n = NEAR_BY_QUALITY[q] ?? NEAR;
