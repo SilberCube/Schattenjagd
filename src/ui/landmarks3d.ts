@@ -9,10 +9,11 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { PARK_LAKE, coastX, geoOf, shapeBounds, shapeCenter } from '../game';
+import { PARK_LAKE, coastX, geoOf, inShape, inWaterOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import { inkHex } from './inkStyle';
 import { ferryRoute, resample } from './waterway';
+import { at, curveOf, roadCurves } from './transitGeometry';
 import { flagMeshes } from './flags3d';
 import type { FlagSpot } from './flags3d';
 import type { HeightFn } from './terrain3d';
@@ -151,9 +152,93 @@ export function landmarkClears(map: GameMap): [number, number, number, number][]
   return placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
 }
 
+/**
+ * Musikpavillon je Park: eine freie Wiesenstelle möglichst nahe der Parkmitte – weit genug weg von
+ * Feldern, Straßen, Wasser und (Stadtpark) Parksee und Glashaus. Die Treppe zeigt zur nächsten Straße.
+ * Außerdem vier Laternen auf den Diagonalen (siehe pavilionLamps).
+ */
+const pavilionCache = new WeakMap<GameMap, { x: number; y: number; rot: number }[]>();
+
+export function pavilions(map: GameMap): { x: number; y: number; rot: number }[] {
+  const hit = pavilionCache.get(map);
+  if (hit) return hit;
+  const geo = geoOf(map);
+  const parks = geo.zones.filter((z) => z.kind === 'park');
+  if (!parks.length) return [];
+  const road: [number, number][] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
+    const n = Math.max(4, Math.ceil(len / 4));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push([p.x, p.y]);
+    }
+  }
+  // auch Metro-, Fähr- und sonstige Verbindungen (als Strecke zwischen den Feldern) freihalten
+  const nodeAt = new Map(map.nodes.map((n) => [n.id, n]));
+  const lines: [number, number][] = [];
+  for (const e of map.edges) {
+    if (!nodeAt.has(e.a) || !nodeAt.has(e.b)) continue;
+    // gebogen wie im Spiel gezeichnet (Metro-/Seilbahnbögen weichen weit von der Geraden ab)
+    const cv = curveOf(e, nodeAt, map);
+    const n = Math.max(4, Math.ceil((Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.3) / 4));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      lines.push([p.x, p.y]);
+    }
+  }
+  const out: { x: number; y: number; rot: number }[] = [];
+  for (const z of parks) {
+    const [cx, cy] = shapeCenter(z.shape);
+    const b = shapeBounds(z.shape);
+    let best: { x: number; y: number; d: number; rx: number; ry: number } | null = null;
+    for (let x = b.minX; x <= b.maxX; x += 4) {
+      for (let y = b.minY; y <= b.maxY; y += 4) {
+        // ganz innen (Sockel + Beete + Laternen ~ Radius 18)
+        if (!inShape([x, y], z.shape) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !inShape([x + Math.cos(k * 0.785) * 22, y + Math.sin(k * 0.785) * 22], z.shape))) continue;
+        if (map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 32)) continue;
+        if (inWaterOf(geo, [x, y], 26)) continue;
+        if (z.id === 'stadtpark') {
+          if (((x - PARK_LAKE.cx) / (PARK_LAKE.rx + 26)) ** 2 + ((y - PARK_LAKE.cy) / (PARK_LAKE.ry + 26)) ** 2 < 1) continue;
+          if (Math.hypot(x - 690, y - 132) < 40) continue;
+        }
+        let near = Infinity;
+        let rx = 0;
+        let ry = 0;
+        for (const [px, py] of road) {
+          const d = Math.hypot(px - x, py - y);
+          if (d < near) {
+            near = d;
+            rx = px;
+            ry = py;
+          }
+        }
+        if (near < 24) continue;
+        if (lines.some(([px, py]) => Math.abs(px - x) < 28 && Math.abs(py - y) < 28 && Math.hypot(px - x, py - y) < 28)) continue;
+        const d = Math.hypot(x - cx, y - cy);
+        if (!best || d < best.d) best = { x, y, d, rx, ry };
+      }
+    }
+    if (best) out.push({ x: best.x, y: best.y, rot: Math.atan2(best.rx - best.x, best.ry - best.y) });
+  }
+  pavilionCache.set(map, out);
+  return out;
+}
+
+/** Vier Parklaternen auf den Diagonalen um jeden Musikpavillon (Kartenkoordinaten) */
+export function pavilionLamps(map: GameMap): [number, number][] {
+  return pavilions(map).flatMap((p) =>
+    [1, 3, 5, 7].map((k): [number, number] => {
+      // Diagonalen zur Treppenrichtung (Treppe zeigt nach (sin rot, cos rot))
+      const a = Math.PI / 2 - p.rot + (k * Math.PI) / 4;
+      return [p.x + Math.cos(a) * 17, p.y + Math.sin(a) * 17];
+    }),
+  );
+}
+
 function placesFor(map: GameMap): Placement[] {
   const geo = geoOf(map);
-  const zones = [...geo.zones.flatMap(zonePlaces), ...lakeBoats(map)];
+  const zones = [...geo.zones.flatMap(zonePlaces), ...lakeBoats(map), ...pavilions(map).map((p): Placement => ({ model: 'pavillon', x: p.x, y: p.y, rot: p.rot, clear: [p.x - 15, p.y - 15, p.x + 15, p.y + 15] }))];
   if (geo.id !== 'nebelhafen') return zones;
   const out: Placement[] = [
     ...zones,

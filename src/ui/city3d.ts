@@ -17,7 +17,7 @@ import { TRANSPORT_HEX, resolveTransportVars } from './theme';
 import { TransitLayer } from './TransitLayer';
 import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
-import { buildLandmarks, cleared } from './landmarks3d';
+import { buildLandmarks, cleared, pavilionLamps } from './landmarks3d';
 import { boxTouches, buildProps } from './props3d';
 import { buildVegetation } from './vegetation3d';
 import { cardWind } from './treeCards';
@@ -1673,6 +1673,8 @@ function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []
       spots.push(new THREE.Vector3(x, hf(x, y), y));
     }
   }
+  // Parklaternen um die Musikpavillons
+  for (const [x, y] of pavilionLamps(map)) spots.push(new THREE.Vector3(x, hf(x, y), y));
   const poleGeo = new THREE.CylinderGeometry(0.35, 0.45, 11, 5);
   poleGeo.translate(0, 5.5, 0);
   const headGeo = new THREE.BoxGeometry(2.2, 1.2, 2.2);

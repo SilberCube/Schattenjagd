@@ -191,12 +191,122 @@ def bootssteg():
     return M.finish()
 
 
+def _oct(r, rot=math.pi / 8, n=8):
+    return [(r * math.cos(rot + 2 * math.pi * i / n), r * math.sin(rot + 2 * math.pi * i / n)) for i in range(n)]
+
+
+def frustum(M, r0, r1, z0, z1, m, n=8, rot=math.pi / 8, cap=False):
+    """Achteckiger Kegelstumpf (Dachfläche) von Radius r0 auf z0 nach r1 auf z1."""
+    a = _oct(r0, rot, n)
+    b = _oct(r1, rot, n)
+    for i in range(n):
+        j = (i + 1) % n
+        M.poly([(a[i][0], a[i][1], z0), (a[j][0], a[j][1], z0), (b[j][0], b[j][1], z1), (b[i][0], b[i][1], z1)], m)
+    if cap:
+        M.poly([(x, y, z1) for x, y in b], m)
+
+
+def pavillon():
+    """Musikpavillon für die Stadtparks: achteckiger Steinsockel mit Treppe nach Süden (-Y),
+    acht schlanke gusseiserne Säulen mit Geländer, Zierfries, geschweiftes Kupferdach (Patina)
+    mit Laterne und Spitze, darunter eine Lampe (leuchtet nachts). Ringsum Blumenbeete, an der
+    Treppe offen. Radius Sockel 10, Höhe bis zur Spitze ~20. Der Sockel reicht 3 unter null,
+    damit er am Hang nicht schwebt."""
+    M = Model('pavillon')
+    stone = mat('sockel_stein', '#bdb4a2')
+    deck = mat('dielen', '#9b7653')
+    iron = mat('eisen_weiss', '#eee8da')
+    trim = mat('fries_creme', '#e6dcc4')
+    roof = mat('kupfer_patina', '#3aa88c')
+    roof_dark = mat('kupfer_dunkel', '#2a8272')
+    soil = mat('beeterde', '#5e4532')
+    hedge = mat('beethecke', '#4d7a3c')
+    blooms = [mat('blueten_rot', '#d6453d'), mat('blueten_gelb', '#efc23f'), mat('blueten_rosa', '#e58bb0'), mat('blueten_weiss', '#f3efe6')]
+    lamp = mat('glow_lampen', '#fff1c4', rough=0.4)
+    R = 10.0
+    deck_z = 1.6
+    # Sockel: unten etwas breiter (Sockelprofil), oben Abdeckplatte
+    M.prism(_oct(R + 0.4), -3.0, 0.5, stone)
+    M.prism(_oct(R), 0.5, deck_z - 0.25, stone)
+    M.prism(_oct(R + 0.25), deck_z - 0.25, deck_z, deck)
+    # Treppe nach Süden (-Y), drei Stufen
+    for k in range(3):
+        y1 = -R * math.cos(math.pi / 8) + 0.2
+        y0 = y1 - 1.1 * (3 - k)
+        M.box(-2.6, 2.6, y0, y1, -1.0, deck_z * (k + 1) / 3 - 0.05, stone)
+    # Säulen mit Fuß und Kapitell
+    cols = _oct(R - 0.7, 0)
+    top_z = 10.0
+    for cx, cy in cols:
+        M.cyl(cx, cy, 0.42, deck_z, deck_z + 0.5, iron, n=6)
+        M.cyl(cx, cy, 0.22, deck_z + 0.5, top_z - 0.6, iron, n=6)
+        M.cyl(cx, cy, 0.42, top_z - 0.6, top_z, iron, n=6)
+    # Geländer zwischen den Säulen (vorne an der Treppe offen) mit Stäben
+    front = min(range(8), key=lambda i: (cols[i][1] + cols[(i + 1) % 8][1]))
+    for i in range(8):
+        if i == front:
+            continue
+        (x0, y0), (x1, y1) = cols[i], cols[(i + 1) % 8]
+        M.beam((x0, y0, deck_z + 2.6), (x1, y1, deck_z + 2.6), 0.22, iron, 0.18)
+        M.beam((x0, y0, deck_z + 0.5), (x1, y1, deck_z + 0.5), 0.14, iron)
+        for t in (0.2, 0.4, 0.6, 0.8):
+            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            M.beam((x, y, deck_z + 0.5), (x, y, deck_z + 2.6), 0.1, iron)
+    # Zierbögen (Spitzbogen-Andeutung) unter dem Fries
+    for i in range(8):
+        (x0, y0), (x1, y1) = cols[i], cols[(i + 1) % 8]
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        M.beam((x0, y0, top_z - 1.6), (mx, my, top_z - 0.3), 0.14, iron)
+        M.beam((mx, my, top_z - 0.3), (x1, y1, top_z - 1.6), 0.14, iron)
+    # Fries (unten geschlossen: man sieht beim Hineinschauen die Decke)
+    M.prism(_oct(R - 0.2), top_z, top_z + 0.9, trim, bottom=True)
+    # geschweiftes Kupferdach: flacher Kragen, steilerer Mittelteil, Laterne, Spitze
+    frustum(M, R + 1.3, R - 1.0, top_z + 0.6, top_z + 1.9, roof)
+    M.prism(_oct(R + 1.3), top_z + 0.45, top_z + 0.6, roof_dark)
+    frustum(M, R - 1.0, 4.5, top_z + 1.9, top_z + 5.4, roof)
+    frustum(M, 4.5, 1.6, top_z + 5.4, top_z + 7.0, roof)
+    M.prism(_oct(1.6), top_z + 7.0, top_z + 8.0, trim)
+    frustum(M, 2.1, 0.2, top_z + 8.0, top_z + 9.6, roof_dark)
+    M.cyl(0, 0, 0.12, top_z + 9.6, top_z + 11.0, iron, n=4)
+    # Lampe unter dem Dach
+    M.cyl(0, 0, 0.05, top_z - 1.6, top_z, iron, n=4)
+    M.prism(_oct(0.55), top_z - 2.4, top_z - 1.6, lamp, bottom=True)
+    # Blumenbeete im Ring um den Sockel: Erde mit Heckenrand, oben Blüten; an der Treppe frei
+    for i in range(8):
+        a0 = math.pi / 8 + 2 * math.pi * i / 8
+        a1 = a0 + 2 * math.pi / 8
+        am = (a0 + a1) / 2
+        if abs(math.sin(am) + 1) < 0.1:  # Segment vor der Treppe (Richtung -Y)
+            continue
+        ri, ro = R + 0.6, R + 3.2
+        def p(r, a, z):
+            return (r * math.cos(a), r * math.sin(a), z)
+        # Erdbank
+        quad_top = [p(ri, a0, 0.45), p(ro, a0, 0.45), p(ro, a1, 0.45), p(ri, a1, 0.45)]
+        M.poly([p(ro, a0, -1.0), p(ro, a1, -1.0), p(ro, a1, 0.45), p(ro, a0, 0.45)], soil)
+        M.poly(quad_top, soil)
+        # niedrige Heckenkante außen
+        M.poly([p(ro + 0.5, a0, -1.0), p(ro + 0.5, a1, -1.0), p(ro + 0.5, a1, 0.95), p(ro + 0.5, a0, 0.95)], hedge)
+        M.poly([p(ro, a0, 0.95), p(ro + 0.5, a0, 0.95), p(ro + 0.5, a1, 0.95), p(ro, a1, 0.95)][::-1], hedge)
+        M.poly([p(ro, a1, -1.0), p(ro, a0, -1.0), p(ro, a0, 0.95), p(ro, a1, 0.95)], hedge)
+        # Blütenpolster: kleine Kuppen in zwei Farben je Beet
+        for row in range(2):
+            for k in range(7):
+                t = (k + 0.5 + row * 0.5) / 7.5
+                a = a0 + (a1 - a0) * t
+                r = ri + 0.75 + row * 1.15
+                x, y, _ = p(r, a, 0)
+                M.cyl(x, y, 0.62, 0.45, 0.9 + 0.12 * ((k + row) % 2), blooms[(i + row * 2) % 4], n=6)
+    return M.finish()
+
+
 BUILDERS = {
     'rennbahn': rennbahn,
     'ruderboot_gruen': lambda: ruderboot('ruderboot_gruen', '#3f7a52'),
     'ruderboot_weiss': lambda: ruderboot('ruderboot_weiss', '#ece6d6'),
     'ruderboot_blau': lambda: ruderboot('ruderboot_blau', '#3a6a9a'),
     'bootssteg': bootssteg,
+    'pavillon': lambda: pavillon(),
 }
 
 if __name__ == '__main__':
