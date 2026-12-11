@@ -13,6 +13,8 @@ import { PARK_LAKE, coastX, geoOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import { inkHex } from './inkStyle';
 import { ferryRoute, resample } from './waterway';
+import { flagMeshes } from './flags3d';
+import type { FlagSpot } from './flags3d';
 import type { HeightFn } from './terrain3d';
 
 interface Placement {
@@ -32,6 +34,10 @@ interface Placement {
   smoke?: [number, number, number];
   /** Bewegliches Teil (eigenes Modell), sitzt an `at` (Modellkoordinaten, y nach oben) und dreht sich */
   spin?: { model: string; at: [number, number, number]; axis: 'x' | 'y' | 'z'; speed: number; gondolas?: boolean };
+  /** Wehende Fahnen: obere Mastecke in Modellkoordinaten (y nach oben), Tuchlänge, Farbe, ggf. eigener Mast */
+  flags?: { at: [number, number, number]; size: number; color: string; pole?: boolean }[];
+  /** Modellteile mit diesem Materialnamen ausblenden (z. B. die starre Fahne, wenn eine wehende kommt) */
+  hide?: string;
 }
 
 /** Bootsverleih am Nordufer des Parksees (Nebelhafen): Steg-Ursprung an der Uferlinie, Steg läuft 18 nach Süden */
@@ -52,7 +58,15 @@ function zonePlaces(z: Zone): Placement[] {
     case 'uni':
       return [{ model: 'uni', x: cx, y: cy, rot: 0, clear: bounds }];
     case 'stadion':
-      return [{ model: 'stadion', x: cx, y: cy, rot: 0, clear: bounds }];
+      return [{
+        model: 'stadion', x: cx, y: cy, rot: 0, clear: bounds,
+        flags: [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sy], k) => ({
+          at: [sx * (b.maxX - cx) * 0.97, 20, sy * (b.maxY - cy) * 0.97] as [number, number, number],
+          size: 6,
+          color: ['#c8372c', '#f2efe6', '#2f5d8a', '#e3b23c'][k],
+          pole: true,
+        })),
+      }];
     case 'rennbahn':
       // Zäune folgen der Bahn im Stadtplan; Tribüne außen an der Nordgeraden ersetzt den Klotz
       return [{ model: 'rennbahn', x: cx, y: cy, rot: 0, clear: [cx - 36, b.minY - 10, cx + 36, b.minY + 13] }];
@@ -62,7 +76,7 @@ function zonePlaces(z: Zone): Placement[] {
       // Mauerring wie im Stadtplan: Mitte leicht nordwestlich der Zonenmitte
       const x = cx - 6;
       const y = cy - 12;
-      return [{ model: 'burg', x, y, rot: 0, scale: 1.3, clear: [x - 45, y - 32, x + 45, y + 32] }];
+      return [{ model: 'burg', x, y, rot: 0, scale: 1.3, clear: [x - 45, y - 32, x + 45, y + 32], hide: 'fahne', flags: [{ at: [0, 34.8, -2], size: 6, color: '#c8372c' }] }];
     }
     case 'ruine':
       return [{ model: 'ruine', x: cx, y: cy, rot: 0, clear: [cx - 36, cy - 26, cx + 36, cy + 26] }];
@@ -236,6 +250,7 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
   const spins: { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; speed: number; phase: number; gondolas: THREE.Object3D[] }[] = [];
   const gondolaModels = ['gondel_rot', 'gondel_gelb', 'gondel_blau', 'gondel_gruen'];
   const glow = new Set<THREE.MeshLambertMaterial>();
+  const flagSpots: FlagSpot[] = [];
 
   const places = placesFor(map);
   const loaded = await Promise.all(places.map((p) => loadModel(p.model).catch(() => null)));
@@ -255,6 +270,7 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
     obj.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
       if (m?.name.startsWith('glow')) glow.add(m);
+      if (p.hide && m?.name === p.hide) o.visible = false;
     });
     group.add(obj);
     if (p.clear) clears.push(p.clear);
@@ -279,11 +295,21 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
         spins.push({ obj: part, axis: p.spin.axis, speed: p.spin.speed, phase: i * 0.9, gondolas });
       }
     }
+    if (p.flags) {
+      obj.updateMatrixWorld(true);
+      for (const fl of p.flags) {
+        // Stadion-Masten stehen auf dem Gelände: Höhe über Grund statt über dem Modellursprung
+        const pos = obj.localToWorld(new THREE.Vector3(...fl.at));
+        if (fl.pole) pos.y = hf(pos.x, pos.z) + fl.at[1];
+        flagSpots.push({ pos, size: fl.size * (p.scale ?? 1), color: fl.color, pole: fl.pole ? fl.at[1] : undefined });
+      }
+    }
     if (p.smoke) {
       obj.updateMatrixWorld(true);
       smoke.push(obj.localToWorld(new THREE.Vector3(...p.smoke)));
     }
   });
+  for (const o of flagMeshes(flagSpots, hf)) group.add(o);
 
   return {
     group,
