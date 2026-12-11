@@ -819,6 +819,47 @@ function addSway(shader: { uniforms: Record<string, THREE.IUniform>; vertexShade
     .replace('#include <begin_vertex>', SWAY);
 }
 
+/**
+ * Jahreszeit der Laubkarten: uAutumn 0 = Sommer, 1 = voller Herbst. Laubbäume färben sich je Baum
+ * verschieden gelb, orange oder rot (manche bleiben länger grün), Hecken bräunlich, Gras strohig;
+ * Nadelbäume, Rinde, Schilf und Blumen bleiben, wie sie sind.
+ */
+export const cardSeason = { uAutumn: { value: 0 } };
+
+const AUTUMN_VERT = `#include <begin_vertex>
+#ifdef USE_INSTANCING
+vSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+#else
+vSeed = 0.5;
+#endif`;
+
+const AUTUMN_FRAG = `#include <map_fragment>
+if (uAutumn > 0.001) {
+  float cell = floor(vMapUv.x * ${CELLS.toFixed(1)});
+  float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  if (cell < 1.5) {
+    // Laub: Farbe je Baum, Stärke je Baum (ein Teil bleibt noch grünlich)
+    vec3 yellow = vec3(0.95, 0.72, 0.16);
+    vec3 orange = vec3(0.92, 0.45, 0.1);
+    vec3 red = vec3(0.72, 0.17, 0.09);
+    vec3 tone = vSeed < 0.4 ? yellow : vSeed < 0.78 ? orange : red;
+    float k = uAutumn * smoothstep(0.0, 0.25, fract(vSeed * 7.31) + 0.1);
+    diffuseColor.rgb = mix(diffuseColor.rgb, tone * lum * 2.3, k * 0.9);
+  } else if (abs(cell - 7.0) < 0.5) {
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.2) * lum * 2.1, uAutumn * 0.55);
+  } else if (abs(cell - 6.0) < 0.5) {
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.66, 0.36) * lum * 1.9, uAutumn * 0.6);
+  }
+}`;
+
+function addAutumn(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) {
+  shader.uniforms.uAutumn = cardSeason.uAutumn;
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSeed;').replace('#include <begin_vertex>', AUTUMN_VERT);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uAutumn;\nvarying float vSeed;')
+    .replace('#include <map_fragment>', AUTUMN_FRAG);
+}
+
 /** Material für alle Kartenbäume (Blätter mit Alphatest, beidseitig) und dazu der Schattenwurf. */
 export function cardMaterials(maxAniso = 4): { material: THREE.MeshLambertMaterial; depth: THREE.MeshDepthMaterial } {
   const map = treeAtlas(maxAniso);
@@ -826,6 +867,7 @@ export function cardMaterials(maxAniso = 4): { material: THREE.MeshLambertMateri
   // Rückseiten nicht umdrehen: die Kronen-Normale gilt für beide Seiten einer Karte
   material.onBeforeCompile = (shader) => {
     addSway(shader);
+    addAutumn(shader);
     // Der Baustein steht hier noch als #include im Shader – erst einsetzen, dann ersetzen
     // (sonst greift die Ersetzung ins Leere und Rückseiten werden dunkel wie von unten beleuchtet)
     shader.fragmentShader = shader.fragmentShader.replace(
