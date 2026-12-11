@@ -32,7 +32,7 @@ export class Routes {
     readonly h: HeightFn = () => 0,
   ) {
     this.pos = new Map(map.nodes.map((n) => [n.id, n]));
-    for (const { e, pts } of tramTracks(map)) this.trams.set(`${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`, { a: e.a, pts });
+    for (const { e, pts } of tramTracks(map)) this.trams.set(`${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`, { a: e.a, pts: dropJogs(pts) });
     for (const e of map.edges) if (e.transport === 'seilbahn') this.cables.set(e, cableLayout(e, this.pos, map, h));
   }
 
@@ -162,11 +162,34 @@ export class Routes {
       const r = this.ride(stops[i], stops[i + 1], kind);
       // Hintergrund-Fähren bleiben auf dem Wasser und halten an den Anlegern
       const seg = r.board ? r.pts.slice(r.board[0], r.board[1] + 1) : r.pts;
-      pts.push(...(i === 0 ? seg : seg.slice(1)));
+      // doppelte Punkte (Zwischenknoten der Gleise) auslassen: Strecken ohne Länge haben keine Richtung
+      for (const p of i === 0 ? seg : seg.slice(1)) if (!pts.length || p.distanceToSquared(pts[pts.length - 1]) > 1e-6) pts.push(p);
       stopIdx.push(pts.length - 1);
     }
     return { pts, stopAt: stopIdx };
   }
+}
+
+/**
+ * Entfernt kleine Rückwärtshaken aus einer Gleislinie (entstehen, wo die Spur an einem Zwischenknoten
+ * seitlich versetzt wird): ein kurzes Stück, das fast entgegen läuft, ließe den Wagen herumschwenken.
+ */
+export function dropJogs<T extends { x: number; y: number }>(pts: T[]): T[] {
+  const out = pts.slice();
+  for (let found = true; found; ) {
+    found = false;
+    for (let i = 1; i < out.length - 1; i++) {
+      const ax = out[i].x - out[i - 1].x, ay = out[i].y - out[i - 1].y;
+      const bx = out[i + 1].x - out[i].x, by = out[i + 1].y - out[i].y;
+      const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      if (la < 1e-6 || lb < 1e-6 || (Math.min(la, lb) < 3 && (ax * bx + ay * by) / (la * lb) < 0.3)) {
+        out.splice(i, 1);
+        found = true;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 // ---------- Fahrzeuge ----------
@@ -566,6 +589,76 @@ export function dampAngle(cur: number, target: number, dt: number, tau: number):
   return cur + d * (1 - Math.exp(-Math.max(0, dt) / tau));
 }
 
+/** Halbe Länge zwischen den gedachten Drehgestellen des Metro-Zugs (Modell gut 30 lang) */
+export const METRO_HALF = 10;
+
+/**
+ * Legt einen Zug bei Bogenlänge `s` auf die Strecke: Mitte und Richtung aus einem Punkt vorn und einem
+ * hinten (folgt Kurven ohne Nachziehen, nickt am Hang). Schaut immer in Richtung wachsender Bogenlänge.
+ */
+export function poseTrain(obj: THREE.Object3D, pts: THREE.Vector3[], cum: number[], s: number, half: number, origin?: THREE.Vector3) {
+  const f = railPoint(pts, cum, s + half);
+  const r = railPoint(pts, cum, s - half);
+  const flat = Math.hypot(f.x - r.x, f.z - r.z);
+  obj.position.set((f.x + r.x) / 2, (f.y + r.y) / 2, (f.z + r.z) / 2);
+  if (origin) obj.position.sub(origin);
+  obj.rotation.set(0, headingOf(f.x - r.x, f.z - r.z), Math.atan2(f.y - r.y, Math.max(1e-3, flat)), 'YZX');
+}
+
+/** Ab welchem Abbiegewinkel (rad) ein Schienenfahrzeug wendet statt durchzufahren: an einem Halt und unterwegs */
+const KINK_STOP = 0.9;
+const KINK_WAY = 1.4;
+/** Kürzere Abschnitte bekommen keinen eigenen Wagen */
+const MIN_PIECE = 45;
+
+/** Abbiegewinkel der Strecke bei Bogenlänge `s`: Richtung über `span` davor gegen danach. */
+function turnAt(pts: THREE.Vector3[], cum: number[], s: number, span: number): number {
+  const a = railPoint(pts, cum, s - span);
+  const m = railPoint(pts, cum, s);
+  const b = railPoint(pts, cum, s + span);
+  const d = headingOf(b.x - m.x, b.z - m.z) - headingOf(m.x - a.x, m.z - a.z);
+  return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+}
+
+/**
+ * Teilt eine Linie dort, wo sie scharf abbiegt: an Halten ab `stopLimit`, unterwegs (Straßenecken) ab
+ * `wayLimit` rad über gut eine Wagenlänge. Jeder Abschnitt bekommt eigene Wagen, die nur vor und zurück
+ * fahren – so dreht sich nie ein Wagen weit herum. Wendepunkte unterwegs werden zu Halten des Abschnitts.
+ */
+export function splitAtKinks(pts: THREE.Vector3[], stopAt: number[], stopLimit = KINK_STOP, wayLimit = KINK_WAY): { pts: THREE.Vector3[]; stopAt: number[] }[] {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const last = pts.length - 1;
+  const turn = pts.map((_, i) => (i === 0 || i === last ? 0 : turnAt(pts, cum, cum[i], 10)));
+  const isStop = new Set(stopAt);
+  const cuts: number[] = [];
+  for (let i = 1; i < last; i++) {
+    if (isStop.has(i)) {
+      // ein scharfer Bogen kurz vor oder hinter dem Halt zählt zum Halt
+      let mx = 0;
+      for (let j = 1; j < last; j++) if (Math.abs(cum[j] - cum[i]) < 12) mx = Math.max(mx, turn[j]);
+      if (mx > stopLimit) cuts.push(i);
+      continue;
+    }
+    if (turn[i] <= wayLimit) continue;
+    // nur die schärfste Stelle eines Bogens, und nicht direkt neben einem Halt
+    let peak = true;
+    for (let j = i - 1; j >= 0 && cum[i] - cum[j] < 12; j--) if (turn[j] > turn[i] || isStop.has(j)) peak = false;
+    for (let j = i + 1; j <= last && cum[j] - cum[i] < 12; j++) if (turn[j] >= turn[i] || isStop.has(j)) peak = false;
+    if (peak) cuts.push(i);
+  }
+  const bounds = [0, ...cuts, last];
+  const out: { pts: THREE.Vector3[]; stopAt: number[] }[] = [];
+  for (let k = 0; k < bounds.length - 1; k++) {
+    const a = bounds[k];
+    const b = bounds[k + 1];
+    if (cum[b] - cum[a] < MIN_PIECE) continue;
+    const stops = [a, ...stopAt.filter((i) => i > a && i < b), b];
+    out.push({ pts: pts.slice(a, b + 1), stopAt: stops.map((i) => i - a) });
+  }
+  return out;
+}
+
 // ---------- Hintergrundverkehr ----------
 
 interface Shuttle {
@@ -582,6 +675,8 @@ interface Shuttle {
   look: number;
   /** Straßenbahn (bimmelt beim Einfahren) */
   tram: boolean;
+  /** U-Bahn (Zweirichtungszug wie die Tram, ohne Drehgestelle) */
+  metro: boolean;
   /** Stand im letzten Bild an einer Haltestelle? */
   dwelling: boolean;
 }
@@ -610,31 +705,40 @@ export class Traffic {
     if (routes.cables.size) this.group.add(buildCableways(map, routes.h, routes.cables, kit.dark));
     lines.forEach((l, li) => {
       if (l.stops.length < 2) return;
-      const { pts, stopAt } = routes.line(l.stops, l.kind);
-      if (pts.length < 2) return;
-      const cum = [0];
-      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-      const stopS = stopAt.map((i) => cum[i]);
-      // hin: Halt 0 → n, zurück: n → 0
-      const order = [...stopS.keys(), ...[...stopS.keys()].reverse().slice(1)];
-      const legs: Shuttle['legs'] = [];
-      let t = 0;
-      for (let i = 0; i < order.length - 1; i++) {
-        const s0 = stopS[order[i]];
-        const s1 = stopS[order[i + 1]];
-        const dur = Math.max(2000, Math.abs(s1 - s0) / SPEED[l.kind]);
-        legs.push({ s0, s1, t0: t, dur, dwell: DWELL[l.kind] });
-        t += dur + DWELL[l.kind];
-      }
-      // lange Tramlinien bekommen zwei Wagen, gegenläufig
-      const count = l.kind === 'tram' && l.stops.length >= 7 ? 2 : 1;
-      for (let c = 0; c < count; c++) {
-        const obj = kit.make(l.kind);
-        this.group.add(obj);
-        const look = l.kind === 'metro' ? 12 : l.kind === 'faehre' ? 10 : l.kind === 'tram' ? 9 : 4;
-        this.shuttles.push({ obj, pts, cum, legs, cycle: t, offset: (t * c) / count + li * 3700, hang: l.kind === 'seilbahn', yaw: NaN, look, tram: l.kind === 'tram', dwelling: true });
-      }
+      const whole = routes.line(l.stops, l.kind);
+      if (whole.pts.length < 2) return;
+      // Schienenfahrzeuge pendeln nur auf Abschnitten ohne scharfen Knick: wo die Linie an einem Halt
+      // stark abbiegt, ist für diesen Wagen Endstation (er fährt zurück, statt sich herumzudrehen)
+      const pieces = l.kind === 'tram' || l.kind === 'metro' ? splitAtKinks(whole.pts, whole.stopAt) : [whole];
+      pieces.forEach((piece, pi) => this.addShuttles(kit, l.kind, piece, li * 3700 + pi * 1900, l.stops.length));
     });
+  }
+
+  private addShuttles(kit: VehicleKit, kind: Exclude<RideKind, 'walk'>, piece: { pts: THREE.Vector3[]; stopAt: number[] }, phase: number, lineStops: number) {
+    const { pts, stopAt } = piece;
+    if (pts.length < 2 || stopAt.length < 2) return;
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    const stopS = stopAt.map((i) => cum[i]);
+    // hin: Halt 0 → n, zurück: n → 0
+    const order = [...stopS.keys(), ...[...stopS.keys()].reverse().slice(1)];
+    const legs: Shuttle['legs'] = [];
+    let t = 0;
+    for (let i = 0; i < order.length - 1; i++) {
+      const s0 = stopS[order[i]];
+      const s1 = stopS[order[i + 1]];
+      const dur = Math.max(2000, Math.abs(s1 - s0) / SPEED[kind]);
+      legs.push({ s0, s1, t0: t, dur, dwell: DWELL[kind] });
+      t += dur + DWELL[kind];
+    }
+    // lange Tramabschnitte bekommen zwei Wagen, gegenläufig
+    const count = kind === 'tram' && stopS.length >= 6 && lineStops >= 7 ? 2 : 1;
+    for (let c = 0; c < count; c++) {
+      const obj = kit.make(kind);
+      this.group.add(obj);
+      const look = kind === 'metro' ? 12 : kind === 'faehre' ? 10 : kind === 'tram' ? 9 : 4;
+      this.shuttles.push({ obj, pts, cum, legs, cycle: t, offset: (t * c) / count + phase, hang: kind === 'seilbahn', yaw: NaN, look, tram: kind === 'tram', metro: kind === 'metro', dwelling: true });
+    }
   }
 
   private last = 0;
@@ -670,6 +774,11 @@ export class Traffic {
       s.dwelling = k >= 1;
       // Tram: Zweirichtungswagen auf zwei Drehgestellen (wendet an der Endhaltestelle nicht)
       if (s.tram && poseTram(s.obj, s.pts, s.cum, dist, now)) continue;
+      // Metro: liegt wie ein Zug zwischen zwei Punkten auf der Strecke und wendet nie
+      if (s.metro) {
+        poseTrain(s.obj, s.pts, s.cum, dist, METRO_HALF);
+        continue;
+      }
       let dir = leg.s1 >= leg.s0 ? 1 : -1;
       // An der Endhaltestelle: nach kurzem Halt schon im Stand langsam für die Rückfahrt umdrehen
       const next = s.legs[(li + 1) % s.legs.length];

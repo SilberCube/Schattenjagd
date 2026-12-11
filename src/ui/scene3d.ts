@@ -17,7 +17,7 @@ import type { City3D } from './city3d';
 import { skyAt } from './daytime';
 import { TRANSPORT_HEX, playerColor } from './theme';
 import { Mist } from './mist3d';
-import { Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt, poseTram } from './vehicles3d';
+import { METRO_HALF, Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt, poseTrain, poseTram } from './vehicles3d';
 import type { RideKind } from './vehicles3d';
 import { heightOf } from './terrain3d';
 import { CityLife } from './life3d';
@@ -1385,6 +1385,9 @@ export class Scene3D {
         const v = piece.rides[w.kind];
         if (v && w.kind === 'tram' && poseTram(v, w.pts, w.cum, s, now, piece.group.position)) {
           // Tram: Lage aus den Drehgestellen (siehe poseTram)
+        } else if (v && w.kind === 'metro') {
+          // Metro: wie ein Zug auf der Strecke, ohne Nachziehen und ohne Wenden
+          poseTrain(v, w.pts, w.cum, s, METRO_HALF, piece.group.position);
         } else if (v) {
           // Richtung voraus geglättet und gedämpft nachgezogen: kein Ruck an Knicken
           const look = w.kind === 'metro' ? 12 : w.kind === 'seilbahn' ? 4 : 9;
