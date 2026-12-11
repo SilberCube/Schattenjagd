@@ -472,6 +472,109 @@ def boje(name, col):
     return P.finish()
 
 
+def _rbox(P, cx, cy, w, d, z0, z1, ang, col, k=1.0):
+    """Gedrehter Quader (alle Seiten, Deckel) – für lose gestapelte Kisten."""
+    ca, sa = math.cos(ang), math.sin(ang)
+    pts = [(cx + ca * x - sa * y, cy + sa * x + ca * y) for (x, y) in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))]
+    for i in range(4):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % 4]
+        P.face([(x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1)], col, k * (0.82 + 0.1 * (i % 2)))
+    P.face([(x, y, z1) for (x, y) in pts], col, k * 1.08)
+
+
+def _kiste(P, cx, cy, z0, ang, col, s=2.3):
+    """Holzkiste mit dunklen Kanten-Latten (Latten als etwas dunklere, schmale Bänder)."""
+    _rbox(P, cx, cy, s, s, z0, z0 + s * 0.85, ang, col)
+    # Querlatte oben und Bänder an zwei Seiten
+    _rbox(P, cx, cy, s * 1.02, s * 0.18, z0 + s * 0.85, z0 + s * 0.88, ang, '#6b4a2c')
+    _rbox(P, cx, cy, s * 1.03, s * 1.03, z0 + s * 0.38, z0 + s * 0.47, ang, '#7a5634', 0.9)
+
+
+def _fass(P, cx, cy, z0, col, r=0.95, h=2.7, lying=False, ang=0.0):
+    """Holzfass mit Bauch und zwei Eisenreifen (stehend oder liegend entlang ang)."""
+    n = 8
+    prof = [(0.0, r * 0.86), (0.18, r * 0.97), (0.5, r), (0.82, r * 0.97), (1.0, r * 0.86)]
+    hoops = (0.16, 0.84)
+
+    def pt(t, rr, a):
+        u, v = rr * math.cos(a), rr * math.sin(a)
+        if not lying:
+            return (cx + u, cy + v, z0 + t * h)
+        # liegend: Achse entlang ang, Mitte auf Höhe r
+        ax = (math.cos(ang), math.sin(ang))
+        s = (t - 0.5) * h
+        return (cx + ax[0] * s - ax[1] * u, cy + ax[1] * s + ax[0] * u, z0 + r + v)
+    for j in range(len(prof) - 1):
+        (t0, r0), (t1, r1) = prof[j], prof[j + 1]
+        for i in range(n):
+            a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            P.face([pt(t0, r0, a0), pt(t0, r0, a1), pt(t1, r1, a1), pt(t1, r1, a0)], col, 0.8 + 0.2 * (i % 2))
+    for t in (0.0, 1.0):
+        P.face([pt(t, r * 0.86, 2 * math.pi * i / n) for i in range(n)], '#8a6440', 1.0)
+    # Reifen: leicht dickere dunkle Ringe
+    for t in hoops:
+        rr = r * 0.99 + 0.04
+        for i in range(n):
+            a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            P.face([pt(t - 0.035, rr, a0), pt(t - 0.035, rr, a1), pt(t + 0.035, rr, a1), pt(t + 0.035, rr, a0)], IRON, 0.9)
+
+
+def kistenstapel():
+    """Kistenstapel am Kai auf einer Palette: vier Kisten unten, zwei oben, eine schief."""
+    P = Part('kistenstapel')
+    P.box(-2.7, 2.7, -2.7, 2.7, 0, 0.45, '#9c7d58', skip_back=False)
+    cols = [CRATE, '#b58a56', '#9a7046', CRATE]
+    for k, (x, y) in enumerate(((-1.25, -1.25), (1.25, -1.25), (-1.25, 1.25), (1.25, 1.25))):
+        _kiste(P, x, y, 0.45, 0.03 * (k - 1.5), cols[k])
+    _kiste(P, -1.2, 0.0, 0.45 + 1.96, 0.12, '#b58a56')
+    _kiste(P, 1.3, 0.4, 0.45 + 1.96, -0.35, CRATE)
+    # Fischkiste aus Kunststoff obenauf
+    _rbox(P, 1.2, -1.4, 1.8, 1.2, 2.41, 3.0, 0.2, '#3f74b8')
+    return P.finish()
+
+
+def faesser():
+    """Drei stehende Fässer und eins liegend davor."""
+    P = Part('faesser')
+    _fass(P, -1.1, 0.6, 0, '#8d6237')
+    _fass(P, 1.0, 0.8, 0, '#7f5832')
+    _fass(P, 0.1, 2.5, 0, '#946a3c')
+    _fass(P, 0.3, -1.8, 0, '#86603a', lying=True, ang=0.25)
+    return P.finish()
+
+
+def netzhaufen():
+    """Fischernetz in einem flachen Haufen mit orangen Schwimmern, daneben zwei Fischkisten."""
+    P = Part('netzhaufen')
+    n = 9
+    rings = [(2.6, 0.0), (2.3, 0.45), (1.6, 0.9), (0.8, 1.15), (0.0, 1.25)]
+    for j in range(len(rings) - 1):
+        (r0, z0), (r1, z1) = rings[j], rings[j + 1]
+        for i in range(n):
+            a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            w0 = 1 + 0.18 * math.sin(i * 2.3)
+            w1 = 1 + 0.18 * math.sin((i + 1) * 2.3)
+            P.face([(r0 * w0 * math.cos(a0) * 1.3, r0 * w0 * math.sin(a0), z0), (r0 * w1 * math.cos(a1) * 1.3, r0 * w1 * math.sin(a1), z0),
+                    (r1 * w1 * math.cos(a1) * 1.3, r1 * w1 * math.sin(a1), z1), (r1 * w0 * math.cos(a0) * 1.3, r1 * w0 * math.sin(a0), z1)],
+                   '#4f5f4a' if (i + j) % 3 else '#5d6a4c', 0.85 + 0.15 * ((i + j) % 2))
+    for i, (x, y) in enumerate(((-1.8, 0.6), (0.4, 1.2), (1.9, -0.3), (-0.6, -1.0), (0.9, 0.1))):
+        z = 0.5 + 0.5 * (1 - math.hypot(x / 3.4, y / 2.6))
+        P.box(x - 0.28, x + 0.28, y - 0.28, y + 0.28, z, z + 0.45, '#e8742c', skip_back=False)
+    _rbox(P, 4.2, -0.8, 2.0, 1.3, 0, 0.75, 0.15, '#3f74b8')
+    _rbox(P, 4.0, 0.7, 2.0, 1.3, 0, 0.75, -0.1, '#d9d4c8')
+    _rbox(P, 4.1, -0.1, 2.0, 1.3, 0.75, 1.5, 0.05, '#3f74b8')
+    return P.finish()
+
+
+def poller():
+    """Gusseiserner Festmachepoller mit Pilzkopf."""
+    P = Part('poller')
+    _octa(P, 0.55, 0, 0.25, IRON, 0.9)
+    _octa(P, 0.42, 0.25, 1.25, IRON, 1.0, r1=0.36)
+    _octa(P, 0.62, 1.25, 1.45, IRON, 1.1)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -498,6 +601,10 @@ BUILDERS = [
     fahrleitungsmast,
     lambda: boje('boje_rot', '#c8372d'),
     lambda: boje('boje_gruen', '#2f8a4a'),
+    kistenstapel,
+    faesser,
+    netzhaufen,
+    poller,
 ]
 
 if __name__ == '__main__':

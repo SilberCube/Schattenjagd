@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { geoOf, inShape, inWaterOf, shapeBounds, shapeCenter } from '../game';
+import { distToPolyline, geoOf, inShape, inWaterOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import type { CityBox, CityTree } from './cityGenerator';
 
@@ -157,6 +157,134 @@ function containers(map: GameMap, boxes: CityBox[]): { spots: Spot[]; replaced: 
     }
   }
   return { spots, replaced };
+}
+
+const QUAY_GOODS = ['kistenstapel', 'faesser', 'netzhaufen'];
+
+/**
+ * Hafenleben am Kai: Kistenstapel, Fässer und Netzhaufen in lockeren Gruppen an der Uferkante,
+ * dazwischen Festmachepoller – in Hafen-/Kanalvierteln (fließend nach districtAt), im Containerhafen
+ * und rund um Fischerhäfen. Nur auf ebenem Land dicht am Wasser, nicht auf Straßen, an Feldern,
+ * in Häusern oder Wahrzeichen.
+ */
+export function quayside(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: CityTree[] = []): Spot[] {
+  const inTree = (x: number, y: number) => trees.some((t) => Math.abs(t.x - x) < 12 && Math.abs(t.y - y) < 12 && Math.hypot(t.x - x, t.y - y) < t.r + 3.5);
+  const geo = geoOf(map);
+  // Wasser inkl. der gemauerten Kanäle (Wasserband 9,5 breit wie im Stadtplan)
+  const wet = (p: [number, number], pad = 0) => inWaterOf(geo, p, pad) || geo.canals.some((c) => distToPolyline(p, c) < 4.75 + pad);
+  const harbors = geo.zones.filter((z) => z.kind === 'hafen');
+  const fishing = geo.zones.filter((z) => z.kind === 'fischerhafen');
+  const atPort = (x: number, y: number) =>
+    harbors.some((z) => inShape([x, y], z.shape, 12)) || fishing.some((z) => inShape([x, y], z.shape, 40));
+  const inArea = (x: number, y: number) =>
+    harbors.some((z) => inShape([x, y], z.shape, 12)) ||
+    fishing.some((z) => inShape([x, y], z.shape, 40) && !inShape([x, y], z.shape, 2)) ||
+    (isFlat(hf) && geo.districtAt([x, y]).style === 'kanal');
+  const road: [number, number][] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
+    const n = Math.max(4, Math.ceil(len / 3));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push([p.x, p.y]);
+    }
+  }
+  const near = (pts: [number, number][], x: number, y: number, r: number) =>
+    pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
+  // Straßenpunkte in 12er-Fächern (Abfragen bis Radius 12 schauen nur in die 3 × 3 Nachbarfächer)
+  const roadBins = new Map<number, [number, number][]>();
+  for (const p of road) {
+    const k = Math.floor(p[0] / 12) * 4096 + Math.floor(p[1] / 12);
+    const list = roadBins.get(k);
+    if (list) list.push(p);
+    else roadBins.set(k, [p]);
+  }
+  const nearRoad = (x: number, y: number, r: number) => {
+    const i = Math.floor(x / 12);
+    const j = Math.floor(y / 12);
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      const list = roadBins.get((i + di) * 4096 + j + dj);
+      if (list && near(list, x, y, r)) return true;
+    }
+    return false;
+  };
+  const nodes: [number, number][] = map.nodes.map((n) => [n.x, n.y]);
+  const marks = landmarkClears(map);
+  const inMark = (x: number, y: number) => marks.some(([x0, y0, x1, y1]) => x > x0 - 3 && x < x1 + 3 && y > y0 - 3 && y < y1 + 3);
+  const inHouse = (x: number, y: number, m: number) =>
+    boxes.some((b) => Math.abs(b.cx - x) < 30 && Math.abs(b.cy - y) < 30 && Math.hypot(b.cx - x, b.cy - y) < Math.max(b.w, b.d) / 2 + m);
+  const level = (x: number, y: number) => Math.abs(hf(x + 3, y) - hf(x - 3, y)) + Math.abs(hf(x, y + 3) - hf(x, y - 3)) < 0.8;
+  // Richtung zum Wasser (Mittel der Richtungen, in denen binnen 7 Wasser liegt)
+  const toWater = (x: number, y: number): [number, number] | null => {
+    let wx = 0;
+    let wy = 0;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      if (wet([x + Math.cos(a) * 7, y + Math.sin(a) * 7])) {
+        wx += Math.cos(a);
+        wy += Math.sin(a);
+      }
+    }
+    const l = Math.hypot(wx, wy);
+    return l > 0.5 ? [wx / l, wy / l] : null;
+  };
+  const b = { minX: 0, minY: 0, maxX: geo.width, maxY: geo.height };
+  const out: Spot[] = [];
+  const groups: [number, number][] = [];
+  const bollards: [number, number][] = [];
+  const cells = new Map<number, boolean>();
+  const shoreCell = (x: number, y: number) => {
+    const i = Math.floor(x / 12);
+    const j = Math.floor(y / 12);
+    const key = i * 4096 + j;
+    let v = cells.get(key);
+    if (v === undefined) {
+      const cx = i * 12 + 6;
+      const cy = j * 12 + 6;
+      // Zellmitte höchstens 5 + halbe Diagonale (8,5) vom Wasser, aber nicht tief im Wasser
+      v = wet([cx, cy], 14) && !wet([cx, cy], -9) && (inArea(cx, cy) || inArea(cx - 6, cy - 6) || inArea(cx + 6, cy + 6) || inArea(cx - 6, cy + 6) || inArea(cx + 6, cy - 6));
+      cells.set(key, v);
+    }
+    return v;
+  };
+  // nicht am Kartenrand (Diorama-Schnittkante)
+  for (let x = b.minX + 18; x <= b.maxX - 18; x += 3) {
+    for (let y = b.minY + 18; y <= b.maxY - 18; y += 3) {
+      // grobes Vorraster (12er-Zellen): nur Zellen nahe am Ufer genauer ansehen
+      if (!shoreCell(x, y)) continue;
+      // Land, aber Wasser binnen 5 (Uferstreifen)
+      if (!inArea(x, y)) continue;
+      if (wet([x, y], 1) || !wet([x, y], 5)) continue;
+      if (near(nodes, x, y, 14) || nearRoad(x, y, 9) || inMark(x, y) || !level(x, y)) continue;
+      const w = toWater(x, y);
+      if (!w) continue;
+      // Waren etwas vom Wasser weg, Poller direkt an der Kante
+      const gx = x - w[0] * 3.5;
+      const gy = y - w[1] * 3.5;
+      if (!near(groups, gx, gy, 26) && !nearRoad(gx, gy, 10) && !inHouse(gx, gy, 6) && !inTree(gx, gy) && !near(nodes, gx, gy, 14)) {
+        groups.push([gx, gy]);
+        // Netzhaufen nur an Hafenbecken, nicht am Stadtkanal
+        const pool = atPort(gx, gy) ? QUAY_GOODS : QUAY_GOODS.slice(0, 2);
+        const kind = pool[Math.floor(hash(gx, gy, 51) * pool.length)];
+        // Längsseite parallel zur Kante, leicht verdreht
+        out.push({ kind, x: gx, y: gy, rot: Math.atan2(w[0], w[1]) + (hash(gx, gy, 53) - 0.5) * 0.6 });
+        // manchmal ein zweites Stück daneben
+        if (hash(gx, gy, 55) < 0.45) {
+          const sx = gx + w[1] * 6.5;
+          const sy = gy - w[0] * 6.5;
+          if (!nearRoad(sx, sy, 10) && !inHouse(sx, sy, 6) && !inTree(sx, sy) && !wet([sx, sy], 2) && !near(nodes, sx, sy, 14))
+            out.push({ kind: pool[Math.floor(hash(sx, sy, 57) * pool.length)], x: sx, y: sy, rot: Math.atan2(w[0], w[1]) + (hash(sx, sy, 59) - 0.5) * 0.8 });
+        }
+      }
+      const px = x + w[0] * 0.5;
+      const py = y + w[1] * 0.5;
+      if (!near(bollards, px, py, 13) && !near(groups, px, py, 6) && !inHouse(px, py, 1) && !wet([px, py], 0.3)) {
+        bollards.push([px, py]);
+        out.push({ kind: 'poller', x: px, y: py, rot: 0 });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -662,6 +790,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   const cat = catenary(map, hf);
   spots.push(...cat.spots);
   spots.push(...buoys(map));
+  spots.push(...quayside(map, boxes, hf, trees));
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });

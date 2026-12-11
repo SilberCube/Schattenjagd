@@ -191,35 +191,37 @@ export function pavilions(map: GameMap): { x: number; y: number; rot: number }[]
   for (const z of parks) {
     const [cx, cy] = shapeCenter(z.shape);
     const b = shapeBounds(z.shape);
-    let best: { x: number; y: number; d: number; rx: number; ry: number } | null = null;
-    for (let x = b.minX; x <= b.maxX; x += 4) {
-      for (let y = b.minY; y <= b.maxY; y += 4) {
-        // ganz innen (Sockel + Beete + Laternen ~ Radius 18)
-        if (!inShape([x, y], z.shape) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !inShape([x + Math.cos(k * 0.785) * 22, y + Math.sin(k * 0.785) * 22], z.shape))) continue;
-        if (map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 32)) continue;
-        if (inWaterOf(geo, [x, y], 26)) continue;
-        if (z.id === 'stadtpark') {
-          if (((x - PARK_LAKE.cx) / (PARK_LAKE.rx + 26)) ** 2 + ((y - PARK_LAKE.cy) / (PARK_LAKE.ry + 26)) ** 2 < 1) continue;
-          if (Math.hypot(x - 690, y - 132) < 40) continue;
-        }
-        let near = Infinity;
-        let rx = 0;
-        let ry = 0;
-        for (const [px, py] of road) {
-          const d = Math.hypot(px - x, py - y);
-          if (d < near) {
-            near = d;
-            rx = px;
-            ry = py;
-          }
-        }
-        if (near < 24) continue;
-        if (lines.some(([px, py]) => Math.abs(px - x) < 28 && Math.abs(py - y) < 28 && Math.hypot(px - x, py - y) < 28)) continue;
-        const d = Math.hypot(x - cx, y - cy);
-        if (!best || d < best.d) best = { x, y, d, rx, ry };
+    // Kandidaten nach Abstand zur Parkmitte; der erste, der alle Prüfungen besteht, gewinnt
+    const cand: [number, number, number][] = [];
+    for (let x = b.minX; x <= b.maxX; x += 4) for (let y = b.minY; y <= b.maxY; y += 4) cand.push([x, y, Math.hypot(x - cx, y - cy)]);
+    cand.sort((p, q) => p[2] - q[2]);
+    const close = (pts: [number, number][], x: number, y: number, r: number) =>
+      pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
+    for (const [x, y] of cand) {
+      // ganz innen (Sockel + Beete + Laternen ~ Radius 18)
+      if (!inShape([x, y], z.shape) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !inShape([x + Math.cos(k * 0.785) * 22, y + Math.sin(k * 0.785) * 22], z.shape))) continue;
+      if (map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 32)) continue;
+      if (z.id === 'stadtpark') {
+        if (((x - PARK_LAKE.cx) / (PARK_LAKE.rx + 26)) ** 2 + ((y - PARK_LAKE.cy) / (PARK_LAKE.ry + 26)) ** 2 < 1) continue;
+        if (Math.hypot(x - 690, y - 132) < 40) continue;
       }
+      if (close(road, x, y, 24) || close(lines, x, y, 28)) continue;
+      if (inWaterOf(geo, [x, y], 26)) continue;
+      // Treppe zur nächsten Straße
+      let near = Infinity;
+      let rx = x;
+      let ry = y + 1;
+      for (const [px, py] of road) {
+        const d = Math.hypot(px - x, py - y);
+        if (d < near) {
+          near = d;
+          rx = px;
+          ry = py;
+        }
+      }
+      out.push({ x, y, rot: Math.atan2(rx - x, ry - y) });
+      break;
     }
-    if (best) out.push({ x: best.x, y: best.y, rot: Math.atan2(best.rx - best.x, best.ry - best.y) });
   }
   pavilionCache.set(map, out);
   return out;
