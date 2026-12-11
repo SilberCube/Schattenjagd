@@ -1047,14 +1047,18 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
   const ship = (x: number, y: number) =>
     `<g transform="translate(${f(x)} ${f(y)}) rotate(-90)"><path d="M-30 -7 L22 -7 Q32 0 22 7 L-30 7 Z" fill="#c24a3b" stroke="#7d2a20" stroke-width="0.8"/>` +
     `<rect x="-26" y="-5" width="30" height="10" fill="#2e86c1"/><rect x="-22" y="-5" width="8" height="10" fill="#27ae60"/><rect x="6" y="-4.5" width="9" height="9" fill="#f4f1ea"/></g>`;
-  if (geo.id === 'nebelhafen') out.push(boat(1440, 300, -20), boat(1465, 420, 10), boat(1440, 700, -5), boat(1470, 830, 15, 0.8), boat(1450, 120, 0, 0.9));
-  if (scenery) out.push(...scenery.over(sctx));
-  if (geo.id === 'nebelhafen') out.push(ship(1388, 900));
+  // Im 3D-Bodenbild keine gezeichneten Boote: dort lägen sie als flache „Inseln“ im Wasser (3D hat eigene
+  // Boote). Der Zufall (rng) läuft trotzdem gleich weiter.
+  const boats: string[] = [];
+  if (geo.id === 'nebelhafen') boats.push(boat(1440, 300, -20), boat(1465, 420, 10), boat(1440, 700, -5), boat(1470, 830, 15, 0.8), boat(1450, 120, 0, 0.9));
+  if (scenery) boats.push(...scenery.over(sctx));
+  if (geo.id === 'nebelhafen') boats.push(ship(1388, 900));
   for (const x of geo.id === 'nebelhafen' ? [180, 470, 760, 1180] : []) {
     const off = rng() < 0.5 ? -9 : 9;
     if (roadPolys.some((r) => r.bridge && r.pts.some((p) => Math.abs(p[0] - x) < 26))) continue;
-    out.push(barge(x, riverCenterY(x) + off, Math.atan(Math.cos(x / 190) * 42 / 190) * 57));
+    boats.push(barge(x, riverCenterY(x) + off, Math.atan(Math.cos(x / 190) * 42 / 190) * 57));
   }
+  if (!opts.ground) out.push(...boats);
 
   out.push('</svg>');
   return out.join('');

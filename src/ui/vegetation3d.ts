@@ -13,7 +13,7 @@ import type { GameMap } from '../game';
 import type { CityBox, CityLawn, CityTree } from './cityGenerator';
 import { loadShapes } from './glbShapes';
 import { moorWalk } from './props3d';
-import { PARK_JETTY } from './landmarks3d';
+import { PARK_JETTY, landmarkClears } from './landmarks3d';
 import { CARD_KINDS, cardMaterials, cardTrees } from './treeCards';
 import type { HeightFn } from './terrain3d';
 import { at, roadCurves, tangentAt } from './transitGeometry';
@@ -442,6 +442,7 @@ function addShoreStones(map: GameMap, boxes: CityBox[], roads: PointGrid, rocks:
   const geo = geoOf(map);
   const houses = new PointGrid(20);
   for (const b of boxes) houses.add(b.cx, b.cy, Math.max(b.w, b.d) * 0.55);
+  const marks = landmarkClears(map);
   const busy = geo.zones.filter((z) => ['hafen', 'fischerhafen', 'strandbad', 'leuchtturm', 'markt'].includes(z.kind));
   const ferries = new PointGrid(20);
   for (const e of map.edges) if (e.transport === 'faehre') for (const p of resample(ferryRoute(map, e).water, 4)) ferries.add(p.x, p.y);
@@ -455,7 +456,8 @@ function addShoreStones(map: GameMap, boxes: CityBox[], roads: PointGrid, rocks:
       // im Wasser höchstens 5 vom Ufer, oder an Land höchstens 1,5 vom Wasser
       if (!inWaterOf(geo, [px, py], 1.5) || inWaterOf(geo, [px, py], -5)) continue;
       if (busy.some((z) => inShape([px, py], z.shape, 30))) continue;
-      if (geo.districtAt([px, py]).style === 'kanal' && geo.id === 'nebelhafen') continue;
+      if (geo.id === 'nebelhafen' && ['kanal', 'industrie'].includes(geo.districtAt([px, py]).style)) continue;
+      if (marks.some(([x0, y0, x1, y1]) => px > x0 - 15 && px < x1 + 15 && py > y0 - 15 && py < y1 + 15)) continue;
       if (Math.hypot(px - PARK_JETTY.x, py - PARK_JETTY.y - 10) < 26) continue;
       if (houses.near(px, py, 12) || roads.near(px, py, ROAD_CLEAR + 5) || ferries.near(px, py, 12)) continue;
       if (map.nodes.some((n) => Math.abs(n.x - px) < 12 && Math.abs(n.y - py) < 12)) continue;
