@@ -5,6 +5,10 @@ import '@fontsource/im-fell-english/latin-400.css';
 import '@fontsource/im-fell-english/latin-400-italic.css';
 import '@fontsource/special-elite/latin-400.css';
 import './styles.css';
+import { applyUiVariant, loadUiVariant } from './ui/uiVariant';
+
+// Gestaltungsvariante gleich setzen, damit nichts umspringt
+applyUiVariant(loadUiVariant());
 
 // Offline-Fähigkeit: nur im fertigen Build (im Entwicklungsserver würde der Cache stören).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

@@ -716,3 +716,230 @@ button:disabled { opacity: 0.45; cursor: default; }
 .polaroid figcaption small { font-size: 13px; color: #6b6158; }
 .polaroid-wrap .overlay-buttons { justify-content: center; }
 .polaroid-wrap .ghost-btn { background: var(--paper-3); }
+
+/* =====================================================================================
+   Gestaltungsvarianten (data-ui am <html>): A aufgeschlagene Akte, B Schreibtisch, C Dossier.
+   Gemeinsam: weichere Ecken überall, Startseite quer und ohne Scrollen.
+   ===================================================================================== */
+.setup-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.setup-foot .editor-link { margin: 6px 0 0; padding-left: 0; }
+.ui-switch { display: inline-flex; align-items: center; gap: 4px; font-family: var(--f-type); font-size: 12px; color: var(--ink-soft); }
+.ui-switch span { margin-right: 4px; }
+.ui-switch button { min-width: 34px; height: 30px; padding: 0 8px; background: transparent; border: 1px solid var(--rule); font-family: var(--f-type); font-size: 13px; }
+.ui-switch button.active { background: var(--ink); border-color: var(--ink); color: var(--paper-3); }
+.v-klassisch .sheet-left, .v-klassisch .sheet-right { display: contents; }
+.v-klassisch .setup-foot { flex-direction: column; }
+.v-klassisch .setup-foot .editor-link { margin: 10px auto 0; }
+
+/* Kartenfotos */
+.map-photo { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #3a2a1f; }
+.map-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+.map-tile {
+  position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px 6px 8px; text-align: left; min-width: 0;
+  background: #fbf6ea; border: 1px solid var(--rule); color: var(--ink);
+  box-shadow: 0 2px 6px #0002; transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.map-tile .map-photo { filter: saturate(0.7) sepia(0.25); transition: filter 0.25s ease; }
+.map-tile.active { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink), 0 8px 18px #0004; }
+.map-tile.active .map-photo { filter: none; }
+.map-tile-name { display: flex; align-items: center; gap: 6px; font-family: var(--f-head); font-size: 18px; line-height: 1.1; padding: 2px 2px 0; }
+.map-tile-blurb { font-family: var(--f-type); font-size: 11px; line-height: 1.3; color: var(--ink-soft); padding: 0 2px; }
+
+/* ---------- gemeinsame weiche Formen in den neuen Varianten ---------- */
+[data-ui='a'], [data-ui='b'], [data-ui='c'] { --r: 12px; --r-s: 8px; }
+[data-ui='c'] { --r: 18px; --r-s: 11px; }
+:is([data-ui='a'], [data-ui='b'], [data-ui='c']) :is(.primary, .ghost-btn, .tool-chip, .ability-btn, .zoom-controls button, .role-card, .resume-card, .turn-card, .slot, .overlay-card, .join-row input, .ability-card, .map-tile) { border-radius: var(--r-s); }
+:is([data-ui='a'], [data-ui='b'], [data-ui='c']) :is(.chip, .ui-switch button) { border-radius: 999px; }
+:is([data-ui='a'], [data-ui='b'], [data-ui='c']) .chip:not(.wide) { width: 40px; height: 40px; }
+:is([data-ui='a'], [data-ui='b'], [data-ui='c']) .map-photo { border-radius: calc(var(--r-s) - 3px); }
+:is([data-ui='a'], [data-ui='b'], [data-ui='c']) .overlay-card { border-radius: var(--r); }
+:is([data-ui='a'], [data-ui='b'], [data-ui='c']) .resume-card { border-left-width: 1px; box-shadow: inset 5px 0 0 var(--blut), 0 3px 8px #0002; }
+:is([data-ui='a'], [data-ui='b'], [data-ui='c']) .turn-card { border-left-width: 1px; box-shadow: inset 5px 0 0 var(--ink), 0 2px 6px #0001; }
+/* Reiter als Schiebeschalter statt eckiger Karteireiter */
+:is(.v-a, .v-b, .v-c) .mode-tabs { border: none; background: #2a201814; padding: 4px; border-radius: 999px; gap: 4px; margin: 0 0 12px; }
+:is(.v-a, .v-b, .v-c) .mode-tabs .tool-chip { border: none; border-radius: 999px; margin: 0; padding: 9px; transition: background 0.2s ease, color 0.2s ease; }
+:is(.v-a, .v-b, .v-c) .mode-tabs .tool-chip.active { background: var(--ink); color: var(--paper-3); }
+
+/* ---------- Startseite quer ohne Scrollen (A, B, C) ---------- */
+:is(.v-a, .v-b, .v-c).setup { padding: 14px; overflow: hidden; scrollbar-gutter: auto; }
+:is(.v-a, .v-b, .v-c) .setup-card::before { display: none; }
+:is(.v-a, .v-b, .v-c) .setup-card h1 { font-size: 40px; }
+:is(.v-a, .v-b, .v-c) .logo-mark { width: 46px; height: 46px; }
+:is(.v-a, .v-b, .v-c) .subtitle { margin: 4px 0 12px; font-size: 16px; }
+:is(.v-a, .v-b, .v-c) .map-choice { margin: 10px 0 2px; }
+:is(.v-a, .v-b, .v-c) .map-choice-label, :is(.v-a, .v-b, .v-c) .count-row > span { font-size: 18px; }
+:is(.v-a, .v-b, .v-c) .count-row { margin: 10px 0 4px; gap: 6px; }
+:is(.v-a, .v-b, .v-c) .field { margin: 4px 0; gap: 10px; }
+:is(.v-a, .v-b, .v-c) .field input { font-size: 17px; padding: 7px 4px 5px; }
+:is(.v-a, .v-b, .v-c) .grp-dets .field-label { width: 16px; }
+:is(.v-a, .v-b, .v-c) .grp-dets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; align-items: start; }
+:is(.v-a, .v-b, .v-c) .role-row .role-badge { margin-left: 28px; width: calc(100% - 28px); }
+:is(.v-a, .v-b, .v-c) .role-cards { grid-template-columns: 1fr 1fr; }
+:is(.v-a, .v-b, .v-c) .primary.big, :is(.v-a, .v-b, .v-c) .ghost-btn.big { padding: 14px; font-size: 18px; margin-top: 8px; }
+:is(.v-a, .v-b, .v-c) .hint { margin-top: 6px; font-size: 13px; }
+:is(.v-a, .v-b, .v-c) .resume-card { margin: 0 0 8px; padding: 9px 12px; }
+:is(.v-a, .v-b, .v-c) .small-group-note { margin: 2px 0 4px; }
+:is(.v-a, .v-b, .v-c) .ability-help { margin: 2px 0 4px; }
+:is(.v-a, .v-b, .v-c) .sheet-left, :is(.v-a, .v-b, .v-c) .sheet-right { min-width: 0; min-height: 0; }
+/* Notfalls (Rollenkarten offen, kleiner Bildschirm) scrollt nur die Formularspalte, nie die Seite */
+:is(.v-a, .v-c) .sheet-right { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 4px; }
+
+/* ===== A: aufgeschlagene Akte (zwei Seiten nebeneinander) ===== */
+.v-a .setup-card {
+  width: min(1180px, 100%); max-height: calc(100vh - 28px); padding: 0; display: grid; grid-template-columns: 1.2fr 1fr;
+  border-radius: var(--r); background: var(--manila); overflow: hidden;
+  box-shadow: 0 1px 0 #f3dca8 inset, 0 28px 60px #000b, 0 3px 0 var(--manila-2);
+}
+.v-a .sheet-left { position: relative; padding: 22px 26px 18px; background: radial-gradient(circle at 20% 0%, #e7cb90, transparent 60%), var(--manila); }
+/* Falz in der Mitte */
+.v-a .sheet-left::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 18px; background: linear-gradient(90deg, transparent, #0000001f); }
+.v-a .sheet-right { padding: 20px 26px 14px; background: var(--paper-bg); box-shadow: inset 10px 0 14px -10px #0005; display: flex; flex-direction: column; }
+.v-a .sheet-right .mode-panels { flex: 1; }
+.v-a .setup-card .stamp.cover { right: 22px; top: 20px; }
+.v-a .map-tile:nth-child(odd).active { transform: rotate(-1.2deg); }
+.v-a .map-tile:nth-child(even).active { transform: rotate(1deg); }
+/* Büroklammer am gewählten Foto */
+.v-a .map-tile.active::before {
+  content: ''; position: absolute; top: -9px; left: 18px; width: 12px; height: 34px; z-index: 2;
+  border: 2.5px solid #8d8f93; border-radius: 7px; box-shadow: 1px 1px 0 #0003;
+}
+.v-a .grp-start { margin-top: auto; }
+
+/* ===== B: Schreibtisch – Titel und Polaroids oben, Einsatzbogen darunter ===== */
+.v-b.setup { align-items: stretch; }
+.setup-desk { position: relative; z-index: 1; width: min(1200px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.v-b .desk-top { display: grid; grid-template-columns: 330px 1fr; gap: 22px; align-items: center; }
+.v-b .setup-head {
+  position: relative; padding: 18px 20px 14px; border-radius: var(--r); background: radial-gradient(circle at 20% 0%, #e7cb90, transparent 60%), var(--manila);
+  box-shadow: 0 1px 0 #f3dca8 inset, 0 18px 40px #000a;
+}
+.v-b .setup-head .stamp.cover { position: absolute; right: 14px; top: 12px; font-size: 12px; }
+.v-b .setup-head .subtitle { margin-bottom: 0; }
+.v-b .map-polaroids { margin: 0; }
+.v-b .map-polaroids > .map-choice-label { display: none; }
+.v-b .map-polaroids .map-tiles { gap: 18px; margin: 0; }
+.v-b .map-polaroids .map-tile { padding: 8px 8px 10px; background: #f7f3ea; border: none; box-shadow: 0 10px 24px #0008; }
+.v-b .map-polaroids .map-tile.active { box-shadow: 0 0 0 3px var(--blut), 0 14px 30px #000a; transform: translateY(-4px); }
+.v-b .map-polaroids .map-tile:not(.active) { opacity: 0.86; }
+.v-b .map-polaroids .map-tile-name { justify-content: center; font-size: 19px; }
+.v-b .map-polaroids .map-tile-blurb { text-align: center; }
+.v-b .setup-card {
+  width: 100%; padding: 16px 22px 14px; display: grid; grid-template-columns: 230px 1fr; gap: 24px;
+  border-radius: var(--r); background: var(--paper-bg); box-shadow: 0 22px 50px #000b;
+}
+.v-b .sheet-left { border-right: 1px dashed var(--rule); padding-right: 20px; }
+.v-b .sheet-left .mode-tabs { flex-direction: column; border-radius: var(--r-s); }
+.v-b .sheet-left .mode-tabs .tool-chip { border-radius: calc(var(--r-s) - 3px); }
+.v-b .view-choice .map-chips { flex-direction: column; align-items: stretch; }
+.v-b .lokal { display: grid; grid-template-columns: 1fr 1.25fr 1fr; grid-template-areas: 'resume resume resume' 'team dets abil' 'team dets start'; column-gap: 24px; align-items: start; }
+.v-b .grp-resume { grid-area: resume; }
+.v-b .grp-team { grid-area: team; }
+.v-b .grp-dets { grid-area: dets; grid-template-columns: 1fr; }
+.v-b .grp-abil { grid-area: abil; }
+.v-b .grp-abil .count-row { flex-wrap: wrap; margin-top: 4px; }
+.v-b .grp-abil .count-row > span { flex-basis: 100%; }
+.v-b .grp-start { grid-area: start; align-self: end; }
+.v-b .grp-team .count-row { flex-wrap: wrap; }
+.v-b .grp-team .count-row > span { flex-basis: 100%; }
+.v-b .setup-foot { padding: 0 6px; }
+.v-b .setup-foot .editor-link, .v-b .ui-switch, .v-b .ui-switch span { color: #e9dcc0; }
+.v-b .ui-switch button { border-color: #e9dcc066; }
+.v-b .ui-switch button.active { background: var(--paper-3); color: var(--ink); }
+
+/* ===== C: Dossier – großes Stadtfoto links, Einstellungen rechts ===== */
+.v-c .setup-card {
+  width: min(1200px, 100%); height: min(760px, calc(100vh - 28px)); padding: 0; display: grid; grid-template-columns: 1.25fr 1fr;
+  border-radius: var(--r); background: var(--paper-bg); overflow: hidden; box-shadow: 0 30px 70px #000c;
+}
+.v-c .sheet-left { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: #2a1d15; }
+.v-c .map-choice.map-hero { margin: 0; display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.v-c .map-hero > .map-choice-label { display: none; }
+.v-c .map-hero-frame { position: relative; flex: 1; min-height: 0; border-radius: calc(var(--r) - 6px); overflow: hidden; }
+.v-c .map-hero-frame .map-photo { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; opacity: 0; transition: opacity 0.4s ease; }
+.v-c .map-hero-frame .map-photo.shown { opacity: 1; }
+.v-c .map-hero-caption {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 18px 14px; display: flex; flex-direction: column; gap: 2px;
+  background: linear-gradient(transparent, #120b07d0); color: var(--paper-3);
+}
+.v-c .map-hero-caption strong { font-family: var(--f-head); font-weight: 400; font-size: 32px; line-height: 1; }
+.v-c .map-hero-caption span { font-family: var(--f-type); font-size: 13px; opacity: 0.9; }
+.v-c .map-hero .map-tiles { margin: 0; gap: 10px; }
+.v-c .map-hero .map-tile { flex-direction: row; align-items: center; gap: 8px; padding: 5px; background: #ffffff10; border: 1px solid #ffffff22; color: #eadcc0; box-shadow: none; }
+.v-c .map-hero .map-tile .map-photo { width: 54px; aspect-ratio: 1; flex: none; }
+.v-c .map-hero .map-tile-name { font-size: 16px; padding: 0; }
+.v-c .map-hero .map-tile-name .map-icon { display: none; }
+.v-c .map-hero .map-tile.active { background: var(--paper-3); color: var(--ink); border-color: var(--paper-3); box-shadow: none; }
+.v-c .sheet-left .view-choice { margin: 0; display: flex; align-items: center; gap: 12px; color: #eadcc0; }
+.v-c .sheet-left .view-choice .map-chips { margin: 0; }
+.v-c .sheet-left .view-choice .chip { border-color: #eadcc088; color: #eadcc0; height: 34px; }
+.v-c .sheet-left .view-choice .chip.active { background: var(--paper-3); color: var(--ink); border-color: var(--paper-3); }
+.v-c .sheet-left .view-choice .map-blurb { margin: 0; color: #eadcc0aa; font-size: 12px; }
+.v-c .sheet-left .view-choice .map-choice-label { font-size: 16px; }
+.v-c .sheet-right { padding: 18px 24px 12px; display: flex; flex-direction: column; }
+.v-c .sheet-right .mode-panels { flex: 1; }
+.v-c .setup-head { position: relative; }
+.v-c .setup-head .stamp.cover { right: 0; top: 2px; font-size: 12px; }
+.v-c .setup-head .file-no { font-size: 11px; }
+.v-c .setup-card h1 { font-size: 36px; }
+.v-c .grp-start { margin-top: auto; }
+.v-c .lokal { display: flex; flex-direction: column; min-height: 100%; }
+
+/* Hochkant oder schmal: alles untereinander, dann darf die Seite scrollen */
+@media (orientation: portrait), (max-width: 900px) {
+  :is(.v-a, .v-b, .v-c).setup { overflow: auto; align-items: flex-start; }
+  .v-a .setup-card, .v-c .setup-card { grid-template-columns: 1fr; max-height: none; height: auto; overflow: visible; }
+  :is(.v-a, .v-c) .sheet-right { overflow: visible; }
+  .v-c .map-hero-frame { flex: none; aspect-ratio: 3 / 2; }
+  .v-b .desk-top, .v-b .setup-card { grid-template-columns: 1fr; }
+  .v-b .lokal { grid-template-columns: 1fr; grid-template-areas: 'resume' 'team' 'dets' 'abil' 'start'; }
+  .v-b .sheet-left { border-right: none; padding-right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-tile, .map-tile .map-photo, .v-c .map-hero-frame .map-photo { transition: none; }
+}
+/* B: Feinschliff */
+.v-b.setup { align-items: center; }
+.v-b .setup-head .file-no { max-width: 58%; line-height: 1.35; }
+.v-b .setup-foot { align-self: stretch; }
+.v-b .setup-foot > * { background: #120b07a8; border-radius: 999px; padding: 4px 12px; }
+.v-b .setup-foot .editor-link { margin: 0; text-decoration-color: #e9dcc088; }
+/* A: Einsatzzettel unten auf der linken Seite */
+.v-a .sheet-left { display: flex; flex-direction: column; }
+.case-note {
+  margin-top: auto; align-self: flex-start; position: relative; display: flex; flex-direction: column; gap: 3px;
+  width: min(100%, 360px); padding: 14px 16px 12px; background: #fbf6ea; border-radius: var(--r-s, 4px); box-shadow: 0 6px 14px #0003;
+}
+/* Klebestreifen oben */
+.case-note::before { content: ''; position: absolute; top: -9px; left: 50%; width: 84px; height: 20px; margin-left: -42px; background: #f3e6c4b8; box-shadow: 0 1px 2px #0002; }
+.case-note-tag { font-family: var(--f-type); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--blut); }
+.case-note strong { font-family: var(--f-head); font-weight: 400; font-size: 24px; line-height: 1.1; }
+.case-note-blurb { font-family: var(--f-type); font-size: 12px; color: var(--ink-soft); }
+.case-note ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.case-note li { font-family: var(--f-type); font-size: 12px; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 999px; }
+/* A: feste Höhe (wie C), die linke Seite läuft nie über */
+.v-a .setup-card { height: min(740px, calc(100vh - 28px)); grid-template-rows: minmax(0, 1fr); }
+.v-a .sheet-left { overflow: hidden; }
+@media (max-height: 760px) {
+  .case-note ul { display: none; }
+  :is(.v-a, .v-b, .v-c) .subtitle { display: none; }
+}
+@media (max-height: 680px) {
+  .case-note { display: none; }
+}
+@media (orientation: portrait), (max-width: 900px) {
+  .v-a .setup-card { height: auto; }
+  .v-a .sheet-left { overflow: visible; }
+}
+/* B: bleibt im Bildschirm – notfalls scrollt nur das Formular */
+.v-b .setup-desk { max-height: 100%; }
+.v-b .setup-card { grid-template-columns: 200px minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.v-b .sheet-right { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.v-b .lokal { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
+@media (max-width: 1100px) {
+  .v-b .desk-top { grid-template-columns: 280px 1fr; gap: 14px; }
+  .v-b .setup-head h1 { font-size: 32px; }
+  .v-b .map-polaroids .map-tiles { gap: 12px; }
+  .v-b .map-polaroids .map-tile-blurb { display: none; }
+}
+.v-b .setup-head h1 { margin: 0; font-family: var(--f-head); font-weight: 400; font-size: 38px; line-height: 1; white-space: nowrap; }
+@media (max-width: 1100px) { .v-b .setup-head h1 { font-size: 30px; } .v-b .logo-mark { width: 38px; height: 38px; } }
