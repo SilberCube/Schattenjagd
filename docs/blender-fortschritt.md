@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-11 11:53
-Status: AKTIV
+Zuletzt aktiv: 2026-12-11 12:05
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -71,7 +71,7 @@ Status: AKTIV
 
 - [ ] Visuelle Ideen Runde 2 (Nutzer 2026-12-10: „Alle 10“; Tilt-Shift gibt es schon in src/ui/tiltshift3d.ts – nur prüfen/ggf. verfeinern, nicht neu bauen). Reihenfolge frei, jeweils mit shot.mjs prüfen, Tablet-Leistung beachten (teure Dinge an Qualitätsstufen koppeln):
   - [~] teils erledigt (3545014: Passanten mit Beinen/Armen/Mantel/Haaren und Schrittbewegung im Shader, Radfahrer mit echtem Rad, Fußgänger auf dem Gehweg; d257efd: plaudernde Grüppchen und pickende Tauben auf den Marktplätzen; offen ggf. Tauben vor Kloster/Kapellen) Leben in der Stadt: Fußgänger, Radfahrer und Möwen GIBT ES SCHON (src/ui/life3d.ts), aber sehr einfach (Körper+Kopf in einer Form). Aufgabe: bestehende Figuren in Blender besser modellieren (Beine/Arme, Kleidung, Mantel/Hut, Gehbewegung z. B. Beinschwung im Vertex-Shader; Radfahrer mit echtem Rad), nicht doppelt bauen. Zusätzlich: Gruppen, die auf Plätzen stehen, Tauben vor Kirchen. Günstig als Instanzen, nicht mit Spielfiguren verwechselbar
-  - [~] teils erledigt (835e688: alle Laubkarten wiegen sich im Rauch-Wind, Schatten mit; 4b17f2a: wehende Fahnen – src/ui/flags3d.ts, Burgen + Stadion, weitere per Placement.flags; offen: Wäscheleinen flattern, Fahnen an Rathaus/Bahnhof/Strandbad) Wind: Baumkronen, Reben, Schilf wiegen sich (Vertex-Shader), Fahnen und Wäscheleinen flattern
+  - [~] teils erledigt (835e688: alle Laubkarten wiegen sich im Rauch-Wind, Schatten mit; 4b17f2a: wehende Fahnen – src/ui/flags3d.ts, Burgen + Stadion, weitere per Placement.flags; 75f93c1: Rathausgiebel, Strandbad; offen: Wäscheleinen flattern, ggf. Bahnhof) Wind: Baumkronen, Reben, Schilf wiegen sich (Vertex-Shader), Fahnen und Wäscheleinen flattern
   - [ ] Jahreszeiten-Schalter (Herbstlaub, Schnee auf Dächern, Frühlingsblüte) über Atlas-Umfärbung – Einstellung, Standard bleibt Sommer
   - [ ] Plätze & Parks gestalten: Brunnen mit Wasserspiel, Bänke, Laternenreihen, Blumenbeete, Pavillon
   - [ ] Hafenleben: Kräne, Kisten am Kai, vertäute Fischerboote schaukeln, Bojen, Leuchtturm mit drehendem Lichtstrahl nachts (Boote nur auf Wasser!)
@@ -79,7 +79,7 @@ Status: AKTIV
   - [ ] Markisen, Blumenkästen, Ladenschilder im Erdgeschoss (Altstadt/Blockrand)
   - [ ] Tilt-Shift: vorhanden – prüfen, ob in der Übersicht stimmig, am Tablet abschaltbar
   - [ ] Ufer & Küste: Schaumkante an der Brandung, Kies/Felsen im Flachwasser, Stege, Sandbänke, fließender Übergang ins Wasser
-  - [~] Felsenburg lebendiger (Zinnen gab es, wehende Burgfahne 4b17f2a, Kühe 61241e9/47850ba erledigt; offen: Serpentinen mit Trockenmauern, Wasserfall in der Klamm): Zinnen und Fahnen an der Burg, Serpentinen mit Trockenmauern, Wasserfall in der Klamm, Weidetiere auf Almwiesen
+  - [x] Felsenburg lebendiger (Zinnen gab es, wehende Burgfahne 4b17f2a, Kühe 61241e9/47850ba, Kaskaden in der Klamm 0f17b9e, Trockenmauern an steilen Straßen 041f63b – auch Nebelinsel – erledigt): Zinnen und Fahnen an der Burg, Serpentinen mit Trockenmauern, Wasserfall in der Klamm, Weidetiere auf Almwiesen
 
 - [ ] GANZ ZULETZT (Nutzerwunsch 2026-12-10, erst wenn alles andere erledigt ist): 2D-Karten (Stadtplan) an die fertigen 3D-Karten angleichen (Viertelcharakter, Weinberge, Gewässer, Wahrzeichen usw.). Felder, Kanten und Spiellogik NICHT ändern. Bis dahin gilt: kleine 3D-Änderungen, die im Stadtplan sichtbar anders sein müssten (z. B. Weinberge statt Wald), im Stadtplan direkt mit anpassen.
 
@@ -98,6 +98,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
 
 ## Protokoll
+- 2026-12-11 12:07 (geplanter Auftrag, Sitzung ab 11:37, Ende): Nach dem Zwischenstand noch: Fahnen auf dem Rathaus-Treppengiebel (nur von Norden/Osten gut zu sehen, Dom verdeckt) und am Strandbad (Blender-Modell neu gebaut: Fahne hat jetzt Material „fahne“, wird per hide ausgeblendet) – 75f93c1. Kaskaden in der Klamm (src/ui/cascades3d.ts: steile Strecke y≈250–420 automatisch aus dem Gefälle, Felsstufen mit Lücke, Gischtband im Shader, ~55 Felsen; 0f17b9e, vorher-klamm.jpg, nachher-kaskaden*.jpg). Trockenmauern an steilen Straßen (src/ui/drywalls3d.ts: Talseite ab Quergefälle 0,26, nicht an Kreuzungen/Häusern/Wasser, durchgehendes Band mit Steinlagen nach Lauflänge; Felsenburg ~6400, Nebelinsel ~2100 Dreiecke; 041f63b, nachher-trockenmauer*.jpg). Erster Versuch mit Einzelblöcken sah wie Zinnen aus (jedes Stück eigene Oberkante) – deshalb Band.
 - 2026-12-11 11:53 (geplanter Auftrag, Sitzung ab 11:37): Kühe aus den Weinbergen genommen (Herde an der Teufelsplatte entfällt, Weinbergfläche + Rand 10 gesperrt) und schlanker modelliert (47850ba, nachher-kuehe-2.jpg). Marktplätze: plaudernde Grüppchen (2–4 Leute im Kreis) und pickende Tauben (Schwärme 6–12, Picken per tick) auf freiem Pflaster – meidet Wahrzeichen (neu: landmarkClears), Stände, Brunnen, Feldmarken (d257efd, nachher-tauben.jpg, nachher-plaudernde.jpg). Wehende Fahnen per Vertex-Shader im gemeinsamen Wind (cardWind): Burgfahne statt der starren (Placement.hide), vier Masten ums Stadion (4b17f2a, nachher-fahne-burg.jpg, nachher-fahnen-stadion.jpg). Alles per shot.mjs geprüft, Tests grün, Build ok, nichts gepusht. Hinweis: Die bunten Quadrate in Nahaufnahmen sind Spielmarken-Sprites, keine Kulisse. Uhr: `date` liefert die richtige Zeit (Herzschlag nicht schätzen).
 - 2026-12-11 11:25 (Chat mit dem Nutzer): Nutzerwunsch Trams nur vor/zurück bzw. kleine Kurven, keine ganzen Drehungen: Ursache waren scharfe Knicke an Halten (bis 128°) und kleine Rückwärtshaken im Gleis (Spurversatz an Zwischenknoten, dropJogs). Hintergrund-Trams/-Metros pendeln jetzt nur auf Abschnitten ohne scharfen Knick (splitAtKinks: an Halten ab 52°, unterwegs ab 80°; Abschnitte < 45 ohne Wagen), Test railTurns.test.ts (keine Kurve > 80° je Wagenlänge). Metro sah beim Fahren komisch aus (drehte sich an Endstationen auf der Stelle, zog in Kurven gedämpft nach): jetzt poseTrain – Lage aus zwei Punkten ±10, nickt am Hang, wendet nie (auch bei Spielzügen). UI: drei Varianten der Startseite quer und ohne Scrollen + weichere Ecken im ganzen Spiel (data-ui), Kartenfotos public/previews/*.jpg (per shot.mjs, 1080×720, Schilder/Figuren ausgeblendet). Noch NICHT committet (Nutzer fragen).
 - 2026-12-10 23:16 (Ende der Sitzung ab 22:43, auf Nutzerwunsch schnell committet wegen Limit): Nach dem Zwischenstand noch: Wartende an Tram-Häuschen (cc106a6, Figuren jetzt in src/ui/people3d.ts – ACHTUNG: figures3d.ts sind die Spielfiguren, nicht überschreiben), Wäscheleinen (415896f), Passanten kehren vor Feldmarken um (3da10ee), Patina Moos/Schlieren (dc3a528), Marktbrunnen (7690545), Kühe auf Felsenburger Almen (letzter Commit, props3d grazing/cowMesh). BEKANNTER FEHLER: Kühe stehen teils in den Weinbergen (Seehang West, Foto nachher-kuehe.jpg) – grazing() muss die Weinbergflächen (src/ui/vineyards.ts) ausschließen; zudem Kühe noch etwas plump (Kopf/Hals feiner).
@@ -127,7 +128,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-0. Fahnen an Rathaus/Bahnhof/Strandbad (Modellmaße in tools/blender/wahrzeichen*.py nachsehen, Placement.flags mit at in Modellkoordinaten), Wäscheleinen im Wind; Felsenburg: Wasserfall in der Klamm, Serpentinen mit Trockenmauern.
+0. Visuelle Ideen Runde 2, offene Punkte: Hafenleben (Kisten am Kai, vertäute Fischerboote – nur auf Wasser!), Ufer & Küste (Kies/Felsen im Flachwasser, Sandbänke), Plätze & Parks (Pavillon, Laternenreihen, Blumenbeete), Markisen/Ladenschilder, Jahreszeiten-Schalter, Tilt-Shift prüfen. Wäscheleinen flattern (stecken im Häuserkörper – nur mit eigenem Mesh möglich).
 1. Viertel-Feinschliff: Farbpalette/Straßenbelag je Viertel weich überblendet (Kopfstein Altstadt, Asphalt Neubau, Kies Villen), Altstadt-Kleinkram (Wäscheleinen über Gassen, Wandlaternen, Brunnen), Eckturm an Gründerzeit-Eckhäusern, Garagen im Wohnviertel. Danach „Visuelle Ideen Runde 2“ (Leben in der Stadt zuerst: Figuren aus life3d.ts besser modellieren).
 2. Gestaltungsidee 5 Rest: Laternen-Lichtkegel auf dem Pflaster, Tram-Scheinwerfer, Erker-/Türglas nachts leuchtend.
 3. Gestaltungsidee 9 (Haltestellenschilder, Lichtfleck statt Ring) – berührt die Spielanzeige, Klickflächen/Erkennbarkeit unbedingt erhalten; vorsichtig und mit Vorher/Nachher-Bildern.
