@@ -101,6 +101,11 @@ export const NEBELINSEL_SCENERY: Scenery = {
       `<circle cx="${BAY.cx}" cy="${BAY.cy}" r="${BAY.r + 8}" fill="none" stroke="${SAND}" stroke-width="16" clip-path="url(#insel-land)"/>`,
       `<circle cx="${BAY.cx}" cy="${BAY.cy}" r="${BAY.r + 2}" fill="${SHALLOW}" clip-path="url(#insel-land)"/>`,
       `<circle cx="${BAY.cx}" cy="${BAY.cy}" r="${BAY.r - 10}" fill="${WATER}" clip-path="url(#insel-land)"/>`,
+      // Buchteinfahrt offen halten: der Sandstrich der Küste liefe sonst als Sandbank quer über die
+      // Einfahrt (laut Karte ist dort Wasser – Fähre und Kutter fahren hindurch)
+      `<defs><mask id="insel-kueste"><path d="${coast}" fill="none" stroke="#fff" stroke-width="18" stroke-linejoin="round"/></mask></defs>`,
+      `<circle cx="${BAY.cx}" cy="${BAY.cy}" r="${BAY.r + 2}" fill="${SHALLOW}" mask="url(#insel-kueste)"/>`,
+      `<circle cx="${BAY.cx}" cy="${BAY.cy}" r="${BAY.r - 10}" fill="${WATER}" mask="url(#insel-kueste)"/>`,
     ];
   },
   water: ({ width, height, rng }) => {

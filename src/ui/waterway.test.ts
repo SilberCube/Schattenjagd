@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FELSENBURG, NEBELHAFEN, NEBELINSEL, PARK_LAKE, geoOf } from '../game';
 import { floatingPlaces } from './landmarks3d';
 import { inWaterOf } from '../game/geography';
-import { ferryRoute, resample } from './waterway';
+import { beachOf, ferryRoute, resample } from './waterway';
 import { buoys } from './props3d';
 import { at, roadCurves } from './transitGeometry';
 
@@ -15,7 +15,8 @@ describe('Wasserwege der Fähre', () => {
       expect(ferries.length).toBeGreaterThan(0);
       for (const e of ferries) {
         const r = ferryRoute(map, e);
-        const dry = resample(r.water, 2).filter((p) => !inWaterOf(geo, [p.x, p.y], 0));
+        // auch nicht über dem Sandstrand, den das Stadtbild auf die Uferlinie zeichnet
+        const dry = resample(r.water, 2).filter((p) => !inWaterOf(geo, [p.x, p.y], -beachOf(map)));
         if (dry.length) problems.push(`${e.a}–${e.b}: ${dry.length} Punkte an Land, z. B. ${Math.round(dry[0].x)},${Math.round(dry[0].y)}`);
         for (const [name, leg] of [['a', r.landA], ['b', r.landB]] as const) {
           const len = Math.hypot(leg[1].x - leg[0].x, leg[1].y - leg[0].y);

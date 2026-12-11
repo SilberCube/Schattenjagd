@@ -27,6 +27,14 @@ const COST_SHORE = 3;
 const COST_WATER = 1;
 /** So weit vom Ufer gilt Wasser als offen */
 const SHORE = 9;
+/**
+ * Breite des Sandstrands, den das Stadtbild auf Nebelinsel und Felsenburg über die Uferlinie ins Wasser
+ * zeichnet (cityScenery: Sandstrich 14–16 breit, mittig auf der Küste). In 3D ist dort Strand, kein
+ * Wasser – alle Uferabstände der Wegsuche zählen erst ab seiner Kante.
+ */
+export function beachOf(map: GameMap): number {
+  return geoOf(map).id === 'nebelhafen' ? 0 : 8;
+}
 
 interface Grid {
   w: number;
@@ -45,10 +53,11 @@ function gridOf(map: GameMap): Grid {
   const w = Math.ceil(geo.width / CELL) + 1;
   const h = Math.ceil(geo.height / CELL) + 1;
   const kind = new Uint8Array(w * h);
+  const beach = beachOf(map);
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const p: [number, number] = [i * CELL, j * CELL];
-      kind[j * w + i] = inWaterOf(geo, p, -SHORE) ? 2 : inWaterOf(geo, p, -2) ? 1 : 0;
+      kind[j * w + i] = inWaterOf(geo, p, -SHORE - beach) ? 2 : inWaterOf(geo, p, -2 - beach) ? 1 : 0;
     }
   }
   g = { w, h, kind };
@@ -171,7 +180,7 @@ function pull(map: GameMap, pts: P[]): P[] {
   let i = 0;
   while (i < pts.length - 1) {
     let j = pts.length - 1;
-    while (j > i + 1 && !wetLine(map, pts[i], pts[j], -4)) j--;
+    while (j > i + 1 && !wetLine(map, pts[i], pts[j], -4 - beachOf(map))) j--;
     out.push(pts[j]);
     i = j;
   }
@@ -190,7 +199,7 @@ function round(map: GameMap, pts: P[]): P[] {
       next.push({ x: p.x * 0.75 + q.x * 0.25, y: p.y * 0.75 + q.y * 0.25 }, { x: p.x * 0.25 + q.x * 0.75, y: p.y * 0.25 + q.y * 0.75 });
     }
     next.push(cur[cur.length - 1]);
-    if (!next.every((p, i) => i === 0 || wetLine(map, next[i - 1], p, -1))) return cur;
+    if (!next.every((p, i) => i === 0 || wetLine(map, next[i - 1], p, -1 - beachOf(map)))) return cur;
     cur = next;
   }
   return cur;
