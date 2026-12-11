@@ -1,6 +1,7 @@
 import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   ABILITY_INFO,
+  CITY_MAPS,
   MAX_DETECTIVES,
   MIN_DETECTIVES,
   canDeclareDouble,
@@ -15,7 +16,8 @@ import type { RoomConnection } from '../online/client';
 import type { RoomView, SeatView } from '../online/protocol';
 import { Board } from './Board';
 import type { SchattenDisplay } from './Board';
-import { Newspaper } from './Paper';
+import { LogoMark, Newspaper } from './Paper';
+import { MapPhoto } from './MapPhoto';
 import { QrCode } from './QrCode';
 import { Reconstruction } from './Reconstruction';
 import { Sidebar } from './Sidebar';
@@ -23,7 +25,6 @@ import { AbilityModeRow, randomRoles } from './Abilities';
 import { RolesPage } from './RolesPage';
 import type { AbilityMode } from './Abilities';
 import { CaseFile } from './CaseFile';
-import { Collapse } from './Collapse';
 import { SmallGroupNote } from './SmallGroupNote';
 import { Extrablatt } from './Extrablatt';
 import { recordGame } from './records';
@@ -86,7 +87,7 @@ export function OnlineRoom({ code, onLeave: leave }: OnlineRoomProps) {
       </div>
     );
   } else if (room.phase === 'lobby') {
-    body = <Lobby room={room} city={map.city} conn={conn} onLeave={onLeave} view={boardView} onView={chooseView} />;
+    body = <Lobby room={room} map={map} city={map.city} conn={conn} onLeave={onLeave} view={boardView} onView={chooseView} />;
   } else {
     body = <OnlineGame room={room} map={map} conn={conn} onLeave={onLeave} three={boardView === '3d' && supports3d(map.city)} />;
   }
@@ -154,6 +155,7 @@ function ConnectionToast({ conn }: { conn: RoomConnection }) {
 
 function Lobby({
   room,
+  map,
   city,
   conn,
   onLeave,
@@ -161,6 +163,7 @@ function Lobby({
   onView,
 }: {
   room: RoomView;
+  map: GameMap;
   city?: CityId;
   conn: RoomConnection;
   onLeave: () => void;
@@ -202,118 +205,153 @@ function Lobby({
     for (const s of room.seats) if (s.index > 0 && !s.taken) send({ t: 'claim', seat: s.index });
   };
   const seatNames = room.seats.slice(0, room.detectiveCount + 1).map((s) => s.name);
+  const blurb = CITY_MAPS.find((c) => c.id === city)?.blurb ?? `${map.nodes.length} Felder`;
 
   return (
-    <div className="setup">
+    <div className="setup dossier">
       <DeskScene />
       <div className="setup-card lobby">
-        <div className="lobby-head">
-          <div>
-            <div className="muted small">Raum-Code</div>
-            <div className="room-code">{room.code}</div>
-            <div className="muted small">Karte: {room.mapName}</div>
+        <div className="sheet-left">
+          <div className="map-hero-frame">
+            <MapPhoto choice={{ id: city ?? 'eigene', map, name: room.mapName }} className="shown" />
+            {/* Raum-Code und QR groß auf dem Foto: Mitspieler scannen ihn direkt vom Tablet */}
+            <div className="lobby-code">
+              <div>
+                <span className="case-note-tag">Raum-Code</span>
+                <div className="room-code">{room.code}</div>
+                <button className="link-btn inline" onClick={share}>
+                  {copied ? 'Link kopiert ✓' : 'Link teilen'}
+                </button>
+              </div>
+              <QrCode text={link} size={132} />
+            </div>
+            <div className="map-hero-caption">
+              <strong>{room.mapName}</strong>
+              <span>{blurb}</span>
+            </div>
           </div>
-          <QrCode text={link} size={132} />
-        </div>
-        <p className="hint left">
-          Mitspieler scannen den QR-Code oder geben den Code unter „Online-Spiel beitreten" ein.{' '}
-          <button className="link-btn inline" onClick={share}>
-            {copied ? 'Link kopiert ✓' : 'Link teilen'}
-          </button>
-        </p>
-
-        <div className="map-choice view-choice">
-          <span className="map-choice-label">Ansicht auf diesem Gerät</span>
-          <div className="map-chips">
-            <button className={view === '2d' || !can3d ? 'chip wide active' : 'chip wide'} onClick={() => onView('2d')}>
-              Stadtplan
-            </button>
-            <button className={view === '3d' && can3d ? 'chip wide active' : 'chip wide'} disabled={!can3d} onClick={() => onView('3d')}>
-              Modellstadt 3D
-            </button>
-          </div>
-          <p className="map-blurb">
-            {!can3d ? '3D gibt es für diese Karte noch nicht.' : 'Jeder wählt für sich – die anderen merken davon nichts.'}
+          <p className="lobby-scan">
+            Mitspieler scannen den QR-Code oder geben den Code unter „Online-Spiel beitreten“ ein. Hybrid: Das Tablet übernimmt alle
+            Detektive, der Schatten spielt geheim am eigenen Handy.
           </p>
+          <div className="view-choice">
+            <span className="map-choice-label">Ansicht</span>
+            <div className="map-chips">
+              <button className={view === '2d' || !can3d ? 'chip wide active' : 'chip wide'} onClick={() => onView('2d')}>
+                Stadtplan
+              </button>
+              <button className={view === '3d' && can3d ? 'chip wide active' : 'chip wide'} disabled={!can3d} onClick={() => onView('3d')}>
+                Modellstadt 3D
+              </button>
+            </div>
+            <p className="map-blurb">{!can3d ? '3D gibt es für diese Karte noch nicht.' : 'Gilt nur für dieses Gerät.'}</p>
+          </div>
         </div>
 
-        {room.host && (
+        <div className="sheet-right">
+          <div className="setup-head">
+            <div className="file-no">Online &amp; Hybrid · {room.host ? 'du bist Gastgeber' : 'Gast'}</div>
+            <div className="title-row">
+              <LogoMark />
+              <h1>Warteraum</h1>
+            </div>
+          </div>
+
           <div className="count-row">
             <span>Detektive</span>
             {Array.from({ length: MAX_DETECTIVES - MIN_DETECTIVES + 1 }, (_, i) => i + MIN_DETECTIVES).map((n) => (
               <button
                 key={n}
                 className={n === room.detectiveCount ? 'chip active' : 'chip'}
-                onClick={() => send({ t: 'count', detectives: n })}
+                disabled={!room.host && n !== room.detectiveCount}
+                onClick={() => room.host && send({ t: 'count', detectives: n })}
               >
                 {n}
               </button>
             ))}
           </div>
-        )}
-        <SmallGroupNote detectives={room.detectiveCount} city={city} />
+          <SmallGroupNote detectives={room.detectiveCount} city={city} />
 
-        {room.host ? (
-          <AbilityModeRow
-            mode={abMode}
-            onChange={(m) => {
-              send({ t: 'abilities', on: m !== 'aus', random: m !== 'wahl' });
-              if (m === 'wahl') openRoles();
-            }}
-          />
-        ) : (
-          <Collapse open={ab.on}>
-            <p className="hint left">
-              <strong>Fähigkeiten:</strong> {ab.random ? 'werden beim Start zufällig verteilt.' : 'jeder Detektiv wählt seine Rolle.'}
-            </p>
-          </Collapse>
-        )}
-
-        <ul className="seats">
-          {room.seats.map((s) => (
-            <Fragment key={s.index}>
-              <SeatRow seat={s} seatNames={seatNames} host={room.host} send={send} blocked={s.index === 0 ? mineCount > 0 : room.seats[0].mine} />
-              {s.index > 0 && (
-                <li className="seat-role">
-                  {/* Rolle als kleine Zeile unter dem Platz – Platz immer reserviert, damit nichts springt */}
-                  <button
-                    className={abMode === 'wahl' ? 'det-role' : 'det-role hidden'}
-                    tabIndex={abMode === 'wahl' ? 0 : -1}
-                    onClick={() => openRoles(s.index - 1)}
-                  >
-                    {ab.roles[s.index] ? ABILITY_INFO[ab.roles[s.index]!].role : 'Rolle wird ausgelost'}
-                  </button>
-                </li>
-              )}
-            </Fragment>
-          ))}
-          {/* Plätze, die gerade nicht mitspielen: blass, damit die Liste nicht springt */}
-          {Array.from({ length: MAX_DETECTIVES - room.detectiveCount }, (_, k) => room.detectiveCount + 1 + k).map((i) => (
-            <Fragment key={i}>
-              <li
-                className={room.host ? 'seat off can-add' : 'seat off'}
-                onClick={room.host ? () => send({ t: 'count', detectives: i }) : undefined}
-              >
-                <span className="dot" style={{ background: playerColor(i, seatNames) }} />
-                <span className="seat-name">Detektiv {i}</span>
-                <span className="seat-status">nicht dabei</span>
-                <span className="small-btn" />
-              </li>
-              <li className="seat-role">
-                <span className="det-role hidden" aria-hidden="true" />
-              </li>
-            </Fragment>
-          ))}
-        </ul>
-        <div className="lobby-roles">
-          {abMode === 'wahl' && (
-            <button className="ghost-btn small-btn" onClick={() => openRoles()}>
-              Rollen verteilen
-            </button>
+          {room.host ? (
+            <AbilityModeRow
+              mode={abMode}
+              onChange={(m) => {
+                send({ t: 'abilities', on: m !== 'aus', random: m !== 'wahl' });
+                if (m === 'wahl') openRoles();
+              }}
+            />
+          ) : (
+            <div className="count-row ability-row">
+              <span>Fähigkeiten</span>
+              <span className="muted small">{!ab.on ? 'aus' : ab.random ? 'werden zufällig verteilt' : 'jeder wählt seine Rolle'}</span>
+            </div>
           )}
+
+          <ul className="seats">
+            {room.seats.map((s) => (
+              <Fragment key={s.index}>
+                <SeatRow seat={s} seatNames={seatNames} host={room.host} send={send} blocked={s.index === 0 ? mineCount > 0 : room.seats[0].mine} />
+                {s.index > 0 && (
+                  <li className="seat-role">
+                    {/* Rolle als kleine Zeile unter dem Platz – Platz immer reserviert, damit nichts springt */}
+                    <button
+                      className={abMode === 'wahl' ? 'det-role' : 'det-role hidden'}
+                      tabIndex={abMode === 'wahl' ? 0 : -1}
+                      onClick={() => openRoles(s.index - 1)}
+                    >
+                      {ab.roles[s.index] ? ABILITY_INFO[ab.roles[s.index]!].role : 'Rolle wird ausgelost'}
+                    </button>
+                  </li>
+                )}
+              </Fragment>
+            ))}
+            {/* Plätze, die gerade nicht mitspielen: blass, damit die Liste nicht springt */}
+            {Array.from({ length: MAX_DETECTIVES - room.detectiveCount }, (_, k) => room.detectiveCount + 1 + k).map((i) => (
+              <Fragment key={i}>
+                <li
+                  className={room.host ? 'seat off can-add' : 'seat off'}
+                  onClick={room.host ? () => send({ t: 'count', detectives: i }) : undefined}
+                >
+                  <span className="dot" style={{ background: playerColor(i, seatNames) }} />
+                  <span className="seat-name">Detektiv {i}</span>
+                  <span className="seat-status">nicht dabei</span>
+                  <span className="small-btn" />
+                </li>
+                <li className="seat-role">
+                  <span className="det-role hidden" aria-hidden="true" />
+                </li>
+              </Fragment>
+            ))}
+          </ul>
+
+          <div className="lobby-actions">
+            {!room.seats[0].mine && room.seats.some((s) => s.index > 0 && !s.taken) && (
+              <button className="ghost-btn small-btn" onClick={takeAllDetectives}>
+                Alle freien Detektive auf dieses Gerät
+              </button>
+            )}
+            {abMode === 'wahl' && (
+              <button className="ghost-btn small-btn" onClick={() => openRoles()}>
+                Rollen verteilen
+              </button>
+            )}
+          </div>
+
+          <div className="grp-start">
+            {room.host ? (
+              <button className="primary big" disabled={!allTaken} onClick={() => send({ t: 'start' })}>
+                {allTaken ? 'Spiel starten' : 'Warte, bis alle Plätze belegt sind'}
+              </button>
+            ) : (
+              <p className="hint">{allTaken ? 'Gleich geht es los – der Gastgeber startet das Spiel.' : 'Warte auf weitere Mitspieler …'}</p>
+            )}
+            <button className="link-btn editor-link" onClick={onLeave}>
+              Raum verlassen
+            </button>
+          </div>
         </div>
+
         <RolesPage
-          fixed
           open={rolesOpen && abMode === 'wahl'}
           members={room.seats.slice(1, room.detectiveCount + 1).map((s) => ({
             name: s.name || `Detektiv ${s.index}`,
@@ -335,26 +373,6 @@ function Lobby({
           }
           onClose={() => setRolesOpen(false)}
         />
-
-        <Collapse open={!room.seats[0].mine && room.seats.some((s) => s.index > 0 && !s.taken)}>
-          <button className="ghost-btn big" onClick={takeAllDetectives}>
-            Alle freien Detektive auf diesem Gerät
-          </button>
-        </Collapse>
-
-        {room.host ? (
-          <button className="primary big" disabled={!allTaken} onClick={() => send({ t: 'start' })}>
-            {allTaken ? 'Spiel starten' : 'Warte, bis alle Plätze belegt sind'}
-          </button>
-        ) : (
-          <p className="hint">{allTaken ? 'Gleich geht es los – der Gastgeber startet das Spiel.' : 'Warte auf weitere Mitspieler …'}</p>
-        )}
-        <p className="hint">
-          Hybrid: Das Tablet übernimmt alle Detektive, der Schatten spielt geheim am eigenen Handy.
-        </p>
-        <button className="link-btn editor-link" onClick={onLeave}>
-          Raum verlassen
-        </button>
       </div>
     </div>
   );

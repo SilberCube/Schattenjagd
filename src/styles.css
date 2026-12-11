@@ -865,3 +865,30 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (orientation: portrait), (max-width: 900px) {
   .roles-page.fixed { height: 100%; overflow-y: auto; }
 }
+
+/* ---------- Warteraum im Dossier-Stil ---------- */
+.lobby-code {
+  position: absolute; left: 14px; top: 14px; z-index: 1; display: flex; align-items: center; gap: 16px;
+  padding: 12px 14px 12px 18px; background: #fbf6eaf0; border-radius: var(--r-s); box-shadow: 0 10px 24px #0007;
+}
+.lobby-code .room-code { font-size: 44px; }
+.lobby-code .qr { transform: none; border-radius: 6px; box-shadow: none; }
+.lobby-code .link-btn.inline { font-family: var(--f-type); font-size: 13px; }
+.lobby-scan { margin: 0; font-size: 12.5px; line-height: 1.4; color: #eadcc0bb; }
+.dossier .lobby .seats { margin: 8px 0 4px; }
+.dossier .lobby .seats > .seat { margin-bottom: 4px; min-height: 44px; padding: 5px 10px; }
+.dossier .lobby .seat-role .det-role { height: 16px; margin: -2px 0 4px 30px; }
+.dossier .lobby .count-row { margin: 6px 0 4px; }
+.lobby-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-height: 36px; align-items: center; }
+.dossier .lobby .grp-start { margin-top: auto; padding-top: 6px; }
+.dossier .lobby .grp-start .hint { margin: 6px 0 0; }
+.dossier .lobby .editor-link { display: block; }
+.dossier .lobby .chip:disabled:not(.active) { opacity: 0.35; }
+.dossier .lobby .chip.active:disabled { opacity: 1; }
+@media (max-width: 1100px), (max-height: 720px) {
+  .lobby-code .room-code { font-size: 34px; }
+  .lobby-code svg.qr { width: 104px; height: 104px; }
+}
+@media (orientation: portrait), (max-width: 900px) {
+  .lobby-code { left: 10px; top: 10px; }
+}
