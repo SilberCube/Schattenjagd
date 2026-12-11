@@ -5,7 +5,6 @@ Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln wer
 ## Herzschlag
 Zuletzt aktiv: 2026-12-11 11:25
 Status: FREI
-**HINWEIS 2026-12-11: Parallel arbeitet ein Chat mit dem Nutzer an der Oberfläche (src/ui/Setup.tsx, src/ui/Abilities.tsx, src/ui/uiVariant.ts, src/styles.css, src/main.tsx). Diese Dateien NICHT anfassen und NICHT mitcommitten – nur eigene Dateien committen (git add mit Dateinamen, nie git add -A).**
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -93,7 +92,7 @@ Vom Nutzer am 2026-12-10 freigegeben („Alles freigegeben“) – nur diese, nu
 Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben, als eigene .glb nach public/models; Lizenz/Quelle in `public/models/CREDITS.md`. Zip-Dateien bleiben außerhalb des Repos.
 
 ## Offene Fragen an den Nutzer
-- (beantwortet 2026-12-11) UI-Gestaltung: Nutzer wählt C (Dossier mit großem Stadtfoto); Rollenwahl wird im Chat überarbeitet.
+- (beantwortet 2026-12-11) UI-Gestaltung: Nutzer wählt C (Dossier mit großem Stadtfoto), umgesetzt in be8e31b; Rollenwahl ist jetzt eine eigene Seite („Dienstmarken verteilen“). Andere Varianten und Umschalter entfernt.
 - (beantwortet 2026-12-10) Weinberge in Felsenburg: JA, einige Waldstücke am Hang dürfen zu Weinbergen werden. Nutzer will dabei, dass die 2D-Karten (Stadtplan) immer mit angepasst werden (siehe Plan, letzter Punkt).
 - (beantwortet 2026-12-10) Bildschirmfotos in geplanten Läufen: Erlaubnis für `node tools/shot.mjs …` ist in .claude/settings.local.json eingetragen (startet eigenen Vite-Server + unsichtbares Chrome). `npm run dev` bleibt NICHT erlaubt – immer tools/shot.mjs verwenden. Falls es trotzdem abgelehnt wird: hier eintragen.
 - (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
