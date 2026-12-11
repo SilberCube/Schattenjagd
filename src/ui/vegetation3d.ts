@@ -17,6 +17,7 @@ import { PARK_JETTY } from './landmarks3d';
 import { CARD_KINDS, cardMaterials, cardTrees } from './treeCards';
 import type { HeightFn } from './terrain3d';
 import { at, roadCurves, tangentAt } from './transitGeometry';
+import { ferryRoute, resample } from './waterway';
 
 /** Bis zu dieser Entfernung von der Kamera zeigen Bäume ihre feine Fassung */
 const NEAR = 210;
@@ -432,6 +433,37 @@ function addShoreReeds(map: GameMap, boxes: CityBox[], roads: PointGrid, add: Ad
   }
 }
 
+/**
+ * Ufersteine: an natürlichen Ufern liegen hier und da Gruppen von Findlingen im Flachwasser
+ * (bis ~5 vom Ufer, halb eingetaucht), dazu einzelne am Rand des Ufers. Nicht an Häfen, Stränden,
+ * Häusern, Brücken, Fährwegen, Bootssteg und Kanalvierteln.
+ */
+function addShoreStones(map: GameMap, boxes: CityBox[], roads: PointGrid, rocks: Pool, add: AddPlant) {
+  const geo = geoOf(map);
+  const houses = new PointGrid(20);
+  for (const b of boxes) houses.add(b.cx, b.cy, Math.max(b.w, b.d) * 0.55);
+  const busy = geo.zones.filter((z) => ['hafen', 'fischerhafen', 'strandbad', 'leuchtturm', 'markt'].includes(z.kind));
+  const ferries = new PointGrid(20);
+  for (const e of map.edges) if (e.transport === 'faehre') for (const p of resample(ferryRoute(map, e).water, 4)) ferries.add(p.x, p.y);
+  const STEP = 4;
+  for (let x = 12; x < geo.width - 12; x += STEP) {
+    for (let y = 12; y < geo.height - 12; y += STEP) {
+      // nur in einzelnen Uferabschnitten (Zellen von 46), dort locker gestreut
+      if (hash(Math.floor(x / 46), Math.floor(y / 46), 121) > 0.3 || hash(x, y, 122) > 0.22) continue;
+      const px = x + (hash(x, y, 123) - 0.5) * STEP;
+      const py = y + (hash(x, y, 124) - 0.5) * STEP;
+      // im Wasser höchstens 5 vom Ufer, oder an Land höchstens 1,5 vom Wasser
+      if (!inWaterOf(geo, [px, py], 1.5) || inWaterOf(geo, [px, py], -5)) continue;
+      if (busy.some((z) => inShape([px, py], z.shape, 30))) continue;
+      if (geo.districtAt([px, py]).style === 'kanal' && geo.id === 'nebelhafen') continue;
+      if (Math.hypot(px - PARK_JETTY.x, py - PARK_JETTY.y - 10) < 26) continue;
+      if (houses.near(px, py, 12) || roads.near(px, py, ROAD_CLEAR + 5) || ferries.near(px, py, 12)) continue;
+      if (map.nodes.some((n) => Math.abs(n.x - px) < 12 && Math.abs(n.y - py) < 12)) continue;
+      add(px, py, pick(rocks, hash(px, py, 125)), 1.1 + hash(px, py, 126) * 1.5, 127);
+    }
+  }
+}
+
 interface Plant {
   pos: THREE.Vector3;
   scale: number;
@@ -524,6 +556,7 @@ export async function buildVegetation(map: GameMap, trees: CityTree[], hf: Heigh
   if (extras) {
     addGardens(shapes.has('zaun_weiss_hi') ? geoOf(map).id : '', extras.lawns, extras.boxes, roads, add);
     addShoreReeds(map, extras.boxes, roads.grid, add);
+    addShoreStones(map, extras.boxes, roads.grid, pool.rock, add);
     if (extras.vines) addVines(extras.vines, add);
   }
 
