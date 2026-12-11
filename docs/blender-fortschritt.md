@@ -4,8 +4,8 @@ Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln wer
 
 ## Herzschlag
 Zuletzt aktiv: 2026-12-11 11:25
-Status: PAUSE
-**NUTZERWUNSCH 2026-12-11: Der Nutzer arbeitet im Chat direkt mit Claude am Plan weiter. Geplanter Auftrag bleibt deaktiviert – automatische Sitzungen NICHT starten.**
+Status: FREI
+**HINWEIS 2026-12-11: Parallel arbeitet ein Chat mit dem Nutzer an der Oberfläche (src/ui/Setup.tsx, src/ui/Abilities.tsx, src/ui/uiVariant.ts, src/styles.css, src/main.tsx). Diese Dateien NICHT anfassen und NICHT mitcommitten – nur eigene Dateien committen (git add mit Dateinamen, nie git add -A).**
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -93,7 +93,7 @@ Vom Nutzer am 2026-12-10 freigegeben („Alles freigegeben“) – nur diese, nu
 Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben, als eigene .glb nach public/models; Lizenz/Quelle in `public/models/CREDITS.md`. Zip-Dateien bleiben außerhalb des Repos.
 
 ## Offene Fragen an den Nutzer
-- (offen 2026-12-11) Welche UI-Gestaltung: A (aufgeschlagene Akte quer), B (Schreibtisch mit Polaroids), C (Dossier mit großem Stadtfoto) oder Alt? Umschalter „Gestaltung“ unten auf der Startseite (Testhilfe, src/ui/uiVariant.ts, localStorage schattenjagd.ui). Nach der Entscheidung die anderen Varianten + Umschalter entfernen.
+- (beantwortet 2026-12-11) UI-Gestaltung: Nutzer wählt C (Dossier mit großem Stadtfoto); Rollenwahl wird im Chat überarbeitet.
 - (beantwortet 2026-12-10) Weinberge in Felsenburg: JA, einige Waldstücke am Hang dürfen zu Weinbergen werden. Nutzer will dabei, dass die 2D-Karten (Stadtplan) immer mit angepasst werden (siehe Plan, letzter Punkt).
 - (beantwortet 2026-12-10) Bildschirmfotos in geplanten Läufen: Erlaubnis für `node tools/shot.mjs …` ist in .claude/settings.local.json eingetragen (startet eigenen Vite-Server + unsichtbares Chrome). `npm run dev` bleibt NICHT erlaubt – immer tools/shot.mjs verwenden. Falls es trotzdem abgelehnt wird: hier eintragen.
 - (beantwortet 2026-12-10) Himmel/Dunst: Nutzer will vorerst KEINEN Himmel – die Stadt bleibt auf dem Schreibtisch, Himmel weglassen. Dagegen JA zu realistischeren Häusern und realistischerem Licht (Entscheidung des Nutzers, so umsetzen).
