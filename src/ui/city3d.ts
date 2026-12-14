@@ -15,10 +15,10 @@ import type { CityBox, CityLawn, CityParts, CityTree } from './cityGenerator';
 import { inkHex, inkify } from './inkStyle';
 import { TRANSPORT_HEX, resolveTransportVars } from './theme';
 import { TransitLayer } from './TransitLayer';
-import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
+import { at, curveOf, tramTracks } from './transitGeometry';
 import type { P } from './transitGeometry';
 import { buildLandmarks, cleared, pavilionLamps } from './landmarks3d';
-import { boxTouches, buildProps } from './props3d';
+import { boxTouches, buildProps, streetLampXY } from './props3d';
 import { buildVegetation } from './vegetation3d';
 import { avenueTrees } from './avenues3d';
 import { industryYards } from './industry3d';
@@ -1684,34 +1684,7 @@ interface Lamps {
 
 /** Straßenlaternen alle paar Dutzend Meter am Straßenrand; nachts glühen sie. */
 function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []): Lamps {
-  const geo = geoOf(map);
-  const spots: THREE.Vector3[] = [];
-  let side = 1;
-  for (const { cv } of roadCurves(map).values()) {
-    let len = 0;
-    let prev = at(cv, 0);
-    const samples = Array.from({ length: 21 }, (_, i) => at(cv, i / 20));
-    const cum = samples.map((p) => {
-      len += Math.hypot(p.x - prev.x, p.y - prev.y);
-      prev = p;
-      return len;
-    });
-    for (let s = 34; s < len - 20; s += 72) {
-      let i = 1;
-      while (i < cum.length - 1 && cum[i] < s) i++;
-      const a = samples[i - 1];
-      const b = samples[i];
-      const f = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const l = Math.hypot(dx, dy) || 1;
-      side = -side;
-      const x = a.x + dx * f + (-dy / l) * 8 * side;
-      const y = a.y + dy * f + (dx / l) * 8 * side;
-      if (geo.inRiver([x, y], 4) || geo.inSea([x, y], 2)) continue;
-      spots.push(new THREE.Vector3(x, hf(x, y), y));
-    }
-  }
+  const spots: THREE.Vector3[] = streetLampXY(map).map(([x, y]) => new THREE.Vector3(x, hf(x, y), y));
   // Parklaternen um die Musikpavillons
   for (const [x, y] of pavilionLamps(map)) spots.push(new THREE.Vector3(x, hf(x, y), y));
   const poleGeo = new THREE.CylinderGeometry(0.35, 0.45, 11, 5);

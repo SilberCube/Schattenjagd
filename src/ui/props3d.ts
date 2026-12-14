@@ -948,6 +948,128 @@ export function studentBikeRacks(map: GameMap, boxes: CityBox[], taken: Spot[]):
   return out;
 }
 
+/** Grundriss-Lage der Straßenlaternen (alle 72 am Straßenrand, Seite im Wechsel; city3d streetLamps). */
+export function streetLampXY(map: GameMap): [number, number][] {
+  const geo = geoOf(map);
+  const spots: [number, number][] = [];
+  let side = 1;
+  for (const { cv } of roadCurves(map).values()) {
+    let len = 0;
+    let prev = at(cv, 0);
+    const samples = Array.from({ length: 21 }, (_, i) => at(cv, i / 20));
+    const cum = samples.map((p) => {
+      len += Math.hypot(p.x - prev.x, p.y - prev.y);
+      prev = p;
+      return len;
+    });
+    for (let s = 34; s < len - 20; s += 72) {
+      let i = 1;
+      while (i < cum.length - 1 && cum[i] < s) i++;
+      const a = samples[i - 1];
+      const b = samples[i];
+      const f = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l = Math.hypot(dx, dy) || 1;
+      side = -side;
+      const x = a.x + dx * f + (-dy / l) * 8 * side;
+      const y = a.y + dy * f + (dx / l) * 8 * side;
+      if (geo.inRiver([x, y], 4) || geo.inSea([x, y], 2)) continue;
+      spots.push([x, y]);
+    }
+  }
+  return spots;
+}
+
+/**
+ * Straßencafés im Universitätsviertel (Nebelhafen): drei, vier Bistrotische in einer Reihe auf dem
+ * Gehweg vor einer Hausfront (Schirme ragen über den Gehweg, nicht über die Fahrbahn). Höchstens zwei
+ * Cafés, nahe der Viertelmitte, nicht an Feldern, in Häusern, im Wasser, an Wahrzeichen oder Kleinkram.
+ */
+export function studentCafes(map: GameMap, boxes: CityBox[], taken: Spot[], lawns: CityLawn[] = []): Spot[] {
+  const geo = geoOf(map);
+  const uni = geo.districts.find((d) => d.name === 'Universitätsviertel');
+  if (!uni) return [];
+  const marks = landmarkClears(map);
+  const R = 3.5; // Schirmradius 3,4 + etwas Luft
+  const lamps = streetLampXY(map);
+  const inHouse = (x: number, y: number, pad: number) =>
+    boxes.some((b) => {
+      if (Math.abs(b.cx - x) > 25 || Math.abs(b.cy - y) > 25) return false;
+      const dx = x - b.cx;
+      const dy = y - b.cy;
+      const c = Math.cos(b.ang);
+      const s = Math.sin(b.ang);
+      return Math.abs(dx * c + dy * s) < b.w / 2 + pad && Math.abs(-dx * s + dy * c) < b.d / 2 + pad;
+    });
+  const curves = [...roadCurves(map).values()].map(({ cv }) => cv);
+  const roadPts: { x: number; y: number }[] = [];
+  for (const cv of curves) for (let i = 0; i <= 60; i++) roadPts.push(at(cv, i / 60));
+  const roadDist = (x: number, y: number) => {
+    let best = Infinity;
+    for (const p of roadPts) if (Math.abs(p.x - x) < 14 && Math.abs(p.y - y) < 14) best = Math.min(best, Math.hypot(p.x - x, p.y - y));
+    return best;
+  };
+  // Kandidaten: Tischmitte so weit hinter der Fahrbahnkante, dass der Schirm gerade am Bordstein endet
+  type Cand = { x: number; y: number; ci: number; side: number; t: number; w: number };
+  const cand: Cand[] = [];
+  curves.forEach((cv, ci) => {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y);
+    const n = Math.max(2, Math.floor(len / 4));
+    for (let k = 1; k < n; k++) {
+      const t = k / n;
+      const p = at(cv, t);
+      const d = Math.hypot(p.x - uni.cx, p.y - uni.cy);
+      if (d > 110) continue;
+      const q = at(cv, Math.min(1, t + 0.02));
+      const tl = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const tx = (q.x - p.x) / tl;
+      const ty = (q.y - p.y) / tl;
+      for (const side of [1, -1]) {
+        const off = ROAD_HALF + R + 0.3;
+        const x = p.x - ty * side * off;
+        const y = p.y + tx * side * off;
+        const ring: [number, number][] = [[x, y]];
+        for (let a = 0; a < 8; a++) ring.push([x + Math.cos((a * Math.PI) / 4) * R, y + Math.sin((a * Math.PI) / 4) * R]);
+        if (ring.some(([px, py]) => inHouse(px, py, 0.6) || inWaterOf(geo, [px, py], 1))) continue;
+        if (roadDist(x, y) < ROAD_HALF + R - 0.2) continue;
+        // eine Hausfront dicht dahinter (das Lokal)
+        const bx = x - ty * side * (R + 3.5);
+        const by = y + tx * side * (R + 3.5);
+        if (!inHouse(bx, by, 0.5)) continue;
+        if (map.nodes.some((nd) => Math.hypot(nd.x - x, nd.y - y) < 14 + R)) continue;
+        if (marks.some(([x0, y0, x1, y1]) => x > x0 - R && x < x1 + R && y > y0 - R && y < y1 + R)) continue;
+        if (taken.some((sp) => Math.hypot(sp.x - x, sp.y - y) < 6 + R)) continue;
+        if (lamps.some(([lx, ly]) => Math.hypot(lx - x, ly - y) < R + 1)) continue;
+        // auf Pflaster, nicht im Vorgarten
+        if (lawns.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + 1)) continue;
+        cand.push({ x, y, ci, side, t, w: d + hash(ci, k * side, 421) * 40 });
+      }
+    }
+  });
+  cand.sort((a, b) => a.w - b.w);
+  const out: Spot[] = [];
+  const cafes: { x: number; y: number }[] = [];
+  for (const c of cand) {
+    if (cafes.length >= 2) break;
+    if (cafes.some((f) => Math.hypot(f.x - c.x, f.y - c.y) < 60)) continue;
+    // Reihe entlang derselben Straßenseite, Abstand ≥ 7,5
+    const row = [c];
+    for (const o of cand) {
+      if (row.length >= 4) break;
+      if (o.ci !== c.ci || o.side !== c.side) continue;
+      if (Math.hypot(o.x - c.x, o.y - c.y) > 26) continue;
+      if (row.some((r) => Math.hypot(r.x - o.x, r.y - o.y) < 7.5)) continue;
+      row.push(o);
+    }
+    if (row.length < 3) continue;
+    const kind = hash(c.x, c.y, 423) < 0.5 ? 'cafetisch_rot' : 'cafetisch_gruen';
+    for (const r of row) out.push({ kind, x: r.x, y: r.y, rot: hash(r.x, r.y, 425) * Math.PI * 2 });
+    cafes.push(c);
+  }
+  return out;
+}
+
 /**
  * Fahrradständer im Ehrenhof der Universität: links und rechts der Portikus-Treppe, parallel zum
  * Hauptflügel (Modell wahrzeichen2.py uni: Hauptflügel y −27…−15, Portikus bis −9,5, Hof nach Süden offen).
@@ -1385,6 +1507,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...quayside(map, boxes, hf, trees));
   spots.push(...lakeJetties(map, boxes, hf, trees));
   spots.push(...coastJetties(map, boxes, hf, trees));
+  const uniCafes = studentCafes(map, boxes, spots, lawns);
+  spots.push(...uniCafes);
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
@@ -1566,6 +1690,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
       ...(byKind.has('gemuesebeet') ? beds.clears : []),
       ...uniRacks.map((r): [number, number, number, number] => [r.x - 7, r.y - 4, r.x + 7, r.y + 4]),
       ...studentRacks.map((r): [number, number, number, number] => [r.x - 4.5, r.y - 4.5, r.x + 4.5, r.y + 4.5]),
+      ...uniCafes.map((c): [number, number, number, number] => [c.x - 6.5, c.y - 6.5, c.x + 6.5, c.y + 6.5]),
     ],
     replaced: byKind.has('container') ? cont.replaced : new Set(),
     tick(now: number) {
