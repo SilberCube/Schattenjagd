@@ -19,6 +19,7 @@ import { inVineyard, vineRows } from './vineyards';
 import type { Curve } from './transitGeometry';
 import { parkFountains, parkPlaygrounds, pavilions } from './parkSpots';
 import { placesFor } from './landmarkPlaces';
+import { gardenFurniture, vegetableBeds } from './gardenSpots';
 import { buoys, coastJetties, lakeBenches, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
 import { heightOf } from './terrain3d';
 
@@ -194,7 +195,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
   const { width, height } = map;
   // Häuser und Bäume auch im Stadtplan sammeln (nur gelesen, ändert das Bild nicht): die Ufer-Plätze
   // (Stege, Bootshäuser) richten sich danach wie in der Modellstadt
-  const parts: CityParts | undefined = opts.parts ?? (opts.ground ? undefined : { boxes: [], trees: [] });
+  const parts: CityParts | undefined = opts.parts ?? (opts.ground ? undefined : { boxes: [], trees: [], lawns: [] });
   /** Lage des gerade gezeichneten Hauses (box() bekommt lokale Koordinaten) */
   let frame = { cx: 0, cy: 0, ang: 0 };
   const geo = geoOf(map);
@@ -1161,7 +1162,54 @@ function planExtras(map: GameMap, parts?: CityParts): { y: number; svg: string }
         `<rect x="-4" y="7" width="8" height="1.6" fill="#7a5230"/></g>`,
     });
   }
-  if (parts) out.push(...shoreExtras(map, parts));
+  if (parts) out.push(...shoreExtras(map, parts), ...gardenExtras(map, parts));
+  return out;
+}
+
+/**
+ * Gemüsebeete und Gartenmöbel auf Gartenrasen – dieselben Plätze wie in der Modellstadt (gardenSpots.ts).
+ * Ortskoordinaten wie im Modell: x längs (Hausrichtung), +y nach vorn.
+ */
+function gardenExtras(map: GameMap, parts: CityParts): { y: number; svg: string }[] {
+  const lawns = parts.lawns ?? [];
+  if (!lawns.length) return [];
+  const f = (n: number) => n.toFixed(2);
+  const hf = heightOf(map);
+  const beds = vegetableBeds(map, lawns, parts.boxes, hf);
+  const garden = gardenFurniture(map, lawns, parts.boxes, hf, beds.spots);
+  const out: { y: number; svg: string }[] = [];
+  const g = (x: number, y: number, rot: number, k: number, body: string) =>
+    `<g transform="translate(${f(x)} ${f(y)}) rotate(${f((-rot * 180) / Math.PI)}) scale(${f(k)})">${body}</g>`;
+  const shadow = (w: number, h: number) => `<rect x="${f(-w / 2 + 0.5)}" y="${f(-h / 2 + 0.6)}" width="${f(w)}" height="${f(h)}" fill="rgba(40,35,25,0.2)"/>`;
+  for (const s of beds.spots) {
+    // Holzrahmen 7 × 4,4 (Modellmaß) mit dunkler Erde und drei Reihen Gemüse
+    const rows = [-1.2, 0, 1.2].map((v, i) => `<path d="M-2.8 ${v}H2.8" stroke="${i === 1 ? '#c9893a' : '#5f8f3e'}" stroke-width="0.75" stroke-dasharray="0.8 0.45"/>`).join('');
+    out.push({ y: s.y, svg: g(s.x, s.y, s.rot, s.scale ?? 1, shadow(7, 4.4) + '<rect x="-3.5" y="-2.2" width="7" height="4.4" fill="#6b4f36" stroke="#9a7450" stroke-width="0.5"/>' + rows) });
+  }
+  for (const s of garden.spots) {
+    let body: string;
+    if (s.kind.startsWith('gartengarnitur')) {
+      // Tisch mit zwei Bänken, darüber der Sonnenschirm (Achtel in zwei Tönen)
+      const [a, b] = s.kind.endsWith('gruen') ? ['#3f7d4f', '#e8e2cf'] : ['#b8453a', '#e8e2cf'];
+      const wedges = [0, 1, 2, 3, 4, 5, 6, 7]
+        .map((k) => {
+          const w0 = (k * Math.PI) / 4, w1 = ((k + 1) * Math.PI) / 4;
+          return `<path d="M0 0L${f(Math.cos(w0) * 2.3)} ${f(Math.sin(w0) * 2.3)}L${f(Math.cos(w1) * 2.3)} ${f(Math.sin(w1) * 2.3)}Z" fill="${k % 2 ? a : b}"/>`;
+        })
+        .join('');
+      body =
+        shadow(4.6, 4.6) +
+        '<rect x="-1.8" y="-2.2" width="3.6" height="0.7" fill="#8a6440"/><rect x="-1.8" y="1.5" width="3.6" height="0.7" fill="#8a6440"/>' +
+        '<rect x="-1.8" y="-1.1" width="3.6" height="2.2" fill="#a7825a" stroke="#6e5234" stroke-width="0.25"/>' +
+        `<g transform="translate(0.4 -0.3)">${wedges}<circle r="2.3" fill="none" stroke="rgba(60,45,30,0.5)" stroke-width="0.2"/></g>`;
+    } else {
+      // zwei Liegen mit Beistelltisch
+      const c = s.kind.endsWith('blau') ? '#4a78a8' : '#d9b44a';
+      const lounger = (x: number) => `<rect x="${x}" y="-2" width="1.3" height="4" fill="${c}" stroke="#efe9db" stroke-width="0.25"/><rect x="${x}" y="-2" width="1.3" height="1.1" fill="rgba(255,255,255,0.35)"/>`;
+      body = shadow(4.4, 4.2) + lounger(-2.1) + lounger(0.8) + '<circle cx="0" cy="0.6" r="0.5" fill="#e8e2cf" stroke="#8a7f6c" stroke-width="0.2"/>';
+    }
+    out.push({ y: s.y, svg: g(s.x, s.y, s.rot, s.scale ?? 1, body) });
+  }
   return out;
 }
 

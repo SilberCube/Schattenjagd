@@ -3,7 +3,7 @@ import { FELSENBURG, NEBELHAFEN, NEBELINSEL, geoOf, inWaterOf } from '../game';
 import { generateCitySvg } from './cityGenerator';
 import type { CityParts } from './cityGenerator';
 import { heightOf } from './terrain3d';
-import { vegetableBeds } from './props3d';
+import { vegetableBeds } from './gardenSpots';
 
 describe('Gemüsebeete', () => {
   it('liegen in Gärten: nicht in Häusern, nicht im Wasser, nicht an Feldern; gehäuft am Klosterdorf', () => {
