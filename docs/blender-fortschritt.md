@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 16:48
+Zuletzt aktiv: 2026-12-14 16:56
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -86,7 +86,7 @@ Status: FREI
   1. [x] (Chat-Sitzung 983bf95) Nebelschwaden: flache Nebelbänke morgens/abends über Hafen, Kanälen, Moor
   2. [x] (Chat-Sitzung 9bde39c) Wolkenschatten: große weiche Schatten wandern über die Stadt
   3. [~] (Chat-Sitzung 4d813eb: Bäume/Häuser am Ufer spiegeln) Wasser: Spiegelung von Ufer/Kais/Booten, Sonnenglitzern
-  4. [~] (Chat-Sitzung b62f40c, per Foto geprüft + korrigiert 8b6dd27; offen: Auffliegen, wenn eine Figur kommt) Möwen und Tauben im Flug (Hafen, Küste, Märkte), fliegen auf, wenn eine Figur kommt
+  4. [x] (Chat-Sitzung b62f40c, per Foto geprüft + korrigiert 8b6dd27; Auffliegen bei Figur näher als 22 – Zahlenprüfung: 0 → 12 fliegende Tauben) Möwen und Tauben im Flug (Hafen, Küste, Märkte), fliegen auf, wenn eine Figur kommt
   5. [x] (Chat-Sitzung 6c594ca: src/ui/streetFurniture3d.ts) Litfaßsäulen mit „Gesucht“-Plakaten des Schattens, Briefkästen, Telefonzellen, Handkarren
   6. [~] (Erker-/Türglas erledigt 858af78 + 1187889) Nachtstimmung Rest: Erker-/Türglas leuchtet, Fenster gehen nachts nach und nach aus, Pfützen spiegeln Laternen
   7. [~] (Chat-Sitzung d8929a7: Fabrikschlote dichter/grauer, eigene Rauchplätze – Rauch auf Fotos generell kaum sichtbar, prüfen; offen Dampfer, Gullys im Winter) Rauch und Dampf: Fabrikschornsteine, Dampfer, im Winter dampfende Gullys

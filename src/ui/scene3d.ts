@@ -1474,7 +1474,11 @@ export class Scene3D {
     this.mixCitySound(now);
     this.life?.tick(now);
     this.mist?.tick(now);
-    this.birds?.tick(now);
+    if (this.birds) {
+      const figs: THREE.Vector3[] = [];
+      this.pieces.forEach((p) => p.group.visible && figs.push(p.group.position));
+      this.birds.tick(now, figs);
+    }
     if (this.weather) {
       // Weit weg gezoomt wäre der Regen nur ein Fleck: dann ausblenden (Blitze bleiben)
       const dist = this.camera.position.distanceTo(this.controls.target);

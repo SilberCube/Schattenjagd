@@ -105,6 +105,8 @@ interface Flock {
 }
 
 const PIGEONS = 12;
+/** So nah darf eine Figur einem sitzenden Taubenschwarm kommen */
+const SCARE = 22;
 const FLY_FROM = 0.74;
 
 export class Birds {
@@ -189,7 +191,11 @@ export class Birds {
     return f.spots[(k + j * 3) % f.spots.length];
   }
 
-  tick(now: number) {
+  /**
+   * figures: Lage der sichtbaren Spielfiguren. Kommt eine näher als SCARE an einen sitzenden
+   * Schwarm, fliegt er sofort auf (sein Takt springt auf den Abflug) – nicht gleich nach der Landung.
+   */
+  tick(now: number, figures: THREE.Vector3[] = []) {
     this.gullSpots.forEach((g, i) => {
       const a = now * g.speed + g.phase;
       const x = g.c.x + Math.cos(a) * g.r;
@@ -210,6 +216,11 @@ export class Birds {
     let ns = 0;
     let nf = 0;
     this.flocks.forEach((f, fi) => {
+      const t0 = (now + f.offset) / f.period;
+      const ph = t0 - Math.floor(t0);
+      if (ph > 0.3 && ph < FLY_FROM && figures.some((p) => Math.hypot(p.x - f.cx, p.z - f.cz) < SCARE)) {
+        f.offset += (FLY_FROM - ph) * f.period;
+      }
       const tt = (now + f.offset) / f.period;
       const cycle = Math.floor(tt);
       const t = tt - cycle;
