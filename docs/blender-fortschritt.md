@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 19:08
+Zuletzt aktiv: 2026-12-14 19:31
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -93,7 +93,7 @@ Status: FREI
   7. [~] (Chat-Sitzung d8929a7: Fabrikschlote dichter/grauer, eigene Rauchplätze – Rauch auf Fotos generell kaum sichtbar, prüfen; offen Dampfer, Gullys im Winter) Rauch und Dampf: Fabrikschornsteine, Dampfer, im Winter dampfende Gullys
   8. [x] (geplanter Auftrag 14.12. abends: src/ui/bridges3d.ts – Strompfeiler mit Wellenbrechern, Bögen an den Stirnseiten, Abdeckplatte, Pfeileraufsätze, Laternenpaare an den Brückenenden) Brücken mit Charakter: Steinbögen, Geländer, Laternen
   9. [x] (geplanter Auftrag 14.12. abends: Spielplätze 7cdcf3e, Gartenmöbel 0f8dc8b) Spielplätze in Parks, Gartenmöbel (Gemüsebeete gibt es schon: c306daa)
-  10. [ ] Dächer abwechslungsreicher: Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs
+  10. [~] (geplanter Auftrag 14.12. abends, 6494531: Dachterrassen, Gründächer, weitere Ziegeltöne in city3d.ts; offen Gaubenformen – bräuchte neue Gauben in tools/blender/hauskit.py) Dächer abwechslungsreicher: Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs
   11. [ ] Verbesserung: Leistung absichern (Fernstufen, automatische Grafikstufe) – niedrige Priorität laut Nutzer
   12. [ ] Verbesserung: Ladezeit (Modelle/Bilder komprimieren, Ladebalken)
   13. [ ] Verbesserung: automatische Bildprüfung (feste Kamerapunkte je Karte, Vergleich mit letztem Stand)
@@ -120,7 +120,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 Ausgelagert nach `docs/blender-protokoll.md` (nur gezielt per grep durchsuchen). Neue Einträge dort unten anhängen, je höchstens 3 Zeilen.
 
 ## Nächster Schritt
-- (geplanter Auftrag 14.12. abends) Runde 3 Punkt 8 Brücken erledigt (c4c12f4). Als Nächstes frei: Punkt 10 Dächer (Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs) oder Rest von Punkt 7 (dampfende Gullys im Winter, Dampfer). Am Tablet ansehen: Brücken Nebelhafen/Felsenburg.
+- (geplanter Auftrag 14.12. abends) Punkt 10 Dächer größtenteils erledigt (6494531). Als Nächstes frei: Gaubenformen (Schlepp-/Spitzgauben in hauskit.py) oder Rest von Punkt 7 (dampfende Gullys im Winter, Dampfer). Am Tablet ansehen: Brücken Nebelhafen/Felsenburg.
 - Schrift (Nutzer 2026-12-14): Variante D gewählt – Abril Fatface (Titel) · IBM Plex Mono (Bedienung/Zahlen) · Literata (Text), docs/schrift-vorschlaege.html. ERST SPÄTER umsetzen, wenn der Nutzer es sagt: dann als @fontsource-Pakete einbinden (--f-head/--f-type/--f-body in src/styles.css).
 - (erledigt 2026-12-14, 41aa509) Gelände in Wahrzeichen am Hang geprüft; nur Fischerhafen Nebelinsel musste korrigiert werden. Am Tablet ansehen: Fischerhafen-Ufer und Übergang zum Hang.
 0. ZUERST „Runde 3“ im Plan beachten (Chat-Sitzung ab 14.12. 11:55 arbeitet daran – nur frei markierte Punkte übernehmen; letzter Chat-Commit 12:07 – wenn der Nutzer Runde 3 für geplante Aufträge freigibt, mit Punkt 5 Litfaßsäulen/Briefkästen weitermachen). Erledigt 14.12. nachmittags: Bootshäuser Klarsee (e2f7cde), Werft (0bde412), Klamm-Fußbrücken (2d18ed7), Uferbänke (b18aa4c), Straßencafés Uni-Viertel (96d3f17), Bahnhofsfahnen (0fa6d07), Studentenwohnheime (c203ce7), Schaufenster mit Markisen (8199e0e), Kaimauern an Kanälen und Fluss (2fde2a9, ec3b9a5). Außerhalb von Runde 3 ist kaum noch etwas offen (Idee 9 Schilder/Lichtfleck berührt die Spielanzeige – nur mit Nutzer; Leistung/Nachher-Bilder). Visuelle Ideen Runde 2: Stege Nebelinsel gab es schon (199cb70). Noch frei außerhalb von Runde 3: Kiosk am Blockrand (Achtung: ähnelt Runde-3-Straßenmöbeln der Chat-Sitzung, src/ui/streetFurniture3d.ts – lieber dort mit abstimmen), Bootshäuser an Villenküsten der Nebelinsel, Rost-/Ölflecken im Industrieviertel. Erledigt 14.12.: Sandbänke Nebelinsel (842580b), Vogel-Korrektur (8b6dd27), Wäsche flattert (60bfb2b), Fahrradständer Uni-Viertel (c859e67), Wiesen je Jahreszeit (aea8575), Tauben Uni/Kloster (d742b0b); Markisen erledigt (8199e0e).
