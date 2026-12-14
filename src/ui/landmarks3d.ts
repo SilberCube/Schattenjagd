@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { loadGlb } from './modelFetch';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PARK_LAKE, coastX, geoOf, inShape, inWaterOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import { inkHex } from './inkStyle';
@@ -375,13 +376,72 @@ function loadModel(name: string): Promise<THREE.Object3D> {
         mesh.castShadow = !m.transparent;
         mesh.receiveShadow = true;
       });
-      return gltf.scene;
+      return mergeByMaterial(gltf.scene);
     });
     // Fehlschlag nicht merken – beim nächsten Mal neu versuchen
     p.catch(() => cache.delete(name));
     cache.set(name, p);
   }
   return p;
+}
+
+/** Gemeinsames Material der zusammengefassten Teile – die Farbe steckt in den Eckfarben */
+const BAKED = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+BAKED.name = 'gebacken';
+
+/**
+ * Fasst die Teile eines Modells (Farbe als Eckfarbe) zu möglichst einem Mesh zusammen (weniger
+ * Zeichenaufrufe). Bewegte Teile sind eigene Modelle (Rad, Flügel, Gondeln) und bleiben getrennt.
+ */
+function mergeByMaterial(scene: THREE.Object3D): THREE.Object3D {
+  scene.updateMatrixWorld(true);
+  const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    const src = mesh.material as THREE.MeshLambertMaterial;
+    const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    // Leuchtende, ausblendbare (Fahne) und durchscheinende Teile behalten ihr Material,
+    // alle übrigen bekommen ihre Farbe als Eckfarbe und teilen sich ein Material
+    const own = src.transparent || src.name.startsWith('glow') || src.name === 'fahne';
+    const mat = own ? src : BAKED;
+    if (!own) {
+      const rgb = new Float32Array(g.getAttribute('position').count * 3);
+      for (let i = 0; i < rgb.length; i += 3) {
+        rgb[i] = src.color.r;
+        rgb[i + 1] = src.color.g;
+        rgb[i + 2] = src.color.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+      src.dispose();
+    }
+    const list = parts.get(mat) ?? [];
+    list.push(g);
+    parts.set(mat, list);
+  });
+  const out = new THREE.Group();
+  out.name = scene.name;
+  for (const [mat, geos] of parts) {
+    // nur gemeinsame Attribute behalten (Lambert ohne Textur braucht keine UVs)
+    const names = Object.keys(geos[0].attributes).filter((n) => n !== 'uv' && geos.every((g) => g.getAttribute(n)));
+    const anyPlain = geos.some((g) => !g.index);
+    const ready = geos.map((g) => {
+      const h = anyPlain && g.index ? g.toNonIndexed() : g;
+      for (const n of Object.keys(h.attributes)) if (!names.includes(n)) h.deleteAttribute(n);
+      h.morphAttributes = {};
+      return h;
+    });
+    const merged = ready.length === 1 ? ready[0] : mergeGeometries(ready, false);
+    // Falls das Zusammenfassen scheitert, bleiben die Teile einzeln
+    for (const g of merged ? [merged] : ready) {
+      const m = new THREE.Mesh(g, mat);
+      m.name = mat.name;
+      m.castShadow = !mat.transparent;
+      m.receiveShadow = true;
+      out.add(m);
+    }
+  }
+  return out;
 }
 
 export interface Landmarks {

@@ -611,6 +611,8 @@ export class Scene3D {
       const hit = new THREE.Mesh(hitGeo, hitMat);
       hit.position.set(n.x, gy, n.y);
       hit.userData.node = n.id;
+      // Nur zum Antippen da: unsichtbar spart je Feld einen Zeichenaufruf, der Raycaster trifft sie trotzdem
+      hit.visible = false;
       this.scene.add(sign, target, glow, hit);
       this.hits.push(hit, sign);
       this.nodes.set(n.id, { node: n, sign, signW, signH, signK: 1, occupied: false, target, glow });
