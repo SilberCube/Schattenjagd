@@ -329,6 +329,38 @@ def holzzaun(lod):
     return P.finish()
 
 
+def steinmauer(lod):
+    """Niedrige Feldsteinmauer ums Gartenland (Klosterdorf): Länge entlang X, kniehoch, fein aus
+    versetzten Steinlagen mit leicht wechselnder Farbe und Moosdeckel, grob als ein Quader."""
+    P = Part(f'zaun_stein_{lod}')
+    h = FENCE_LEN / 2
+    stones = ['#c4bba6', '#b5ac98', '#cdc5b0', '#ada591', '#d3cbb7']
+    if lod == 'lo':
+        P.box(-h, h, -0.32, 0.32, 0.0, 0.9, stones[0], skip_back=False)
+        P.box(-h, h, -0.26, 0.26, 0.9, 1.0, '#c9c2ae', skip_back=False)
+        return P.finish()
+    for row in range(3):
+        z0 = row * 0.3
+        n = 4 if row % 2 == 0 else 5
+        w = FENCE_LEN / n
+        x0 = -h
+        for i in range(n):
+            # versetzte Fugen; die Steine ragen unterschiedlich weit vor
+            x1 = h if i == n - 1 else x0 + w * (0.85 + 0.3 * ((i * 7 + row * 3) % 5) / 4)
+            x1 = min(x1, h)
+            d = 0.32 - 0.04 * ((i + row) % 3)
+            col = stones[(i * 3 + row * 2) % len(stones)]
+            P.box(x0 + 0.03, x1 - 0.03, -d, d, z0, z0 + 0.28, col, skip_back=False)
+            x0 = x1
+            if x0 >= h:
+                break
+    # Deckel aus flachen Steinen, hier und da Moos
+    for i in range(5):
+        x0 = -h + i * FENCE_LEN / 5
+        P.box(x0 + 0.02, x0 + FENCE_LEN / 5 - 0.02, -0.27, 0.27, 0.9, 1.0, MOSS if i == 2 else '#c9c2ae', skip_back=False)
+    return P.finish()
+
+
 U_BLUE = '#5c9bf0'
 U_WHITE = '#f4f1ea'
 
@@ -851,6 +883,8 @@ BUILDERS = [
     lambda: lattenzaun('lo'),
     lambda: holzzaun('hi'),
     lambda: holzzaun('lo'),
+    lambda: steinmauer('hi'),
+    lambda: steinmauer('lo'),
     metro_eingang,
     wartehaeuschen,
     fahrleitungsmast,

@@ -310,6 +310,13 @@ function fenceFor(city: string, u: number): string | null {
   return u < 0.25 ? 'zaun_weiss' : null;
 }
 
+/** Nähe zum Klosterdorf (Felsenburg, Mitte 250/320) 0..1: dort Feldsteinmauern, über ein, zwei Blöcke auslaufend */
+function klosterNear(city: string, x: number, y: number): number {
+  if (city !== 'felsenburg') return 0;
+  const d = Math.hypot(x - 250, y - 320);
+  return 1 - Math.min(1, Math.max(0, (d - 50) / 90));
+}
+
 function addGardens(city: string, lawns: CityLawn[], boxes: CityBox[], roads: RoadIndex, add: AddPlant) {
   const houses = new PointGrid(20);
   for (const b of boxes) houses.add(b.cx, b.cy, Math.max(b.w, b.d) * 0.55);
@@ -331,7 +338,8 @@ function addGardens(city: string, lawns: CityLawn[], boxes: CityBox[], roads: Ro
       }
     }
     // Hecke zur Straße hin, parallel zu ihr
-    if (garden && hash(l.x, l.y, 96) < (l.style === 'villen' ? 0.6 : 0.3)) {
+    const kl = klosterNear(city, l.x, l.y);
+    if (garden && hash(l.x, l.y, 96) < (l.style === 'villen' ? 0.6 : 0.3 + 0.3 * kl)) {
       const road = roads.nearest(l.x, l.y, 30);
       if (!road) continue;
       const dx = road.tx;
@@ -346,7 +354,7 @@ function addGardens(city: string, lawns: CityLawn[], boxes: CityBox[], roads: Ro
       const cy = road.y + ny * (ROAD_CLEAR + 0.5);
       const piece = 2.2 * GARDEN_HEDGE_SCALE * 0.88;
       const rot = Math.atan2(-dy, dx);
-      const fence = fenceFor(city, hash(l.x, l.y, 99));
+      const fence = hash(l.x, l.y, 100) < 0.85 * kl ? 'zaun_stein' : fenceFor(city, hash(l.x, l.y, 99));
       for (const k of [-1, 0, 1]) {
         const px = cx + dx * k * piece;
         const py = cy + dy * k * piece;
