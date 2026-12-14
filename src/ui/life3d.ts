@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { GameMap } from '../game';
 import type { HeightFn } from './terrain3d';
 import { isFlat } from './terrain3d';
-import { at, roadCurves } from './transitGeometry';
+import { at, pairKey, roadCurves } from './transitGeometry';
 import { dampAngle } from './vehicles3d';
 import { CLOTHES, bikeGeometry, figureMaterial, personGeometry } from './people3d';
 
@@ -49,13 +49,13 @@ export function windAt(now: number): { a: number; s: number } {
 }
 
 
-function softTexture(): THREE.CanvasTexture {
+function softTexture(dense = false): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(235,232,226,0.8)');
-  grad.addColorStop(0.6, 'rgba(220,216,210,0.3)');
+  grad.addColorStop(0, dense ? 'rgba(250,250,250,1)' : 'rgba(235,232,226,0.8)');
+  grad.addColorStop(0.6, dense ? 'rgba(240,240,240,0.55)' : 'rgba(220,216,210,0.3)');
   grad.addColorStop(1, 'rgba(210,205,200,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
@@ -74,6 +74,8 @@ export class CityLife {
   private walkAttr!: THREE.InstancedBufferAttribute;
   private rideAttr!: THREE.InstancedBufferAttribute;
   private puffs: { sprite: THREE.Sprite; base: THREE.Vector3; phase: number; big: boolean }[] = [];
+  /** Winter: Dampfwölkchen über den Kanaldeckeln */
+  private steam: { sprite: THREE.Sprite; base: THREE.Vector3; phase: number }[] = [];
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
@@ -83,7 +85,7 @@ export class CityLife {
   /** Anteil der Passanten und Radler, die unterwegs sind (Grafikstufe) */
   density = 1;
 
-  constructor(map: GameMap, private h: HeightFn, chimneys: THREE.Vector3[]) {
+  constructor(private map: GameMap, private h: HeightFn, chimneys: THREE.Vector3[]) {
     const roads = [...roadCurves(map).values()];
     const make = (i: number, speed: number, pause: number): Walker | null => {
       const r = roads[Math.floor(hash(i) * roads.length)];
@@ -138,6 +140,58 @@ export class CityLife {
     });
 
     this.group.add(this.people, this.bikes);
+  }
+
+  /**
+   * Winterpartie: hier und da ein Kanaldeckel in der Fahrspur, aus dem warmer Dampf steigt
+   * (der Deckel bleibt schneefrei). Nur Kulisse; sparsam, weil jedes Wölkchen ein eigenes Sprite ist.
+   * Straßen mit Tramgleisen bleiben frei.
+   */
+  addSteam() {
+    const tram = new Set<string>();
+    for (const e of this.map.edges) {
+      if (e.transport !== 'tram') continue;
+      const path = [e.a, ...(e.via ?? []), e.b];
+      for (let i = 0; i < path.length - 1; i++) tram.add(pairKey(path[i], path[i + 1]));
+    }
+    const lift = isFlat(this.h) ? 0 : 0.6;
+    const spots: THREE.Vector3[] = [];
+    [...roadCurves(this.map).entries()].forEach(([key, r], i) => {
+      if (spots.length >= 14 || tram.has(key) || hash(i + 901) > 0.5) return;
+      const len = Math.hypot(r.cv.b.x - r.cv.a.x, r.cv.b.y - r.cv.a.y);
+      if (len < 2 * PLAZA_KEEP + 20) return;
+      // nicht auf den Kreuzungsplätzen: irgendwo im mittleren Teil der Straße
+      const u = (PLAZA_KEEP + 8 + hash(i + 907) * (len - 2 * PLAZA_KEEP - 16)) / len;
+      const p = at(r.cv, u);
+      const q = at(r.cv, Math.min(1, u + 0.01));
+      let dx = q.x - p.x;
+      let dz = q.y - p.y;
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      const side = hash(i + 911) < 0.5 ? -1 : 1;
+      const x = p.x - dz * RIDE_SIDE * side;
+      const z = p.y + dx * RIDE_SIDE * side;
+      spots.push(new THREE.Vector3(x, this.h(x, z) + lift + RIDE_UP + 0.03, z));
+    });
+    if (!spots.length) return;
+    const lid = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.85, 0.85, 0.08, 14),
+      new THREE.MeshStandardMaterial({ color: 0x3a3836, roughness: 0.55, metalness: 0.5 }),
+      spots.length,
+    );
+    spots.forEach((s, i) => lid.setMatrixAt(i, this.m.makeTranslation(s.x, s.y, s.z)));
+    lid.receiveShadow = true;
+    lid.name = 'kanaldeckel';
+    this.group.add(lid);
+    const tex = softTexture(true);
+    spots.forEach((s, i) => {
+      for (let k = 0; k < 3; k++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, color: 0xffffff }));
+        this.group.add(sprite);
+        this.steam.push({ sprite, base: s, phase: k / 3 + hash(i + 919) });
+      }
+    });
   }
 
   /** Wie dunkel es ist (0–1): nachts sind weniger Leute unterwegs. */
@@ -236,6 +290,19 @@ export class CityLife {
       const size = p.big ? 6 + k * 26 : 4 + k * 13;
       p.sprite.scale.set(size, size, 1);
       (p.sprite.material as THREE.SpriteMaterial).opacity = (p.big ? 0.7 : 0.55) * Math.sin(Math.PI * k) * (1 - 0.5 * this.dark);
+    }
+    // Dampf aus den Kanaldeckeln: steigt rasch auf, quillt auf und verweht dicht über der Straße;
+    // bei niedriger Grafikstufe nur jedes zweite Wölkchen
+    for (let i = 0; i < this.steam.length; i++) {
+      const p = this.steam[i];
+      p.sprite.visible = this.density > 0.3 || i % 2 === 0;
+      const k = (now / 3200 + p.phase) % 1;
+      const drift = k * 7 * windS;
+      const swirl = Math.sin(now / 700 + p.phase * 6.3) * k * 0.8;
+      p.sprite.position.set(p.base.x + wx * drift - wz * swirl, p.base.y + 1 + k * 9, p.base.z + wz * drift + wx * swirl);
+      const size = 3 + k * 11;
+      p.sprite.scale.set(size, size, 1);
+      (p.sprite.material as THREE.SpriteMaterial).opacity = 0.95 * Math.sin(Math.PI * Math.sqrt(k));
     }
   }
 }

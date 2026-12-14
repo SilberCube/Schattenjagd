@@ -533,6 +533,7 @@ export class Scene3D {
       this.scene.add(this.weather.group);
       if (this.weather.winter) {
         snowifyCity(city.group, this.snowCover);
+        this.life?.addSteam();
         this.winterLights = marketLights(map, this.h);
         if (this.winterLights) this.scene.add(this.winterLights.group);
       }
