@@ -17,6 +17,7 @@ import { FELSENBURG_SCENERY, NEBELINSEL_SCENERY } from './cityScenery';
 import { ROAD_HALF, at, roadCurves, tangentAt } from './transitGeometry';
 import { inVineyard, vineRows } from './vineyards';
 import type { Curve } from './transitGeometry';
+import { parkFountains, parkPlaygrounds, pavilions } from './parkSpots';
 
 /**
  * Illustrierter Stadtplan als SVG-Text (deterministisch): Häuser in Schrägansicht stehen
@@ -1034,6 +1035,9 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
   // Alles mit Höhe – von hinten (oben) nach vorne (unten)
   // (Boden für die 3D-Ansicht: ohne Häuser und Bäume – die stehen dort als Körper)
   if (!opts.ground) tall.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
+  // Plätze der Modellstadt auch im Stadtplan – über den Bäumen, die dort in 3D weggeräumt sind
+  // (nur 2D, ohne Zufall: Häuser und Bäume bleiben gleich)
+  if (!opts.ground) planExtras(map).sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
 
   // Boote
   const boat = (x: number, y: number, r: number, s = 1) =>
@@ -1062,4 +1066,64 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
 
   out.push('</svg>');
   return out.join('');
+}
+
+/**
+ * Dinge, die in der Modellstadt stehen und im Stadtplan genauso erscheinen sollen (Musikpavillon,
+ * Springbrunnen, Spielplatz in den Parks). Ohne Zufall – die Lagen kommen aus parkSpots.ts, wie in 3D.
+ */
+function planExtras(map: GameMap): { y: number; svg: string }[] {
+  const f = (n: number) => n.toFixed(1);
+  const deg = (r: number) => f((-r * 180) / Math.PI);
+  const out: { y: number; svg: string }[] = [];
+  const octagon = (r: number) =>
+    [0, 1, 2, 3, 4, 5, 6, 7].map((k) => `${f(Math.cos((k + 0.5) * 0.785) * r)},${f(Math.sin((k + 0.5) * 0.785) * r)}`).join(' ');
+  for (const p of pavilions(map)) {
+    out.push({
+      y: p.y + 9,
+      svg:
+        `<g transform="translate(${f(p.x)} ${f(p.y)})">` +
+        `<circle r="17.5" fill="${COLORS.park}"/>` +
+        `<ellipse cx="2.2" cy="2.6" rx="12.5" ry="11.5" fill="rgba(40,35,25,0.18)"/>` +
+        `<circle r="14" fill="none" stroke="${COLORS.path}" stroke-width="3"/>` +
+        `<circle r="11" fill="#e2d8bf" stroke="#a99c7c" stroke-width="0.8"/>` +
+        `<g transform="rotate(${deg(p.rot)})"><rect x="-3" y="9" width="6" height="5" fill="#d6cbae" stroke="#a99c7c" stroke-width="0.5"/></g>` +
+        `<polygon points="${octagon(8.6)}" fill="#5f8f7a" stroke="#3d6555" stroke-width="0.8"/>` +
+        `<path d="M0 0 L${f(Math.cos(3.53) * 8.6)} ${f(Math.sin(3.53) * 8.6)} L${f(Math.cos(4.32) * 8.6)} ${f(Math.sin(4.32) * 8.6)} Z M0 0 L${f(Math.cos(4.32) * 8.6)} ${f(Math.sin(4.32) * 8.6)} L${f(Math.cos(5.1) * 8.6)} ${f(Math.sin(5.1) * 8.6)} Z" fill="#7fb09a"/>` +
+        `<circle r="1.6" fill="#d9b44a" stroke="#8a6d1c" stroke-width="0.5"/></g>`,
+    });
+  }
+  for (const w of parkFountains(map)) {
+    out.push({
+      y: w.y + 6,
+      svg:
+        `<g transform="translate(${f(w.x)} ${f(w.y)})">` +
+        `<circle r="12" fill="${COLORS.park}"/><circle r="9" fill="${COLORS.path}"/>` +
+        `<circle r="6.4" fill="#cfc6ae" stroke="#9a9078" stroke-width="0.8"/>` +
+        `<circle r="5" fill="${COLORS.water}"/>` +
+        `<circle r="3.2" fill="none" stroke="#bfe3f5" stroke-width="0.8"/>` +
+        `<circle r="1.4" fill="#e9f6fc"/></g>`,
+    });
+  }
+  for (const s of parkPlaygrounds(map)) {
+    out.push({
+      y: s.y + 10,
+      svg:
+        `<g transform="translate(${f(s.x)} ${f(s.y)}) rotate(${deg(s.rot)})">` +
+        `<rect x="-17" y="-13" width="34" height="26" rx="7" fill="${COLORS.park}"/>` +
+        `<rect x="-13.5" y="-9.5" width="27" height="19" rx="2" fill="#ecdca8" stroke="#c9b37a" stroke-width="0.8"/>` +
+        // Schaukelgerüst mit zwei Sitzen
+        `<rect x="-11" y="-7" width="10" height="1.4" fill="#8a5a33"/>` +
+        `<rect x="-11.5" y="-8" width="1.4" height="3.4" fill="#6f4628"/><rect x="-2.4" y="-8" width="1.4" height="3.4" fill="#6f4628"/>` +
+        `<rect x="-8.6" y="-4.6" width="2" height="1.2" fill="#c0392b"/><rect x="-5.2" y="-4.6" width="2" height="1.2" fill="#2e86c1"/>` +
+        // Rutsche mit Podest
+        `<rect x="4" y="-7.5" width="4.5" height="4.5" fill="#b07a45" stroke="#6f4628" stroke-width="0.5"/>` +
+        `<rect x="5.1" y="-3" width="2.3" height="8" fill="#e0b13a" stroke="#9a7520" stroke-width="0.4"/>` +
+        // Wippe, Sandkiste, Bank zur Straße
+        `<rect x="-10" y="2" width="9" height="1.3" fill="#2e8b57" transform="rotate(-8 -5.5 2.6)"/>` +
+        `<rect x="2" y="1" width="6" height="5" fill="#f3e6bb" stroke="#a9895a" stroke-width="0.7"/>` +
+        `<rect x="-4" y="7" width="8" height="1.6" fill="#7a5230"/></g>`,
+    });
+  }
+  return out;
 }
