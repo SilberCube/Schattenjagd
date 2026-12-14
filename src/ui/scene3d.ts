@@ -25,6 +25,7 @@ import { CityLife } from './life3d';
 import { accentColor, figureFor, figureGeometries, hatColor } from './figures3d';
 import { marketLights, snowifyCity } from './snow3d';
 import { cloudifyCity, tickClouds } from './clouds3d';
+import { Birds } from './birds3d';
 import { windAt } from './life3d';
 import { cardSeason } from './treeCards';
 import { TiltShift } from './tiltshift3d';
@@ -367,6 +368,8 @@ export class Scene3D {
   private snowCover = { value: 0 };
   /** Regen gerade (0–1), für die Wolkenschatten */
   private rainNow = 0;
+  /** Möwen und Tauben */
+  private birds: Birds | null = null;
   /** Herbstfärbung der Laubkarten (0 = Sommer, 1 = Herbst) – auch für Bildschirmfotos per --eval erreichbar */
   readonly autumn = cardSeason.uAutumn;
   /** Frühlingsblüte der Laubkarten (0 = aus, 1 = voll) */
@@ -511,6 +514,8 @@ export class Scene3D {
       this.scene.add(this.traffic.group);
       this.life = new CityLife(map, this.h, city.chimneys);
       this.scene.add(this.life.group);
+      this.birds = new Birds(map, this.h);
+      this.scene.add(this.birds.group);
       this.mist = new Mist(map, this.h);
       this.scene.add(this.mist.group);
       this.applyQuality(this.quality.level);
@@ -1469,6 +1474,7 @@ export class Scene3D {
     this.mixCitySound(now);
     this.life?.tick(now);
     this.mist?.tick(now);
+    this.birds?.tick(now);
     if (this.weather) {
       // Weit weg gezoomt wäre der Regen nur ein Fleck: dann ausblenden (Blitze bleiben)
       const dist = this.camera.position.distanceTo(this.controls.target);

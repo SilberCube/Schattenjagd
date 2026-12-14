@@ -1,9 +1,8 @@
 /**
- * Stadtleben der Modellstadt: Fußgänger und Radfahrer auf den Straßen, Möwen über dem Wasser,
+ * Stadtleben der Modellstadt: Fußgänger und Radfahrer auf den Straßen,
  * Rauch aus den Schornsteinen. Reine Kulisse – mit dem Spiel hat das nichts zu tun.
  */
 import * as THREE from 'three';
-import { geoOf } from '../game';
 import type { GameMap } from '../game';
 import type { HeightFn } from './terrain3d';
 import { isFlat } from './terrain3d';
@@ -71,11 +70,9 @@ export class CityLife {
   private riders: Walker[] = [];
   private people: THREE.InstancedMesh;
   private bikes: THREE.InstancedMesh;
-  private gulls: THREE.InstancedMesh;
   /** je Figur: Schrittphase und Ausschlag (0 = steht) */
   private walkAttr!: THREE.InstancedBufferAttribute;
   private rideAttr!: THREE.InstancedBufferAttribute;
-  private gullSpots: { c: THREE.Vector3; r: number; speed: number; phase: number }[] = [];
   private puffs: { sprite: THREE.Sprite; base: THREE.Vector3; phase: number }[] = [];
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -127,23 +124,6 @@ export class CityLife {
     this.riders.forEach((_, i) => this.bikes.setColorAt(i, col.set(CLOTHES[(i * 3 + 1) % CLOTHES.length])));
     this.bikes.castShadow = true;
 
-    // Möwen: kreisen über Wasserstellen (Meer, See, Fluss)
-    const geo = geoOf(map);
-    for (let i = 0; i < 400 && this.gullSpots.length < 6; i++) {
-      const x = hash(i + 900) * map.width;
-      const y = hash(i + 1900) * map.height;
-      if (geo.inSea([x, y]) || geo.inRiver([x, y])) {
-        for (let k = 0; k < 3; k++) {
-          this.gullSpots.push({ c: new THREE.Vector3(x, 0, y), r: 30 + hash(i + k) * 50, speed: 0.0004 + hash(i * 3 + k) * 0.0004, phase: k * 2.1 + i });
-        }
-      }
-    }
-    const wing = new THREE.BufferGeometry();
-    wing.setAttribute('position', new THREE.Float32BufferAttribute([-5, 1.2, 0, 0, 0, -0.8, 0, 0, 0.8, 5, 1.2, 0, 0, 0, 0.8, 0, 0, -0.8], 3));
-    wing.computeVertexNormals();
-    this.gulls = new THREE.InstancedMesh(wing, new THREE.MeshLambertMaterial({ color: '#f4f2ec', side: THREE.DoubleSide }), Math.max(1, this.gullSpots.length));
-    this.gulls.count = this.gullSpots.length;
-
     // Rauch: ein paar Wölkchen je Schornstein, die aufsteigen und verblassen
     const tex = softTexture();
     chimneys.forEach((c, i) => {
@@ -154,7 +134,7 @@ export class CityLife {
       }
     });
 
-    this.group.add(this.people, this.bikes, this.gulls);
+    this.group.add(this.people, this.bikes);
   }
 
   /** Wie dunkel es ist (0–1): nachts sind weniger Leute unterwegs. */
@@ -235,18 +215,6 @@ export class CityLife {
     const lift = isFlat(this.h) ? 0 : 0.6;
     move(this.walkers, this.people, share, 320, this.walkAttr, 4.2, WALK_SIDE, WALK_UP + lift);
     move(this.riders, this.bikes, share, 380, this.rideAttr, 5.5, RIDE_SIDE, RIDE_UP + lift);
-
-    this.gullSpots.forEach((g, i) => {
-      const a = now * g.speed + g.phase;
-      const x = g.c.x + Math.cos(a) * g.r;
-      const z = g.c.z + Math.sin(a) * g.r;
-      this.v.set(x, 42 + Math.sin(a * 3) * 4, z);
-      this.q.setFromAxisAngle(this.up, -a);
-      // Flügelschlag: Flügel heben und senken über die Höhe der Form
-      this.m.compose(this.v, this.q, this.sc.set(1, 0.4 + Math.abs(Math.sin(now / 160 + i)) * 1.4, 1));
-      this.gulls.setMatrixAt(i, this.m);
-    });
-    this.gulls.instanceMatrix.needsUpdate = true;
 
     // Wind: dreht langsam und frischt in Böen auf; der Rauch steigt erst auf und wird dann
     // abgetrieben (bei viel Wind flacher), mit etwas Verwirbelung
