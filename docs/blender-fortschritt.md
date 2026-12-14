@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 19:29
+Zuletzt aktiv: 2026-12-14 19:46
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -22,6 +22,7 @@ Status: FREI
 - Blender 5.3: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` (Hintergrund per Skript)
 - Skripte in `tools/blender/`, Modelle nach `public/models/`, Platzierung in `src/ui/landmarks3d.ts`
 - Vorschaubilder in `docs/blender-bilder/` (klein halten)
+- Bildvergleich (Runde 3 Punkt 13): `node tools/bildvergleich.mjs <karte|alle> [--neu] [--uebernehmen]` – feste Kamerapunkte (Sommer, trocken, ohne Wolkenschatten), vergleicht mit dem letzten Stand in tools/.bildvergleich/ (nicht im Repo), gibt Zahlen je Foto aus und rahmt geänderte Kacheln rot. Erst `--neu` vor einer Änderung, danach ohne Option prüfen. `shot.mjs` kann jetzt `--season=sommer` und Prozentangaben („50%“).
 
 ## Leistungsbudget (Tablet)
 - Zusätzlich je Karte höchstens ~250k Dreiecke sichtbar, Zeichenaufrufe über InstancedMesh bündeln
@@ -89,14 +90,14 @@ Status: FREI
   3. [x] (Chat-Sitzung 4d813eb: Bäume/Häuser am Ufer spiegeln; geplanter Auftrag 54e1ec7: Sonnenglitzern nach Sonnenstand) Wasser: Spiegelung von Ufer/Kais/Booten, Sonnenglitzern
   4. [x] (Chat-Sitzung b62f40c, per Foto geprüft + korrigiert 8b6dd27; Auffliegen bei Figur näher als 22 – Zahlenprüfung: 0 → 12 fliegende Tauben) Möwen und Tauben im Flug (Hafen, Küste, Märkte), fliegen auf, wenn eine Figur kommt
   5. [x] (Chat-Sitzung 6c594ca: src/ui/streetFurniture3d.ts) Litfaßsäulen mit „Gesucht“-Plakaten des Schattens, Briefkästen, Telefonzellen, Handkarren
-  6. [~] (Erker-/Türglas erledigt 858af78 + 1187889; e38c151 Fenster gehen spät nach und nach aus; offen: Pfützen spiegeln Laternen) Nachtstimmung Rest: Erker-/Türglas leuchtet, Fenster gehen nachts nach und nach aus, Pfützen spiegeln Laternen
+  6. [x] (Erker-/Türglas erledigt 858af78 + 1187889; e38c151 Fenster gehen spät nach und nach aus; 0672ca6 Laternen spiegeln sich als Lichtstreifen in Pfützen) Nachtstimmung Rest: Erker-/Türglas leuchtet, Fenster gehen nachts nach und nach aus, Pfützen spiegeln Laternen
   7. [x] (Chat-Sitzung d8929a7: Fabrikschlote; geplanter Auftrag 14.12. abends: 69bac19 Kanaldeckel mit Dampf im Winter, d0a0359 Rauchfahne der Fähren. Hinweis: Rauch liegt bei shot.mjs oft über dem Bildrand – Zielpunkt per eval höher setzen) Rauch und Dampf: Fabrikschornsteine, Dampfer, im Winter dampfende Gullys
   8. [x] (geplanter Auftrag 14.12. abends: src/ui/bridges3d.ts – Strompfeiler mit Wellenbrechern, Bögen an den Stirnseiten, Abdeckplatte, Pfeileraufsätze, Laternenpaare an den Brückenenden) Brücken mit Charakter: Steinbögen, Geländer, Laternen
   9. [x] (geplanter Auftrag 14.12. abends: Spielplätze 7cdcf3e, Gartenmöbel 0f8dc8b) Spielplätze in Parks, Gartenmöbel (Gemüsebeete gibt es schon: c306daa)
-  10. [~] (geplanter Auftrag 14.12. abends, 6494531: Dachterrassen, Gründächer, weitere Ziegeltöne in city3d.ts; offen Gaubenformen – bräuchte neue Gauben in tools/blender/hauskit.py) Dächer abwechslungsreicher: Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs
+  10. [x] (geplanter Auftrag 14.12. abends, 6494531: Dachterrassen, Gründächer, weitere Ziegeltöne in city3d.ts; c7e68e1 Schlepp- und Spitzgauben) Dächer abwechslungsreicher: Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs
   11. [ ] Verbesserung: Leistung absichern (Fernstufen, automatische Grafikstufe) – niedrige Priorität laut Nutzer
   12. [ ] Verbesserung: Ladezeit (Modelle/Bilder komprimieren, Ladebalken)
-  13. [ ] Verbesserung: automatische Bildprüfung (feste Kamerapunkte je Karte, Vergleich mit letztem Stand)
+  13. [x] (6ab1189: tools/bildvergleich.mjs, siehe Werkzeuge) Verbesserung: automatische Bildprüfung (feste Kamerapunkte je Karte, Vergleich mit letztem Stand)
   14. [ ] Verbesserung: Wiederholung der Schattenroute nach Spielende (Kamerafahrt, keine Logikänderung)
   15. [ ] Verbesserung: 2D-Stadtplan an 3D angleichen (siehe GANZ ZULETZT – kommt als letzter Punkt)
 - [ ] GANZ ZULETZT (Nutzerwunsch 2026-12-10, erst wenn alles andere erledigt ist): 2D-Karten (Stadtplan) an die fertigen 3D-Karten angleichen (Viertelcharakter, Weinberge, Gewässer, Wahrzeichen usw.). Felder, Kanten und Spiellogik NICHT ändern. Bis dahin gilt: kleine 3D-Änderungen, die im Stadtplan sichtbar anders sein müssten (z. B. Weinberge statt Wald), im Stadtplan direkt mit anpassen.
@@ -120,7 +121,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 Ausgelagert nach `docs/blender-protokoll.md` (nur gezielt per grep durchsuchen). Neue Einträge dort unten anhängen, je höchstens 3 Zeilen.
 
 ## Nächster Schritt
-- (geplanter Auftrag 14.12. 19:30) Punkt 3 fertig (54e1ec7 Sonnenglitzern), Punkt 6 Fenster aus (e38c151). Als Nächstes frei: Gaubenformen (Schlepp-/Spitzgauben in hauskit.py), Punkt 6 Rest (Laternen in Pfützen), dann 12/13. Fototipp: --size=960x600 (640x400 verdeckt die Seitenleiste das Bild). Am Tablet ansehen: Brücken, Glitzern abends am Fluss.
+- (geplanter Auftrag 14.12. ab 19:33) Punkte 6, 10, 13 fertig (0672ca6 Laternen in Pfützen, c7e68e1 Gaubenformen, 6ab1189 Bildvergleich). Als Nächstes frei: 12 Ladezeit (Modelle/Bilder komprimieren, Ladebalken), dann 14 Wiederholung der Schattenroute, 11 Leistung (niedrig), zuletzt 15. Vor sichtbaren Änderungen `node tools/bildvergleich.mjs <karte> --neu`, danach ohne Option vergleichen. Am Tablet ansehen: Laternenstreifen bei Regen nachts, neue Gauben.
 - Schrift (Nutzer 2026-12-14): Variante D gewählt – Abril Fatface (Titel) · IBM Plex Mono (Bedienung/Zahlen) · Literata (Text), docs/schrift-vorschlaege.html. ERST SPÄTER umsetzen, wenn der Nutzer es sagt: dann als @fontsource-Pakete einbinden (--f-head/--f-type/--f-body in src/styles.css).
 - (erledigt 2026-12-14, 41aa509) Gelände in Wahrzeichen am Hang geprüft; nur Fischerhafen Nebelinsel musste korrigiert werden. Am Tablet ansehen: Fischerhafen-Ufer und Übergang zum Hang.
 0. ZUERST „Runde 3“ im Plan beachten (Chat-Sitzung ab 14.12. 11:55 arbeitet daran – nur frei markierte Punkte übernehmen; letzter Chat-Commit 12:07 – wenn der Nutzer Runde 3 für geplante Aufträge freigibt, mit Punkt 5 Litfaßsäulen/Briefkästen weitermachen). Erledigt 14.12. nachmittags: Bootshäuser Klarsee (e2f7cde), Werft (0bde412), Klamm-Fußbrücken (2d18ed7), Uferbänke (b18aa4c), Straßencafés Uni-Viertel (96d3f17), Bahnhofsfahnen (0fa6d07), Studentenwohnheime (c203ce7), Schaufenster mit Markisen (8199e0e), Kaimauern an Kanälen und Fluss (2fde2a9, ec3b9a5). Außerhalb von Runde 3 ist kaum noch etwas offen (Idee 9 Schilder/Lichtfleck berührt die Spielanzeige – nur mit Nutzer; Leistung/Nachher-Bilder). Visuelle Ideen Runde 2: Stege Nebelinsel gab es schon (199cb70). Noch frei außerhalb von Runde 3: Kiosk am Blockrand (Achtung: ähnelt Runde-3-Straßenmöbeln der Chat-Sitzung, src/ui/streetFurniture3d.ts – lieber dort mit abstimmen), Bootshäuser an Villenküsten der Nebelinsel, Rost-/Ölflecken im Industrieviertel. Erledigt 14.12.: Sandbänke Nebelinsel (842580b), Vogel-Korrektur (8b6dd27), Wäsche flattert (60bfb2b), Fahrradständer Uni-Viertel (c859e67), Wiesen je Jahreszeit (aea8575), Tauben Uni/Kloster (d742b0b); Markisen erledigt (8199e0e).
