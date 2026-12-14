@@ -20,6 +20,7 @@ import type { P } from './transitGeometry';
 import { buildLandmarks, cleared, pavilionLamps } from './landmarks3d';
 import { boxTouches, buildProps } from './props3d';
 import { buildVegetation } from './vegetation3d';
+import { avenueTrees } from './avenues3d';
 import { cardSeason, cardWind } from './treeCards';
 import { windAt } from './life3d';
 import { loadShapes } from './glbShapes';
@@ -2017,6 +2018,8 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   if (plantClears.length) parts.trees = parts.trees.filter((t) => !cleared(plantClears, t.x, t.y));
   // Metro-Abgänge: auch Häuser, die nur mit einer Ecke hineinragen, entfallen
   if (props?.treeClears.length) parts.boxes = parts.boxes.filter((b) => !boxTouches(props.treeClears, b));
+  // Alleebäume in Villen- und Gründerzeitstraßen (nur 3D)
+  parts.trees.push(...avenueTrees(map, parts.boxes, parts.trees, plantClears));
   // Altstadt-Charakter fließend: Anteil der Altstadt in der Umgebung (9 Proben im Umkreis von 30)
   // als Wahrscheinlichkeit, dazu wenige Ausreißer anderswo – keine harten Viertelgrenzen
   const geo3 = geoOf(map);
