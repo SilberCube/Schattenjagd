@@ -20,7 +20,7 @@ import type { P } from './transitGeometry';
 import { buildLandmarks, cleared, pavilionLamps } from './landmarks3d';
 import { boxTouches, buildProps } from './props3d';
 import { buildVegetation } from './vegetation3d';
-import { cardWind } from './treeCards';
+import { cardSeason, cardWind } from './treeCards';
 import { windAt } from './life3d';
 import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
@@ -181,7 +181,7 @@ interface GroundUniforms {
  */
 function groundDetail(mat: THREE.MeshLambertMaterial, u: GroundUniforms) {
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, u);
+    Object.assign(shader.uniforms, u, { uAutumn: cardSeason.uAutumn, uSpring: cardSeason.uSpring });
     // für Prüfungen per tools/shot.mjs --eval (Uniforms nachsehen)
     mat.userData.shader = shader;
     shader.vertexShader = shader.vertexShader
@@ -197,6 +197,8 @@ varying vec3 vGroundN;
 uniform sampler2D uGroundMask;
 uniform float uTime;
 uniform float uDay;
+uniform float uAutumn;
+uniform float uSpring;
 uniform vec2 uTexel;
 uniform sampler2D uAo;
 // weiches Wertrauschen (für Gras, ohne sichtbares Raster)
@@ -265,6 +267,22 @@ diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * shar
   grass = mix(grass, dark, smoothstep(0.5, 0.8, mid) * 0.55);
   grass *= 0.82 + 0.3 * fine;
   grass *= 0.86 + 0.28 * micro;
+  // Jahreszeit (wie die Laubkarten, treeCards cardSeason): Herbst strohig mit rostigen Laubflecken,
+  // Frühling frisch grün mit verstreuten Blüten (aus der Ferne ausgeblendet, kein Flimmern)
+  if (uAutumn > 0.001) {
+    vec3 straw = gLin(vec3(0.60, 0.52, 0.30)) * (0.8 + 0.4 * fine);
+    grass = mix(grass, straw, uAutumn * (0.3 + 0.4 * smoothstep(0.3, 0.7, macro)));
+    float leaves = smoothstep(0.6, 0.82, gNoise(vCityXZ * 0.7 + 5.1) * 0.6 + micro * 0.4);
+    grass = mix(grass, gLin(vec3(0.56, 0.31, 0.14)) * (0.8 + 0.4 * micro), leaves * uAutumn * 0.28);
+  }
+  if (uSpring > 0.001) {
+    grass = mix(grass, gLin(vec3(0.36, 0.50, 0.19)) * (0.85 + 0.3 * fine), uSpring * 0.45);
+    vec2 cell = floor(vCityXZ * 1.6);
+    vec2 inCell = fract(vCityXZ * 1.6) - 0.5 - (vec2(gHash(cell + 3.1), gHash(cell + 7.7)) - 0.5) * 0.5;
+    float bloom = step(0.86, gHash(cell)) * (1.0 - smoothstep(0.13, 0.2, length(inCell))) * (1.0 - smoothstep(0.2, 0.45, px));
+    vec3 petal = gHash(cell + 1.3) > 0.5 ? gLin(vec3(0.96, 0.94, 0.86)) : gLin(vec3(0.95, 0.80, 0.25));
+    grass = mix(grass, petal, bloom * uSpring * 0.85);
+  }
   // Erde in Kahlstellen
   vec3 soil = gLin(vec3(0.42, 0.34, 0.24)) * (0.8 + 0.4 * fine);
   float bare = smoothstep(0.62, 0.78, mid * 0.6 + micro * 0.4) * (1.0 - isGreen) * 0.6;
