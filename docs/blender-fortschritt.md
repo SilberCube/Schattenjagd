@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 11:05
+Zuletzt aktiv: 2026-12-14 11:13
 Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -134,7 +134,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 - 2026-12-10: Branch angelegt, Fortschrittsdatei, geplanter Weiterarbeits-Auftrag.
 
 ## Nächster Schritt
-- Schrift: Nutzer wählt aus docs/schrift-vorschlaege.html (Frage offen) – danach als @fontsource-Pakete einbinden (--f-head/--f-type/--f-body in src/styles.css).
+- Schrift (Nutzer 2026-12-14): Variante D gewählt – Abril Fatface (Titel) · IBM Plex Mono (Bedienung/Zahlen) · Literata (Text), docs/schrift-vorschlaege.html. ERST SPÄTER umsetzen, wenn der Nutzer es sagt: dann als @fontsource-Pakete einbinden (--f-head/--f-type/--f-body in src/styles.css).
 - Gelände in Wahrzeichen am Hang prüfen (Strandbad, Felsenburg-Pavillon, Fischerhafen Nebelinsel): nur Bodenpunkte nahe Modellboden messen, ggf. lift + Fundament wie beim Kloster.
 0. Visuelle Ideen Runde 2, offene Punkte: ggf. Wiesen im Boden-Shader herbstlich (Jahreszeiten-Auslösung erledigt 659e517), Tauben vor Kloster/Kapellen, Fahrradständer ggf. auch vor Universität/Bahnhof, Sandbänke/Stege Nebelinsel, Markisen über Schaufenstern am Blockrand (prüfen, ob schon vorhanden), Wäscheleinen flattern (stecken im Häuserkörper – nur mit eigenem Mesh möglich).
 1. Viertel-Feinschliff: Farbpalette/Straßenbelag je Viertel weich überblendet (Kopfstein Altstadt, Asphalt Neubau, Kies Villen), Altstadt-Kleinkram (Wäscheleinen über Gassen, Wandlaternen, Brunnen), Eckturm an Gründerzeit-Eckhäusern, Garagen im Wohnviertel. Danach „Visuelle Ideen Runde 2“ (Leben in der Stadt zuerst: Figuren aus life3d.ts besser modellieren).
