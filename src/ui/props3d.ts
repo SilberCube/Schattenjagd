@@ -12,7 +12,7 @@ import type { GameMap, Zone } from '../game';
 import type { CityBox, CityTree } from './cityGenerator';
 
 import { loadShapes } from './glbShapes';
-import { at, curveOf, roadCurves, tramTracks } from './transitGeometry';
+import { ROAD_HALF, at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
 import { beachOf, ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
@@ -121,6 +121,66 @@ function stalls(z: Zone): { spots: Spot[]; clears: Props['clears'] } {
     const y = b.maxY - 14 + 3;
     spots.push({ kind: STALLS[i % STALLS.length], x, y, rot: 0 });
     clears.push([x - 5, y - 3.5, x + 5, y + 3.5]);
+  }
+  return { spots, clears };
+}
+
+/**
+ * Marktcafé: drei bis fünf Bistrotische mit Sonnenschirm dicht vor einer Hausfront am Platzrand
+ * (wie Außengastronomie vor einem Lokal), nicht auf Straßen, an Feldmarken, Ständen, Brunnen oder
+ * Wahrzeichen. Die Rechtecke halten Gruppen und Tauben fern.
+ */
+export function marketCafes(
+  map: GameMap,
+  z: Zone,
+  boxes: CityBox[],
+  blocked: Props['clears'],
+  fountains: { x: number; y: number }[],
+): { spots: Spot[]; clears: Props['clears'] } {
+  const b = shapeBounds(z.shape);
+  const spots: Spot[] = [];
+  const clears: Props['clears'] = [];
+  const near = boxes.filter((bx) => bx.cx > b.minX - 30 && bx.cx < b.maxX + 30 && bx.cy > b.minY - 30 && bx.cy < b.maxY + 30);
+  const road: { x: number; y: number }[] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    for (let i = 0; i <= 60; i++) {
+      const p = at(cv, i / 60);
+      if (p.x > b.minX - 20 && p.x < b.maxX + 20 && p.y > b.minY - 20 && p.y < b.maxY + 20) road.push(p);
+    }
+  }
+  const R = 3.6; // Schirmradius (Modell 3,4) + etwas Luft
+  const free = (x: number, y: number) =>
+    [[x, y], [x - R, y - R], [x + R, y - R], [x - R, y + R], [x + R, y + R]].every((p) => inShape(p as [number, number], z.shape)) &&
+    !blocked.some(([x0, y0, x1, y1]) => x > x0 - R && x < x1 + R && y > y0 - R && y < y1 + R) &&
+    !near.some((bx) => boxTouches([[x - R, y - R, x + R, y + R]], bx)) &&
+    !fountains.some((f) => Math.hypot(f.x - x, f.y - y) < 8 + R) &&
+    !road.some((p) => Math.hypot(p.x - x, p.y - y) < ROAD_HALF + R - 1) &&
+    !map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 9 + R);
+  // vor einer Hausfront oder einem Wahrzeichen (Laubengang am Rathaus) bzw. neben den Ständen
+  const houseNear = (x: number, y: number) =>
+    near.some((bx) => boxTouches([[x - R - 7, y - R - 7, x + R + 7, y + R + 7]], bx)) ||
+    blocked.some(([x0, y0, x1, y1]) => x > x0 - R - 7 && x < x1 + R + 7 && y > y0 - R - 7 && y < y1 + R + 7);
+  const cand: { x: number; y: number }[] = [];
+  for (let i = 0; i < 900; i++) {
+    const x = b.minX + hash(b.minX, i, 211) * (b.maxX - b.minX);
+    const y = b.minY + hash(b.minY, i, 213) * (b.maxY - b.minY);
+    if (free(x, y) && houseNear(x, y)) cand.push({ x, y });
+  }
+  if (!cand.length) return { spots, clears };
+  // ein Café: Start beim ersten Kandidaten, weitere Tische in der Nähe (Abstand 8–9)
+  const first = cand[0];
+  const kind = hash(first.x, first.y, 215) < 0.5 ? 'cafetisch_rot' : 'cafetisch_gruen';
+  const want = 3 + Math.floor(hash(first.x, first.y, 217) * 3);
+  const picked = [first];
+  for (const c of cand.slice(1)) {
+    if (picked.length >= want) break;
+    if (Math.hypot(c.x - first.x, c.y - first.y) > 26) continue;
+    if (picked.some((p) => Math.hypot(p.x - c.x, p.y - c.y) < 7.5)) continue;
+    picked.push(c);
+  }
+  for (const p of picked) {
+    spots.push({ kind, x: p.x, y: p.y, rot: hash(p.x, p.y, 219) * Math.PI * 2 });
+    clears.push([p.x - R, p.y - R, p.x + R, p.y + R]);
   }
   return { spots, clears };
 }
@@ -1219,6 +1279,19 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   const gone = [...clears, ...metro.clears, ...shelters.clears];
   const garage = garages(map, boxes.filter((b) => !gone.some(([x0, y0, x1, y1]) => b.cx >= x0 && b.cx <= x1 && b.cy >= y0 && b.cy <= y1)), hf, trees);
   spots.push(...garage.spots);
+  // Marktbrunnen: dort, wo der Stadtplan ihn als Wasserkreis zeichnet (cityGenerator, Fall 'markt')
+  const fountains = geo.zones.filter((z) => z.kind === 'markt').map((z) => {
+    const b = shapeBounds(z.shape);
+    return { x: b.maxX - 14, y: b.maxY - 12 };
+  });
+  // Marktcafés vor einer Hausfront am Platzrand (vor dem Platzleben, damit Gruppen und Tauben ausweichen)
+  const cafeBlocked = [...landmarkClears(map), ...clears];
+  for (const z of geo.zones) {
+    if (z.kind !== 'markt') continue;
+    const cafe = marketCafes(map, z, boxes, cafeBlocked, fountains);
+    spots.push(...cafe.spots);
+    clears.push(...cafe.clears);
+  }
   if (!spots.length) return null;
   let shapes: Map<string, THREE.BufferGeometry>;
   try {
@@ -1270,11 +1343,6 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   // Weidetiere auf den Almwiesen (Felsenburg)
   const herd = grazing(map, trees, boxes);
   if (herd.length) objects.push(cowMesh(herd, hf));
-  // Marktbrunnen: dort, wo der Stadtplan ihn als Wasserkreis zeichnet (cityGenerator, Fall 'markt')
-  const fountains = geo.zones.filter((z) => z.kind === 'markt').map((z) => {
-    const b = shapeBounds(z.shape);
-    return { x: b.maxX - 14, y: b.maxY - 12 };
-  });
   // dazu Springbrunnen in den Parks (Bäume dort entfallen, siehe treeClears)
   const wells = parkFountains(map);
   if (fountains.length || wells.length) objects.push(...fountainMeshes([...fountains, ...wells], hf));

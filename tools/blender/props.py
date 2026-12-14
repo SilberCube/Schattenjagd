@@ -706,6 +706,66 @@ def fahrradstaender():
     return P.finish()
 
 
+def _stuhl(P, x, y, ang, col):
+    """Bistrostuhl (Maßstab der Passanten: 1 m = 2,86), Lehne zur Tischmitte weg (Blick nach ang)."""
+    c, s = math.cos(ang), math.sin(ang)
+
+    def rot(u, v):
+        return (x + u * c - v * s, y + u * s + v * c)
+
+    # Beine
+    for u in (-0.5, 0.5):
+        for v in (-0.5, 0.5):
+            px, py = rot(u, v)
+            P.beam((px, py, 0.0), (px, py, 1.3), 0.08, 0.08, IRON)
+    # Sitzfläche (achteckig, Rattan) und Lehne hinten (bei u = -0.55)
+    _octa(P, 0.68, 1.3, 1.42, col, 1.0, x=x, y=y)
+    b0, b1 = rot(-0.55, -0.5), rot(-0.55, 0.5)
+    for (px, py) in (b0, b1):
+        P.beam((px, py, 1.3), (px - 0.12 * c, py - 0.12 * s, 2.55), 0.08, 0.08, IRON)
+    t0 = (b0[0] - 0.12 * c, b0[1] - 0.12 * s)
+    t1 = (b1[0] - 0.12 * c, b1[1] - 0.12 * s)
+    P.beam((t0[0], t0[1], 2.2), (t1[0], t1[1], 2.2), 0.1, 0.32, col)
+    P.beam((t0[0], t0[1], 1.75), (t1[0], t1[1], 1.75), 0.08, 0.12, col)
+
+
+def cafetisch(name, shade):
+    """Marktcafé: runder Bistrotisch mit drei Stühlen und Sonnenschirm in Segmenten (Farbe shade im
+    Wechsel mit Creme), Maßstab der Passanten (1 m = 2,86). Ursprung = Tischmitte; Schirm ~3,4 weit."""
+    P = Part(name)
+    marble = '#e9e5dc'
+    # Tisch: Fuß, Säule, Platte
+    _octa(P, 0.55, 0.0, 0.12, IRON, 0.9)
+    _octa(P, 0.09, 0.12, 2.0, IRON)
+    _octa(P, 1.05, 2.0, 2.12, marble, 1.0)
+    # Tassen
+    for (cx, cy) in ((0.45, 0.2), (-0.35, 0.35)):
+        _octa(P, 0.13, 2.12, 2.32, '#fbfaf6', 1.0, x=cx, y=cy)
+    # drei Stühle rundum (blicken zur Mitte)
+    rattan = '#b58a52'
+    for k in range(3):
+        a = 2 * math.pi * k / 3 + 0.4
+        _stuhl(P, 1.9 * math.cos(a), 1.9 * math.sin(a), a + math.pi, rattan)
+    # Sonnenschirm: Mast durch den Tisch, acht Segmente, Volant
+    _octa(P, 0.07, 2.12, 6.4, '#e8e4dc')
+    n = 8
+    R, z0, z1 = 3.4, 5.4, 6.5
+    for i in range(n):
+        a0 = 2 * math.pi * i / n
+        a1 = 2 * math.pi * (i + 1) / n
+        col = shade if i % 2 == 0 else CANVAS
+        p0 = (R * math.cos(a0), R * math.sin(a0), z0)
+        p1 = (R * math.cos(a1), R * math.sin(a1), z0)
+        P.face([p0, p1, (0, 0, z1)], col)
+        P.face([(0, 0, z1 - 0.05), p1, p0], col, 0.7)
+        q0 = (p0[0], p0[1], z0 - 0.35)
+        q1 = (p1[0], p1[1], z0 - 0.35)
+        P.face([q0, q1, p1, p0], col, 0.95)
+        P.face([p0, p1, q1, q0], col, 0.8)
+    _octa(P, 0.16, z1, z1 + 0.25, '#e8e4dc', 1.0, r1=0.05)
+    return P.finish()
+
+
 def ruderboot_kai(name, hull):
     """Kleines Ruderboot zum Festmachen am Kai: 6 lang (Bug nach +X), 2,2 breit, Wasserlinie z = 0.
     Rumpf aus fünf Spanten, Innenboden, zwei Duchten, Heckspiegel. Eckfarben (Instanz-Sammeldatei)."""
@@ -769,6 +829,8 @@ BUILDERS = [
     lambda: garage('garage_holz', '#8a6240'),
     lambda: garage('garage_gruen', '#5d7a5a'),
     fahrradstaender,
+    lambda: cafetisch('cafetisch_rot', '#b8423a'),
+    lambda: cafetisch('cafetisch_gruen', '#3f6e52'),
 ]
 
 if __name__ == '__main__':
