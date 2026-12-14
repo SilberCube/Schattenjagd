@@ -802,11 +802,12 @@ const SWAY = `#include <begin_vertex>
   wl = length(wl) > 1e-4 ? normalize(wl) : vec3(1.0, 0.0, 0.0);
   float hgt = max(0.0, transformed.y - 0.4);
   float gust = 0.55 + 0.45 * sin(uTime * 0.6 + ph * 0.7) * sin(uTime * 0.23 + ph);
-  float bend = (0.022 * hgt + 0.06 * min(hgt, 2.5)) * uWind.y * gust;
+  // dezent: rund halb so stark wie zuvor (Nutzerwunsch 2026-12-14, Wind war zu deutlich zu sehen)
+  float bend = (0.012 * hgt + 0.033 * min(hgt, 2.5)) * uWind.y * gust;
   float wave = sin(uTime * 1.3 + ph) * 0.7 + sin(uTime * 2.9 + ph * 1.7) * 0.3;
   transformed.xz += wl.xz * bend * (0.6 + 0.4 * wave);
   // Blätter flattern ein wenig (nur Kronenteile, nicht der Stamm am Boden)
-  float flut = sin(uTime * 5.0 + position.x * 2.3 + position.z * 1.9 + ph) * 0.05 * min(hgt, 6.0) * uWind.y;
+  float flut = sin(uTime * 5.0 + position.x * 2.3 + position.z * 1.9 + ph) * 0.022 * min(hgt, 6.0) * uWind.y;
   transformed.xz += vec2(flut, -flut * 0.6) * step(1.0, hgt);
 }
 #endif`;
