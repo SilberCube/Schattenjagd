@@ -374,6 +374,20 @@ float glintPatch = sin(dot(vCityXZ, vec2(0.071, 0.043)) + uTime * 0.5) * sin(dot
 float glint = pow(max(0.0, g1) * max(0.0, g2), 8.0) * smoothstep(0.05, 0.5, glintPatch);
 float glintNear = 1.0 - smoothstep(0.3, 0.8, length(fwidth(vCityXZ)));
 outgoingLight += gMask.r * glint * glintNear * (0.55 * uDay + 0.05) * vec3(1.0, 0.97, 0.9);
+#if NUM_DIR_LIGHTS > 0
+// Sonnenglitzern: wo das Wasser die Sonne zum Betrachter spiegelt, eine helle, in Funken zerfallende
+// Bahn (Wellen kippen die Fläche leicht). Folgt dem Sonnenstand, abends golden über die Bucht.
+vec3 sunV = directionalLights[0].direction;
+vec3 toEye = normalize(vViewPosition);
+vec3 sunH = normalize(sunV + toEye);
+float wn1 = gNoise(vCityXZ * 1.9 + vec2(uTime * 0.7, -uTime * 0.45)) - 0.5;
+float wn2 = gNoise(vCityXZ * 2.6 + vec2(-uTime * 0.35, uTime * 0.8)) - 0.5;
+vec3 wavN = normalize(normal + 0.5 * vec3(wn1, 0.0, wn2));
+float sunSpec = pow(max(0.0, dot(wavN, sunH)), 400.0);
+float sunWide = pow(max(0.0, dot(normal, sunH)), 60.0);
+vec3 sunCol = directionalLights[0].color;
+outgoingLight += gMask.r * (1.0 - gRefl * 0.6) * glintNear * (sunSpec * 0.9 + sunWide * 0.05) * sunCol;
+#endif
 #include <opaque_fragment>`,
       );
   };
