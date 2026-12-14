@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 19:31
+Zuletzt aktiv: 2026-12-14 20:08
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -90,7 +90,7 @@ Status: FREI
   4. [x] (Chat-Sitzung b62f40c, per Foto geprüft + korrigiert 8b6dd27; Auffliegen bei Figur näher als 22 – Zahlenprüfung: 0 → 12 fliegende Tauben) Möwen und Tauben im Flug (Hafen, Küste, Märkte), fliegen auf, wenn eine Figur kommt
   5. [x] (Chat-Sitzung 6c594ca: src/ui/streetFurniture3d.ts) Litfaßsäulen mit „Gesucht“-Plakaten des Schattens, Briefkästen, Telefonzellen, Handkarren
   6. [~] (Erker-/Türglas erledigt 858af78 + 1187889) Nachtstimmung Rest: Erker-/Türglas leuchtet, Fenster gehen nachts nach und nach aus, Pfützen spiegeln Laternen
-  7. [~] (Chat-Sitzung d8929a7: Fabrikschlote dichter/grauer, eigene Rauchplätze – Rauch auf Fotos generell kaum sichtbar, prüfen; offen Dampfer, Gullys im Winter) Rauch und Dampf: Fabrikschornsteine, Dampfer, im Winter dampfende Gullys
+  7. [x] (Chat-Sitzung d8929a7: Fabrikschlote; geplanter Auftrag 14.12. abends: 69bac19 Kanaldeckel mit Dampf im Winter, d0a0359 Rauchfahne der Fähren. Hinweis: Rauch liegt bei shot.mjs oft über dem Bildrand – Zielpunkt per eval höher setzen) Rauch und Dampf: Fabrikschornsteine, Dampfer, im Winter dampfende Gullys
   8. [x] (geplanter Auftrag 14.12. abends: src/ui/bridges3d.ts – Strompfeiler mit Wellenbrechern, Bögen an den Stirnseiten, Abdeckplatte, Pfeileraufsätze, Laternenpaare an den Brückenenden) Brücken mit Charakter: Steinbögen, Geländer, Laternen
   9. [x] (geplanter Auftrag 14.12. abends: Spielplätze 7cdcf3e, Gartenmöbel 0f8dc8b) Spielplätze in Parks, Gartenmöbel (Gemüsebeete gibt es schon: c306daa)
   10. [~] (geplanter Auftrag 14.12. abends, 6494531: Dachterrassen, Gründächer, weitere Ziegeltöne in city3d.ts; offen Gaubenformen – bräuchte neue Gauben in tools/blender/hauskit.py) Dächer abwechslungsreicher: Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs
@@ -120,7 +120,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 Ausgelagert nach `docs/blender-protokoll.md` (nur gezielt per grep durchsuchen). Neue Einträge dort unten anhängen, je höchstens 3 Zeilen.
 
 ## Nächster Schritt
-- (geplanter Auftrag 14.12. abends) Punkt 10 Dächer größtenteils erledigt (6494531). Als Nächstes frei: Gaubenformen (Schlepp-/Spitzgauben in hauskit.py) oder Rest von Punkt 7 (dampfende Gullys im Winter, Dampfer). Am Tablet ansehen: Brücken Nebelhafen/Felsenburg.
+- (geplanter Auftrag 14.12. abends) Punkt 7 fertig (69bac19, d0a0359), Punkt 10 größtenteils (6494531). Als Nächstes frei: Gaubenformen (Schlepp-/Spitzgauben in hauskit.py) oder Punkt 3 Rest (Sonnenglitzern). Am Tablet ansehen: Brücken Nebelhafen/Felsenburg.
 - Schrift (Nutzer 2026-12-14): Variante D gewählt – Abril Fatface (Titel) · IBM Plex Mono (Bedienung/Zahlen) · Literata (Text), docs/schrift-vorschlaege.html. ERST SPÄTER umsetzen, wenn der Nutzer es sagt: dann als @fontsource-Pakete einbinden (--f-head/--f-type/--f-body in src/styles.css).
 - (erledigt 2026-12-14, 41aa509) Gelände in Wahrzeichen am Hang geprüft; nur Fischerhafen Nebelinsel musste korrigiert werden. Am Tablet ansehen: Fischerhafen-Ufer und Übergang zum Hang.
 0. ZUERST „Runde 3“ im Plan beachten (Chat-Sitzung ab 14.12. 11:55 arbeitet daran – nur frei markierte Punkte übernehmen; letzter Chat-Commit 12:07 – wenn der Nutzer Runde 3 für geplante Aufträge freigibt, mit Punkt 5 Litfaßsäulen/Briefkästen weitermachen). Erledigt 14.12. nachmittags: Bootshäuser Klarsee (e2f7cde), Werft (0bde412), Klamm-Fußbrücken (2d18ed7), Uferbänke (b18aa4c), Straßencafés Uni-Viertel (96d3f17), Bahnhofsfahnen (0fa6d07), Studentenwohnheime (c203ce7), Schaufenster mit Markisen (8199e0e), Kaimauern an Kanälen und Fluss (2fde2a9, ec3b9a5). Außerhalb von Runde 3 ist kaum noch etwas offen (Idee 9 Schilder/Lichtfleck berührt die Spielanzeige – nur mit Nutzer; Leistung/Nachher-Bilder). Visuelle Ideen Runde 2: Stege Nebelinsel gab es schon (199cb70). Noch frei außerhalb von Runde 3: Kiosk am Blockrand (Achtung: ähnelt Runde-3-Straßenmöbeln der Chat-Sitzung, src/ui/streetFurniture3d.ts – lieber dort mit abstimmen), Bootshäuser an Villenküsten der Nebelinsel, Rost-/Ölflecken im Industrieviertel. Erledigt 14.12.: Sandbänke Nebelinsel (842580b), Vogel-Korrektur (8b6dd27), Wäsche flattert (60bfb2b), Fahrradständer Uni-Viertel (c859e67), Wiesen je Jahreszeit (aea8575), Tauben Uni/Kloster (d742b0b); Markisen erledigt (8199e0e).
