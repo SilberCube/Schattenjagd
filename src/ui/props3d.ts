@@ -769,6 +769,26 @@ export function bikeRacks(map: GameMap, entrances: Spot[]): Spot[] {
   return out;
 }
 
+/**
+ * Fahrradständer im Ehrenhof der Universität: links und rechts der Portikus-Treppe, parallel zum
+ * Hauptflügel (Modell wahrzeichen2.py uni: Hauptflügel y −27…−15, Portikus bis −9,5, Hof nach Süden offen).
+ * Entfällt ein Platz, weil dort ein Feld liegt, bleibt der andere.
+ */
+export function uniBikeRacks(map: GameMap): Spot[] {
+  const out: Spot[] = [];
+  for (const z of geoOf(map).zones) {
+    if (z.kind !== 'uni') continue;
+    const [cx, cy] = shapeCenter(z.shape);
+    for (const side of [1, -1]) {
+      const x = cx + side * 16;
+      const y = cy - 5;
+      if (map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 12)) continue;
+      out.push({ kind: 'fahrradstaender', x, y, rot: Math.PI / 2, scale: 1.7 });
+    }
+  }
+  return out;
+}
+
 /** Berührt die Grundfläche eines Generator-Hauses (als Kreis genähert) eines der Rechtecke? */
 export function boxTouches(rects: Props['clears'], b: CityBox): boolean {
   const r = Math.hypot(b.w, b.d) * 0.45;
@@ -1152,6 +1172,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   const metro = metroEntrances(map);
   spots.push(...metro.spots);
   spots.push(...bikeRacks(map, metro.spots));
+  const uniRacks = uniBikeRacks(map);
+  spots.push(...uniRacks);
   const shelters = tramShelters(map, metro.spots, boxes);
   spots.push(...shelters.spots);
   const cat = catenary(map, hf);
@@ -1326,7 +1348,10 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     clears: [...(stallsLoaded ? clears : []), ...free],
     treeClears: free,
     // Garagen räumen nur Pflanzen (ihr Hüllrechteck kann Ecken von Nachbarhäusern streifen)
-    plantClears: byKind.has('garage_hell') ? garage.clears : [],
+    plantClears: [
+      ...(byKind.has('garage_hell') ? garage.clears : []),
+      ...uniRacks.map((r): [number, number, number, number] => [r.x - 7, r.y - 4, r.x + 7, r.y + 4]),
+    ],
     replaced: byKind.has('container') ? cont.replaced : new Set(),
     tick(now: number) {
       const t = now / 1000;

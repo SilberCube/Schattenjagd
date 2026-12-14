@@ -411,6 +411,13 @@ def uni():
     M.poly([(-9.4, 9.6, 14), (9.4, 9.6, 14), (0, 9.6, 18)], TRIM())
     M.gable(-9.4, 9.4, 9.6, 15, 14, 4, ROOF_RED(), TRIM(), along='y', over=0.2)
     M.panel_y(15, -2, 2, 1.4, 6.5, WOOD(), out=-1, arch=1.4)
+    # Ehrenhof: Kiesplatz vor dem Portikus (Platz für Fahrradständer, props3d uniBikeRacks)
+    # und Mittelweg bis zum offenen Südrand, mit Steinkante
+    gravel = lambda: mat('kies_hof', '#d6c9a8')
+    M.box(-23, 23, 0.8, 9.5, 0, 0.14, STONE_DARK())
+    M.box(-22.6, 22.6, 1.2, 9.5, 0.14, 0.18, gravel())
+    M.box(-3.4, 3.4, -31, 0.8, 0, 0.14, STONE_DARK())
+    M.box(-3.0, 3.0, -31, 0.8, 0.14, 0.18, gravel())
     # Kuppel über der Mitte mit Laterne
     M.cyl(0, 21, 7.0, 19, 24, stone(), n=16)
     M.cyl(0, 21, 7.4, 23.6, 24.4, TRIM(), n=16)
