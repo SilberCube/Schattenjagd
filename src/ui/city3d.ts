@@ -82,6 +82,8 @@ function groundMask(px: ImageData, map: GameMap): HTMLCanvasElement {
           const r = data[i], g = data[i + 1], b = data[i + 2];
           if (b > r + 60 && b > 150 && g > r) wet++;
           else if (Math.max(r, g, b) - Math.min(r, g, b) < 30 && Math.max(r, g, b) > 180) paved++;
+          // Kaimauer-Streifen an Kanälen und Ufern (Stadtplan-Farbe quay #a5a49c) ist Pflaster, keine Wiese
+          else if (Math.abs(r - 165) < 10 && Math.abs(g - 164) < 10 && Math.abs(b - 156) < 10) paved++;
           else if (g > r + 18 && g > b + 25) grass++;
         }
       }

@@ -20,6 +20,7 @@ import { lakeY } from '../game/city/felsenburg';
 import { KLOSTER_LIFT, floatingPlaces, landmarkClears, parkFountains } from './landmarks3d';
 import { cascadeMeshes } from './cascades3d';
 import { dryWalls } from './drywalls3d';
+import { canalQuays } from './quaywall3d';
 import { CLOTHES, figureMaterial, personGeometry } from './people3d';
 import type { HeightFn } from './terrain3d';
 
@@ -1587,6 +1588,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   if (geo.id === 'felsenburg') objects.push(...(cascadeMeshes(hf) as THREE.InstancedMesh[]));
   // Trockenmauern an steilen Bergstraßen (nur Karten mit Gelände)
   objects.push(...(dryWalls(map, hf, boxes) as THREE.InstancedMesh[]));
+  objects.push(...(canalQuays(map, hf) as THREE.InstancedMesh[]));
   // Weidetiere auf den Almwiesen (Felsenburg)
   const herd = grazing(map, trees, boxes);
   if (herd.length) objects.push(cowMesh(herd, hf));
