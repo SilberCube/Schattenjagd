@@ -23,6 +23,7 @@ import { buildVegetation } from './vegetation3d';
 import { avenueTrees } from './avenues3d';
 import { industryYards } from './industry3d';
 import { cardSeason, cardWind } from './treeCards';
+import { laundryMesh, type LaundryPiece } from './laundry3d';
 import { windAt } from './life3d';
 import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
@@ -587,11 +588,12 @@ function roofRise(box: CityBox, i: number, old: boolean): number {
   return Math.min(box.w, box.d) * (old ? 0.56 + hash(i + 53) * 0.14 : 0.42);
 }
 
-function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => boolean = () => false): { mesh: THREE.Mesh; smoke: THREE.Vector3[]; wallLamps: THREE.Vector3[] } {
+function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => boolean = () => false): { mesh: THREE.Mesh; smoke: THREE.Vector3[]; wallLamps: THREE.Vector3[]; laundry: LaundryPiece[] } {
   const b = new Builder();
   const smoke: THREE.Vector3[] = [];
   /** Glasmitte der Wandlaternen neben den Haustüren (leuchten nachts mit den Straßenlaternen) */
   const wallLamps: THREE.Vector3[] = [];
+  const laundry: LaundryPiece[] = [];
   const UP: V3 = [0, 1, 0];
   const DOWN: V3 = [0, -1, 0];
   /** Liegt der Punkt in einem anderen (gedrehten) Hauskörper? */
@@ -859,11 +861,8 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
           const a = pt(f);
           const c = pt(Math.min(0.92, f + w));
           const col = LAUNDRY[Math.floor(hash(i * 7 + k) * LAUNDRY.length)];
-          for (const [nrm, d] of [[fa, 0.02], [fb, -0.02]] as const) {
-            const a2 = across(a, d);
-            const c2 = across(c, d);
-            b.quad(a2, c2, [c2[0], c2[1] - hgt, c2[2]], [a2[0], a2[1] - hgt, a2[2]], shadeHex(col, d > 0 ? 1 : 0.9), nrm);
-          }
+          // flattert im Wind: eigene Instanz (laundry3d.ts) statt Teil des Häuserkörpers
+          laundry.push({ a: across(a, 0.02), c: across(c, 0.02), h: hgt, nx: sl.ax, nz: sl.az, color: col });
           f += w + (0.06 + hash(i * 11 + k) * 0.12);
           k++;
         }
@@ -1212,7 +1211,7 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
   const mesh = b.mesh(houseMat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  return { mesh, smoke, wallLamps };
+  return { mesh, smoke, wallLamps, laundry };
 }
 
 /** Bäume, Nadelbäume und Felsen als Instanzen (je Art ein Zeichenaufruf). */
@@ -2106,6 +2105,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   // Jedes zwölfte Haus mit Satteldach raucht aus seinem Schornstein
   const houses = buildingsMesh(parts.boxes, hf, oldTown);
   const lamps = streetLamps(map, hf, houses.wallLamps);
+  const washing = laundryMesh(houses.laundry);
   const chimneys = [...houses.smoke, ...marks.smoke];
   // Bäume aus Blender; lädt die Datei nicht, die einfachen Formen
   const plants = await buildVegetation(map, parts.trees, hf, {
@@ -2139,6 +2139,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   group.add(marks.group);
   if (props) group.add(...props.objects);
   if (yards.mesh) group.add(yards.mesh);
+  if (washing) group.add(washing);
   marks.setLight(0);
   windows.setLight(0);
   lamps.setLight(0);
