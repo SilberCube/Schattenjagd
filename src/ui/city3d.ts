@@ -21,6 +21,7 @@ import { buildLandmarks, cleared, pavilionLamps } from './landmarks3d';
 import { boxTouches, buildProps } from './props3d';
 import { buildVegetation } from './vegetation3d';
 import { avenueTrees } from './avenues3d';
+import { industryYards } from './industry3d';
 import { cardSeason, cardWind } from './treeCards';
 import { windAt } from './life3d';
 import { loadShapes } from './glbShapes';
@@ -2020,6 +2021,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   if (props?.treeClears.length) parts.boxes = parts.boxes.filter((b) => !boxTouches(props.treeClears, b));
   // Alleebäume in Villen- und Gründerzeitstraßen (nur 3D)
   parts.trees.push(...avenueTrees(map, parts.boxes, parts.trees, plantClears));
+  // Industrieviertel: Laderampen, Ladegleise, Güterwagen auf den Hofseiten der Hallen
+  const yards = industryYards(map, parts.boxes, hf, plantClears);
+  plantClears.push(...yards.clears);
+  parts.trees = parts.trees.filter((t) => !cleared(yards.clears, t.x, t.y));
   // Altstadt-Charakter fließend: Anteil der Altstadt in der Umgebung (9 Proben im Umkreis von 30)
   // als Wahrscheinlichkeit, dazu wenige Ausreißer anderswo – keine harten Viertelgrenzen
   const geo3 = geoOf(map);
@@ -2129,6 +2134,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   if (tower) group.add(tower.group);
   group.add(marks.group);
   if (props) group.add(...props.objects);
+  if (yards.mesh) group.add(yards.mesh);
   marks.setLight(0);
   windows.setLight(0);
   lamps.setLight(0);
