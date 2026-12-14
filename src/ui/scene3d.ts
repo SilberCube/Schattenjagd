@@ -13,7 +13,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { UNKNOWN, activeBlocks, geoOf } from '../game';
 import type { GameMap, GameState, MapNode } from '../game';
 import type { SchattenDisplay } from './Board';
-import { buildCity3D } from './city3d';
+import { buildCity3D, setGroundDetail } from './city3d';
 import type { City3D } from './city3d';
 import { skyAt } from './daytime';
 import { TRANSPORT_HEX, playerColor } from './theme';
@@ -24,7 +24,7 @@ import { heightOf } from './terrain3d';
 import { CityLife } from './life3d';
 import { accentColor, figureFor, figureGeometries, hatColor } from './figures3d';
 import { marketLights, snowifyCity } from './snow3d';
-import { cloudifyCity, tickClouds } from './clouds3d';
+import { cloudifyCity, setCloudDetail, tickClouds } from './clouds3d';
 import { Birds } from './birds3d';
 import { windAt } from './life3d';
 import { cardSeason } from './treeCards';
@@ -1678,6 +1678,11 @@ export class Scene3D {
     this.kit.setDetail(q);
     if (this.life) this.life.density = q === 2 ? 1 : q === 1 ? 0.5 : 0.25;
     if (this.traffic) this.traffic.smokeFull = q > 0;
+    // neuere Stimmungseffekte: auf Stufe 0 aus bzw. ausgedünnt
+    setGroundDetail(q);
+    setCloudDetail(q);
+    this.mist?.setDetail(q);
+    if (this.birds) this.birds.group.visible = q > 0;
   }
 
   /** Ein Bild zeichnen – mit Miniatur-Look nur in der Schrägansicht (von oben soll alles lesbar sein). */

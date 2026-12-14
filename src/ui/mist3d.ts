@@ -107,6 +107,11 @@ export class Mist {
   private sc = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
 
+  /** Grafikstufe 0: nur jede dritte Schwade */
+  setDetail(q: number) {
+    this.mesh.count = q > 0 ? this.puffs.length : Math.ceil(this.puffs.length / 3);
+  }
+
   tick(now: number) {
     if (!this.group.visible) return;
     const t = now / 1000;

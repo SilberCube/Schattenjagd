@@ -181,6 +181,8 @@ interface GroundUniforms {
   uAo: { value: THREE.Texture };
   /** Kartengröße (für Bildkoordinaten aus Weltkoordinaten) */
   uWorld: { value: THREE.Vector2 };
+  /** 1 = Ufer spiegeln sich im Wasser (ab Grafikstufe 1), 0 = aus */
+  uRefl: { value: number };
 }
 
 /**
@@ -211,6 +213,7 @@ uniform float uSpring;
 uniform vec2 uTexel;
 uniform sampler2D uAo;
 uniform vec2 uWorld;
+uniform float uRefl;
 // Spiegelbild der Ufer (im Farbteil gesetzt, beim Himmelsglanz gebraucht)
 float gRefl = 0.0;
 // weiches Wertrauschen (für Gras, ohne sichtbares Raster)
@@ -332,7 +335,7 @@ diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * shar
   vec2 rDir = normalize(vCityXZ - cameraPosition.xz + vec2(0.0001));
   float rWob = (gNoise(vCityXZ * vec2(0.09, 0.45) + vec2(uTime * 0.35, 0.0)) - 0.5) * 3.0;
   float refl = 0.0;
-  for (int k = 1; k <= 6; k++) {
+  if (uRefl > 0.5) for (int k = 1; k <= 6; k++) {
     vec2 q = vCityXZ + rDir * (float(k) * 3.5 + rWob) + vec2(rWob * 0.4, 0.0);
     float a = texture2D(uAo, vec2(q.x / uWorld.x, 1.0 - q.y / uWorld.y)).r;
     refl = max(refl, (1.0 - a) * (1.0 - float(k) * 0.11));
@@ -481,6 +484,12 @@ const BRICK = inkHex('#9a5440', 0.45);
 const SURF = { none: 0, plaster: 1, brick: 2, tiles: 3, flat: 4, stone: 5, glass: 6 } as const;
 /** 0 = Tag … 1 = Nacht: Glas in den Häusern selbst (Eckerker) leuchtet wie die Wandfenster */
 const houseNight = { value: 0 };
+/** Spiegelung der Ufer im Wasser: 6 Texturproben je Wasserpixel – auf Grafikstufe 0 aus */
+const groundRefl = { value: 1 };
+/** Grafikstufe für Effekte im Boden-Shader */
+export function setGroundDetail(q: number) {
+  groundRefl.value = q > 0 ? 1 : 0;
+}
 const BRICK_WALLS = new Set(['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72']);
 /** Putzfarben des Stadtplans (alle fast gleich hell-beige) … */
 const PLASTER_WALLS = new Set(['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0']);
@@ -2177,6 +2186,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     uTexel: { value: new THREE.Vector2(1 / canvas.width, 1 / canvas.height) },
     uAo: { value: noShade() },
     uWorld: { value: new THREE.Vector2(map.width, map.height) },
+    uRefl: groundRefl,
   };
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

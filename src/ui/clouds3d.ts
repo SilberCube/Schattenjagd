@@ -25,6 +25,7 @@ float cloudN(vec2 p) {
 }
 /** 1 = volle Sonne, darunter Wolkenschatten (weiche Ränder, Wolken etwa 150–400 Einheiten groß) */
 float cloudShade(vec2 xz) {
+  if (uCloudAmt < 0.001) return 1.0;
   vec2 p = xz / 280.0 - uCloudDir * uCloudT * 0.007;
   float n = cloudN(p) * 0.62 + cloudN(p * 2.07 + 7.3) * 0.28 + cloudN(p * 4.3 + 1.7) * 0.1;
   // das Rauschen schwankt nur schmal um 0,5: spreizen, dann etwa ein Drittel bedeckt
@@ -74,11 +75,17 @@ export function cloudifyCity(group: THREE.Object3D) {
 }
 
 /** Je Bild: Zeit und Windrichtung; bei Regen dichter, nachts egal (kaum direktes Licht). */
+/** Grafikstufe 0: keine Wolkenschatten – der Shader überspringt dann das Rauschen */
+let cloudsOn = 1;
+export function setCloudDetail(q: number) {
+  cloudsOn = q > 0 ? 1 : 0;
+}
+
 export function tickClouds(now: number, windAngle: number, rain: number) {
   cloudU.uCloudT.value = (now / 1000) % 100000;
   cloudU.uCloudDir.value.set(Math.cos(windAngle), -Math.sin(windAngle));
   // bei Regen ist es ohnehin trüb: dann gleichmäßig statt fleckig (Bedeckung weg, Licht macht applyDaytime)
-  cloudU.uCloudAmt.value = 1 - Math.min(1, rain * 1.5);
+  cloudU.uCloudAmt.value = (1 - Math.min(1, rain * 1.5)) * cloudsOn;
 }
 
 // zum Prüfen per tools/shot.mjs --eval (nur Entwicklungsserver)
