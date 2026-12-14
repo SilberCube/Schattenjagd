@@ -605,9 +605,12 @@ export function poseTrain(obj: THREE.Object3D, pts: THREE.Vector3[], cum: number
   obj.rotation.set(0, headingOf(f.x - r.x, f.z - r.z), Math.atan2(f.y - r.y, Math.max(1e-3, flat)), 'YZX');
 }
 
-/** Ab welchem Abbiegewinkel (rad) ein Schienenfahrzeug wendet statt durchzufahren: an einem Halt und unterwegs */
-const KINK_STOP = 0.9;
-const KINK_WAY = 1.4;
+/**
+ * Ab welchem Abbiegewinkel (rad, über gut eine Wagenlänge) ein Schienenfahrzeug an einem Halt wendet
+ * statt durchzufahren. Gewöhnliche Straßenecken (bis rund 100°) fährt die Tram auf ihren Drehgestellen
+ * aus; nur Spitzkehren an Halten werden zur Endstation.
+ */
+const KINK_STOP = 1.75;
 /** Kürzere Abschnitte bekommen keinen eigenen Wagen */
 const MIN_PIECE = 45;
 
@@ -621,11 +624,11 @@ function turnAt(pts: THREE.Vector3[], cum: number[], s: number, span: number): n
 }
 
 /**
- * Teilt eine Linie dort, wo sie scharf abbiegt: an Halten ab `stopLimit`, unterwegs (Straßenecken) ab
- * `wayLimit` rad über gut eine Wagenlänge. Jeder Abschnitt bekommt eigene Wagen, die nur vor und zurück
- * fahren – so dreht sich nie ein Wagen weit herum. Wendepunkte unterwegs werden zu Halten des Abschnitts.
+ * Teilt eine Linie nur an Halten, an denen sie eine Spitzkehre macht (ab `stopLimit` rad über gut eine
+ * Wagenlänge). Jeder Abschnitt bekommt eigene Wagen, die von Halt zu Halt durch alle Kurven fahren und
+ * an seinen Enden umkehren – so wendet nie ein Wagen mitten auf der Strecke.
  */
-export function splitAtKinks(pts: THREE.Vector3[], stopAt: number[], stopLimit = KINK_STOP, wayLimit = KINK_WAY): { pts: THREE.Vector3[]; stopAt: number[] }[] {
+export function splitAtKinks(pts: THREE.Vector3[], stopAt: number[], stopLimit = KINK_STOP): { pts: THREE.Vector3[]; stopAt: number[] }[] {
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
   const last = pts.length - 1;
@@ -638,14 +641,7 @@ export function splitAtKinks(pts: THREE.Vector3[], stopAt: number[], stopLimit =
       let mx = 0;
       for (let j = 1; j < last; j++) if (Math.abs(cum[j] - cum[i]) < 12) mx = Math.max(mx, turn[j]);
       if (mx > stopLimit) cuts.push(i);
-      continue;
     }
-    if (turn[i] <= wayLimit) continue;
-    // nur die schärfste Stelle eines Bogens, und nicht direkt neben einem Halt
-    let peak = true;
-    for (let j = i - 1; j >= 0 && cum[i] - cum[j] < 12; j--) if (turn[j] > turn[i] || isStop.has(j)) peak = false;
-    for (let j = i + 1; j <= last && cum[j] - cum[i] < 12; j++) if (turn[j] >= turn[i] || isStop.has(j)) peak = false;
-    if (peak) cuts.push(i);
   }
   const bounds = [0, ...cuts, last];
   const out: { pts: THREE.Vector3[]; stopAt: number[] }[] = [];
@@ -707,14 +703,16 @@ export class Traffic {
       if (l.stops.length < 2) return;
       const whole = routes.line(l.stops, l.kind);
       if (whole.pts.length < 2) return;
-      // Schienenfahrzeuge pendeln nur auf Abschnitten ohne scharfen Knick: wo die Linie an einem Halt
-      // stark abbiegt, ist für diesen Wagen Endstation (er fährt zurück, statt sich herumzudrehen)
-      const pieces = l.kind === 'tram' || l.kind === 'metro' ? splitAtKinks(whole.pts, whole.stopAt) : [whole];
-      pieces.forEach((piece, pi) => this.addShuttles(kit, l.kind, piece, li * 3700 + pi * 1900, l.stops.length));
+      // Metro fährt unter der Stadt – im Hintergrund nicht zu sehen (nur Mitfahrten der Spielfiguren)
+      if (l.kind === 'metro') return;
+      // Trams pendeln von Halt zu Halt durch alle Kurven; nur wo die Linie an einem Halt eine
+      // Spitzkehre macht, ist für diesen Wagen Endstation (er fährt zurück, statt sich herumzudrehen)
+      const pieces = l.kind === 'tram' ? splitAtKinks(whole.pts, whole.stopAt) : [whole];
+      pieces.forEach((piece, pi) => this.addShuttles(kit, l.kind, piece, li * 3700 + pi * 1900));
     });
   }
 
-  private addShuttles(kit: VehicleKit, kind: Exclude<RideKind, 'walk'>, piece: { pts: THREE.Vector3[]; stopAt: number[] }, phase: number, lineStops: number) {
+  private addShuttles(kit: VehicleKit, kind: Exclude<RideKind, 'walk'>, piece: { pts: THREE.Vector3[]; stopAt: number[] }, phase: number) {
     const { pts, stopAt } = piece;
     if (pts.length < 2 || stopAt.length < 2) return;
     const cum = [0];
@@ -731,8 +729,8 @@ export class Traffic {
       legs.push({ s0, s1, t0: t, dur, dwell: DWELL[kind] });
       t += dur + DWELL[kind];
     }
-    // lange Tramabschnitte bekommen zwei Wagen, gegenläufig
-    const count = kind === 'tram' && stopS.length >= 6 && lineStops >= 7 ? 2 : 1;
+    // je Abschnitt ein Wagen (zwei je Abschnitt waren zu viel Betrieb)
+    const count = 1;
     for (let c = 0; c < count; c++) {
       const obj = kit.make(kind);
       this.group.add(obj);
