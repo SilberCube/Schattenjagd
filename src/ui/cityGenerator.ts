@@ -18,6 +18,9 @@ import { ROAD_HALF, at, roadCurves, tangentAt } from './transitGeometry';
 import { inVineyard, vineRows } from './vineyards';
 import type { Curve } from './transitGeometry';
 import { parkFountains, parkPlaygrounds, pavilions } from './parkSpots';
+import { placesFor } from './landmarkPlaces';
+import { coastJetties, lakeBoathouses, lakeJetties } from './shoreSpots';
+import { heightOf } from './terrain3d';
 
 /**
  * Illustrierter Stadtplan als SVG-Text (deterministisch): Häuser in Schrägansicht stehen
@@ -189,7 +192,9 @@ export interface CityOptions {
 
 export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions = {}): string {
   const { width, height } = map;
-  const parts = opts.parts;
+  // Häuser und Bäume auch im Stadtplan sammeln (nur gelesen, ändert das Bild nicht): die Ufer-Plätze
+  // (Stege, Bootshäuser) richten sich danach wie in der Modellstadt
+  const parts: CityParts | undefined = opts.parts ?? (opts.ground ? undefined : { boxes: [], trees: [] });
   /** Lage des gerade gezeichneten Hauses (box() bekommt lokale Koordinaten) */
   let frame = { cx: 0, cy: 0, ang: 0 };
   const geo = geoOf(map);
@@ -1037,7 +1042,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
   if (!opts.ground) tall.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
   // Plätze der Modellstadt auch im Stadtplan – über den Bäumen, die dort in 3D weggeräumt sind
   // (nur 2D, ohne Zufall: Häuser und Bäume bleiben gleich)
-  if (!opts.ground) planExtras(map).sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
+  if (!opts.ground) planExtras(map, parts).sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
 
   // Boote
   const boat = (x: number, y: number, r: number, s = 1) =>
@@ -1072,7 +1077,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
  * Dinge, die in der Modellstadt stehen und im Stadtplan genauso erscheinen sollen (Musikpavillon,
  * Springbrunnen, Spielplatz in den Parks). Ohne Zufall – die Lagen kommen aus parkSpots.ts, wie in 3D.
  */
-function planExtras(map: GameMap): { y: number; svg: string }[] {
+function planExtras(map: GameMap, parts?: CityParts): { y: number; svg: string }[] {
   const f = (n: number) => n.toFixed(1);
   const deg = (r: number) => f((-r * 180) / Math.PI);
   const out: { y: number; svg: string }[] = [];
@@ -1155,6 +1160,61 @@ function planExtras(map: GameMap): { y: number; svg: string }[] {
         `<rect x="2" y="1" width="6" height="5" fill="#f3e6bb" stroke="#a9895a" stroke-width="0.7"/>` +
         `<rect x="-4" y="7" width="8" height="1.6" fill="#7a5230"/></g>`,
     });
+  }
+  if (parts) out.push(...shoreExtras(map, parts));
+  return out;
+}
+
+/**
+ * Badestege und Bootshäuser am Klarsee, Fischerstege mit Ruderbooten und Bootshäuser an der Küste
+ * der Nebelinsel – dieselben Plätze wie in der Modellstadt (shoreSpots.ts). Wie in city3d.ts zählen
+ * Häuser und Bäume unter Wahrzeichen nicht, Parks sind dort gelichtet.
+ */
+function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }[] {
+  const geo = geoOf(map);
+  if (geo.id !== 'felsenburg' && geo.id !== 'nebelinsel') return [];
+  const f = (n: number) => n.toFixed(1);
+  const deg = (r: number) => f((-r * 180) / Math.PI);
+  const clears = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
+  const free = (x: number, y: number) => !clears.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+  const parks = geo.zones.filter((z) => z.kind === 'park');
+  const boxes = parts.boxes.filter((b) => free(b.cx, b.cy));
+  const trees = parts.trees.filter((t) => {
+    if (!free(t.x, t.y)) return false;
+    if (!parks.some((z) => inShape([t.x, t.y], z.shape))) return true;
+    const h = Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453;
+    return h - Math.floor(h) > 0.5;
+  });
+  const hf = heightOf(map);
+  const jetties = lakeJetties(map, boxes, hf, trees);
+  const spots = [...jetties, ...lakeBoathouses(map, boxes, hf, trees, jetties), ...coastJetties(map, boxes, hf, trees)];
+  const out: { y: number; svg: string }[] = [];
+  // Ortskoordinaten wie im Modell: +y zeigt vom Ufer ins Wasser, x quer dazu
+  const g = (x: number, y: number, rot: number, body: string) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${deg(rot)})">${body}</g>`;
+  const planks = (len: number, hw: number, fill: string, line: string) =>
+    `<rect x="${f(-hw - 0.4)}" y="0" width="${f(hw * 2 + 0.8)}" height="${f(len + 0.6)}" fill="rgba(20,40,60,0.25)" transform="translate(0.8 1)"/>` +
+    `<rect x="${f(-hw)}" y="0" width="${f(hw * 2)}" height="${f(len)}" fill="${fill}" stroke="${line}" stroke-width="0.4"/>` +
+    `<path d="${Array.from({ length: Math.floor(len / 1.6) }, (_, k) => `M${f(-hw)} ${f(1.6 * (k + 1))}h${f(hw * 2)}`).join('')}" stroke="${line}" stroke-width="0.25"/>`;
+  const BOATS: Record<string, string> = { ruderboot_kai_gruen: '#3f7a4f', ruderboot_kai_blau: '#3c6a94', ruderboot_kai_rot: '#a8483a' };
+  for (const s of spots) {
+    if (s.kind === 'badesteg') {
+      out.push({ y: s.y, svg: g(s.x, s.y, s.rot, planks(17, 1.4, '#b08d5e', '#6e5234') + '<rect x="1.4" y="16" width="0.9" height="0.5" fill="#c9ccd0"/>') });
+    } else if (s.kind === 'fischersteg') {
+      out.push({ y: s.y, svg: g(s.x, s.y, s.rot, planks(15, 1.1, '#968d7f', '#5c5348') + '<circle cx="-1.2" cy="15" r="0.45" fill="#4e463c"/><circle cx="1.2" cy="15" r="0.45" fill="#4e463c"/>') });
+    } else if (s.kind === 'bootshaus') {
+      // Satteldach längs zum Wasser: zwei Dachhälften, weiße Giebelkante zum Wasser, Laufsteg rechts
+      out.push({
+        y: s.y + 4,
+        svg: g(s.x, s.y, s.rot,
+          '<rect x="-3" y="-1.4" width="7.4" height="10" fill="rgba(20,40,60,0.28)" transform="translate(1 1.2)"/>' +
+          '<rect x="2.6" y="-0.6" width="1.2" height="8.4" fill="#a98657" stroke="#6e5234" stroke-width="0.3"/>' +
+          '<rect x="-3" y="-1.4" width="3" height="9.8" fill="#6b645e"/><rect x="0" y="-1.4" width="3" height="9.8" fill="#57514c"/>' +
+          '<line x1="0" y1="-1.4" x2="0" y2="8.4" stroke="#3f3a36" stroke-width="0.4"/>' +
+          '<rect x="-3" y="8" width="6" height="0.7" fill="#b5503b" stroke="#ece6da" stroke-width="0.3"/>'),
+      });
+    } else if (BOATS[s.kind]) {
+      out.push({ y: s.y, svg: g(s.x, s.y, s.rot, `<path d="M-2.8 -0.9 L1.6 -0.92 Q3 -0.4 3 0 Q3 0.4 1.6 0.92 L-2.8 0.9 Z" fill="${BOATS[s.kind]}" stroke="#efe9db" stroke-width="0.35"/><rect x="-2" y="-0.6" width="3.4" height="1.2" fill="#b08a5c"/><rect x="-0.9" y="-0.7" width="0.5" height="1.4" fill="#8a6440"/>`) });
+    }
   }
   return out;
 }
