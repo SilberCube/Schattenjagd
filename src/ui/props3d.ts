@@ -226,7 +226,7 @@ function containers(map: GameMap, boxes: CityBox[]): { spots: Spot[]; replaced: 
 const QUAY_GOODS = ['kistenstapel', 'faesser', 'netzhaufen'];
 
 export { coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
-import { coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
+import { buoys, coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
 
 
 /**
@@ -1244,49 +1244,6 @@ export function catenary(map: GameMap, hf: HeightFn): { spots: Spot[]; wire: num
     }
   }
   return { spots, wire };
-}
-
-/**
- * Fahrwasser-Tonnen entlang der Fährwege: etwa alle 70 Einheiten links rot, rechts grün
- * (in Fahrtrichtung vom kleineren Feld aus), nur wo rundum genug Wasser ist.
- */
-export function buoys(map: GameMap): Spot[] {
-  const geo = geoOf(map);
-  const out: Spot[] = [];
-  // nicht auf oder dicht neben Brücken: Straßen fein abgetastet
-  const road: [number, number][] = [];
-  for (const { cv } of roadCurves(map).values()) {
-    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
-    const n = Math.max(4, Math.ceil(len / 3));
-    for (let k = 0; k <= n; k++) {
-      const p = at(cv, k / n);
-      road.push([p.x, p.y]);
-    }
-  }
-  const nearRoad = (x: number, y: number) => road.some(([rx, ry]) => Math.abs(rx - x) < 12 && Math.abs(ry - y) < 12 && Math.hypot(rx - x, ry - y) < 12);
-  for (const e of map.edges.filter((x) => x.transport === 'faehre')) {
-    const pts = resample(ferryRoute(map, e).water, 5);
-    let cum = 0;
-    let next = 35;
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1];
-      const b = pts[i];
-      cum += Math.hypot(b.x - a.x, b.y - a.y);
-      if (cum < next) continue;
-      next += 70;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const l = Math.hypot(dx, dy) || 1;
-      for (const side of [1, -1]) {
-        const x = b.x - (dy / l) * 11 * side;
-        const y = b.y + (dx / l) * 11 * side;
-        if (!inWaterOf(geo, [x, y], -6) || nearRoad(x, y)) continue;
-        if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 20)) continue;
-        out.push({ kind: side > 0 ? 'boje_rot' : 'boje_gruen', x, y, rot: hash(x, y, 9) * 6.28 });
-      }
-    }
-  }
-  return out;
 }
 
 /**

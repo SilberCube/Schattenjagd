@@ -3,7 +3,7 @@ import { FELSENBURG, NEBELHAFEN, NEBELINSEL, PARK_LAKE, geoOf } from '../game';
 import { floatingPlaces } from './landmarks3d';
 import { inWaterOf } from '../game/geography';
 import { beachOf, ferryRoute, resample } from './waterway';
-import { buoys } from './props3d';
+import { buoys } from './shoreSpots';
 import { at, roadCurves } from './transitGeometry';
 
 describe('Wasserwege der Fähre', () => {

@@ -19,7 +19,7 @@ import { inVineyard, vineRows } from './vineyards';
 import type { Curve } from './transitGeometry';
 import { parkFountains, parkPlaygrounds, pavilions } from './parkSpots';
 import { placesFor } from './landmarkPlaces';
-import { coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
+import { buoys, coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
 import { heightOf } from './terrain3d';
 
 /**
@@ -1170,9 +1170,24 @@ function planExtras(map: GameMap, parts?: CityParts): { y: number; svg: string }
  * der Nebelinsel – dieselben Plätze wie in der Modellstadt (shoreSpots.ts). Wie in city3d.ts zählen
  * Häuser und Bäume unter Wahrzeichen nicht, Parks sind dort gelichtet.
  */
+/** Fahrwasser-Tonne wie in der Modellstadt: rot links, grün rechts, mit hellem Band und leichtem Wasserring */
+function buoySvg(s: { kind: string; x: number; y: number }): { y: number; svg: string } {
+  const c = s.kind === 'boje_rot' ? ['#b8453a', '#7a2a22'] : ['#3f7d4f', '#264f31'];
+  return {
+    y: s.y,
+    svg:
+      `<g transform="translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})">` +
+      '<circle r="4.2" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.6"/>' +
+      '<ellipse cx="1" cy="1.3" rx="2.3" ry="2" fill="rgba(20,40,60,0.3)"/>' +
+      `<circle r="2.2" fill="${c[0]}" stroke="${c[1]}" stroke-width="0.5"/>` +
+      '<circle r="1.25" fill="none" stroke="#efe9db" stroke-width="0.55"/>' +
+      `<circle r="0.5" fill="${c[1]}"/></g>`,
+  };
+}
+
 function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }[] {
   const geo = geoOf(map);
-  if (geo.id !== 'felsenburg' && geo.id !== 'nebelinsel') return [];
+  if (geo.id !== 'felsenburg' && geo.id !== 'nebelinsel') return buoys(map).map(buoySvg);
   const f = (n: number) => n.toFixed(1);
   const deg = (r: number) => f((-r * 180) / Math.PI);
   const clears = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
@@ -1187,7 +1202,7 @@ function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }
   });
   const hf = heightOf(map);
   const jetties = lakeJetties(map, boxes, hf, trees);
-  const spots = [...jetties, ...lakeBoathouses(map, boxes, hf, trees, jetties), ...coastJetties(map, boxes, hf, trees), ...streamFootbridges(map, boxes, hf, trees)];
+  const spots = [...jetties, ...lakeBoathouses(map, boxes, hf, trees, jetties), ...coastJetties(map, boxes, hf, trees), ...streamFootbridges(map, boxes, hf, trees), ...buoys(map)];
   const out: { y: number; svg: string }[] = [];
   // Ortskoordinaten wie im Modell: +y zeigt vom Ufer ins Wasser, x quer dazu
   const g = (x: number, y: number, rot: number, body: string) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${deg(rot)})">${body}</g>`;
@@ -1223,6 +1238,8 @@ function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }
           `<path d="${Array.from({ length: 18 }, (_, k) => `M${f(-15 + (k + 1) * 1.6)} -0.95v1.9`).join('')}" stroke="#6e5234" stroke-width="0.2"/>` +
           '<path d="M-15 -1.05H15M-15 1.05H15" stroke="#5e4630" stroke-width="0.45"/>'),
       });
+    } else if (s.kind === 'boje_rot' || s.kind === 'boje_gruen') {
+      out.push(buoySvg(s));
     } else if (BOATS[s.kind]) {
       out.push({ y: s.y, svg: g(s.x, s.y, s.rot, `<path d="M-2.8 -0.9 L1.6 -0.92 Q3 -0.4 3 0 Q3 0.4 1.6 0.92 L-2.8 0.9 Z" fill="${BOATS[s.kind]}" stroke="#efe9db" stroke-width="0.35"/><rect x="-2" y="-0.6" width="3.4" height="1.2" fill="#b08a5c"/><rect x="-0.9" y="-0.7" width="0.5" height="1.4" fill="#8a6440"/>`) });
     }
