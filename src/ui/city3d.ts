@@ -22,6 +22,7 @@ import { boxTouches, buildProps, streetLampXY } from './props3d';
 import { buildVegetation } from './vegetation3d';
 import { avenueTrees } from './avenues3d';
 import { industryYards } from './industry3d';
+import { streetFurniture } from './streetFurniture3d';
 import { cardSeason, cardWind } from './treeCards';
 import { laundryMesh, type LaundryPiece } from './laundry3d';
 import { windAt } from './life3d';
@@ -2023,6 +2024,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   const yards = industryYards(map, parts.boxes, hf, plantClears);
   plantClears.push(...yards.clears);
   parts.trees = parts.trees.filter((t) => !cleared(yards.clears, t.x, t.y));
+  // Litfaßsäulen, Briefkästen, Telefonzellen, Handkarren (nur 3D)
+  const furniture = streetFurniture(map, parts.boxes, parts.trees, hf, [...plantClears, ...(props?.clears ?? []), ...(props?.treeClears ?? [])]);
+  plantClears.push(...furniture.clears);
+  group.add(furniture.group);
   // Altstadt-Charakter fließend: Anteil der Altstadt in der Umgebung (9 Proben im Umkreis von 30)
   // als Wahrscheinlichkeit, dazu wenige Ausreißer anderswo – keine harten Viertelgrenzen
   const geo3 = geoOf(map);
