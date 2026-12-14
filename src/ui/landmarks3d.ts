@@ -65,7 +65,11 @@ function zonePlaces(z: Zone): Placement[] {
   const bounds: [number, number, number, number] = [b.minX, b.minY, b.maxX, b.maxY];
   switch (z.kind) {
     case 'bahnhof':
-      return [{ model: 'bahnhof', x: cx, y: cy, rot: 0, clear: bounds }];
+      // zwei Fahnen auf kurzen Masten an den Ecken des Mittelrisalits (Blender: x ±11, Y1 + 0,8, Oberkante 21; at = Mastspitze)
+      return [{
+        model: 'bahnhof', x: cx, y: cy, rot: 0, clear: bounds,
+        flags: [-11, 11].map((x, k) => ({ at: [x, 29, -23.8] as [number, number, number], size: 5, color: ['#2f5d8a', '#c8372c'][k], pole: 8 })),
+      }];
     case 'uni':
       return [{ model: 'uni', x: cx, y: cy, rot: 0, clear: bounds }];
     case 'stadion':
