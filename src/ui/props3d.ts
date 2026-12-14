@@ -16,7 +16,7 @@ import { ROAD_HALF, at, curveOf, roadCurves, tramTracks } from './transitGeometr
 import { isFlat } from './terrain3d';
 import { ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
-import { STREAM, STREAM_HALF, lakeY } from '../game/city/felsenburg';
+import { lakeY } from '../game/city/felsenburg';
 import { KLOSTER_LIFT, landmarkClears, parkFountains, parkPlaygrounds } from './landmarks3d';
 import { cascadeMeshes } from './cascades3d';
 import { dryWalls } from './drywalls3d';
@@ -225,8 +225,8 @@ function containers(map: GameMap, boxes: CityBox[]): { spots: Spot[]; replaced: 
 
 const QUAY_GOODS = ['kistenstapel', 'faesser', 'netzhaufen'];
 
-export { coastJetties, lakeBoathouses, lakeJetties } from './shoreSpots';
-import { coastJetties, lakeBoathouses, lakeJetties } from './shoreSpots';
+export { coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
+import { coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
 
 
 /**
@@ -270,60 +270,6 @@ export function lakeBenches(map: GameMap, boxes: CityBox[], trees: CityTree[], a
   return out;
 }
 
-/**
- * Holzbrücken für Fußgänger über den Wildbach in der Klamm (Felsenburg): quer zum Bach, weit weg von
- * Straßenbrücken, Feldern, Häusern und Bäumen an den Enden, höchstens zwei, mindestens 120 auseinander.
- * Deck an den Enden auf der höheren Uferhöhe.
- */
-export function streamFootbridges(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: CityTree[] = []): Spot[] {
-  const geo = geoOf(map);
-  if (geo.id !== 'felsenburg') return [];
-  const road: [number, number][] = [];
-  for (const { cv } of roadCurves(map).values()) {
-    const n = Math.max(4, Math.ceil((Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15) / 3));
-    for (let k = 0; k <= n; k++) {
-      const p = at(cv, k / n);
-      road.push([p.x, p.y]);
-    }
-  }
-  const near = (pts: [number, number][], x: number, y: number, r: number) =>
-    pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
-  const nodes: [number, number][] = map.nodes.map((n) => [n.x, n.y]);
-  const half = STREAM_HALF + 3;
-  const out: Spot[] = [];
-  for (let i = 0; i < STREAM.length - 1 && out.length < 2; i++) {
-    const [ax, ay] = STREAM[i];
-    const [bx, by] = STREAM[i + 1];
-    const len = Math.hypot(bx - ax, by - ay);
-    const dx = (bx - ax) / len;
-    const dy = (by - ay) / len;
-    const cxs = -dy;
-    const cys = dx;
-    for (let t = 20; t < len - 20 && out.length < 2; t += 6) {
-      const x = ax + dx * t;
-      const y = ay + dy * t;
-      if (y < 280 || y > 720 || hash(x, y, 97) > 0.5) continue;
-      if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 120)) continue;
-      if (near(road, x, y, 45) || near(nodes, x, y, 30)) continue;
-      const ends: [number, number][] = [
-        [x + cxs * half, y + cys * half],
-        [x - cxs * half, y - cys * half],
-      ];
-      let ok = true;
-      for (const [ex, ey] of ends) {
-        if (geo.inRiver([ex, ey], 0) || near(road, ex, ey, 12) || near(nodes, ex, ey, 18)) ok = false;
-        if (boxes.some((b) => Math.hypot(b.cx - ex, b.cy - ey) < Math.max(b.w, b.d) / 2 + 4)) ok = false;
-      }
-      // keine Baumkrone über der Brücke
-      for (let k = -half; ok && k <= half; k += 4)
-        if (trees.some((tr) => Math.hypot(tr.x - (x + cxs * k), tr.y - (y + cys * k)) < tr.r + 3)) ok = false;
-      if (!ok) continue;
-      const hb = Math.max(hf(ends[0][0], ends[0][1]), hf(ends[1][0], ends[1][1]));
-      out.push({ kind: 'fussbruecke', x, y, rot: Math.atan2(-cys, cxs), lift: hb + 0.15 - hf(x, y) });
-    }
-  }
-  return out;
-}
 
 
 const GARAGES = ['garage_hell', 'garage_hell', 'garage_holz', 'garage_gruen'];

@@ -19,7 +19,7 @@ import { inVineyard, vineRows } from './vineyards';
 import type { Curve } from './transitGeometry';
 import { parkFountains, parkPlaygrounds, pavilions } from './parkSpots';
 import { placesFor } from './landmarkPlaces';
-import { coastJetties, lakeBoathouses, lakeJetties } from './shoreSpots';
+import { coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
 import { heightOf } from './terrain3d';
 
 /**
@@ -1187,7 +1187,7 @@ function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }
   });
   const hf = heightOf(map);
   const jetties = lakeJetties(map, boxes, hf, trees);
-  const spots = [...jetties, ...lakeBoathouses(map, boxes, hf, trees, jetties), ...coastJetties(map, boxes, hf, trees)];
+  const spots = [...jetties, ...lakeBoathouses(map, boxes, hf, trees, jetties), ...coastJetties(map, boxes, hf, trees), ...streamFootbridges(map, boxes, hf, trees)];
   const out: { y: number; svg: string }[] = [];
   // Ortskoordinaten wie im Modell: +y zeigt vom Ufer ins Wasser, x quer dazu
   const g = (x: number, y: number, rot: number, body: string) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${deg(rot)})">${body}</g>`;
@@ -1211,6 +1211,17 @@ function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }
           '<rect x="-3" y="-1.4" width="3" height="9.8" fill="#6b645e"/><rect x="0" y="-1.4" width="3" height="9.8" fill="#57514c"/>' +
           '<line x1="0" y1="-1.4" x2="0" y2="8.4" stroke="#3f3a36" stroke-width="0.4"/>' +
           '<rect x="-3" y="8" width="6" height="0.7" fill="#b5503b" stroke="#ece6da" stroke-width="0.3"/>'),
+      });
+    } else if (s.kind === 'fussbruecke') {
+      // Holzbrücke über den Wildbach: 32 lang längs x, Querbohlen, Geländer, Steinwiderlager an den Enden
+      out.push({
+        y: s.y + 2,
+        svg: g(s.x, s.y, s.rot,
+          '<rect x="-15.5" y="-0.6" width="32" height="2.8" fill="rgba(20,40,60,0.25)"/>' +
+          '<rect x="-17" y="-1.6" width="2.4" height="3.2" fill="#9d978a" stroke="#6f6a60" stroke-width="0.3"/><rect x="14.6" y="-1.6" width="2.4" height="3.2" fill="#9d978a" stroke="#6f6a60" stroke-width="0.3"/>' +
+          '<rect x="-15" y="-0.95" width="30" height="1.9" fill="#a98657"/>' +
+          `<path d="${Array.from({ length: 18 }, (_, k) => `M${f(-15 + (k + 1) * 1.6)} -0.95v1.9`).join('')}" stroke="#6e5234" stroke-width="0.2"/>` +
+          '<path d="M-15 -1.05H15M-15 1.05H15" stroke="#5e4630" stroke-width="0.45"/>'),
       });
     } else if (BOATS[s.kind]) {
       out.push({ y: s.y, svg: g(s.x, s.y, s.rot, `<path d="M-2.8 -0.9 L1.6 -0.92 Q3 -0.4 3 0 Q3 0.4 1.6 0.92 L-2.8 0.9 Z" fill="${BOATS[s.kind]}" stroke="#efe9db" stroke-width="0.35"/><rect x="-2" y="-0.6" width="3.4" height="1.2" fill="#b08a5c"/><rect x="-0.9" y="-0.7" width="0.5" height="1.4" fill="#8a6440"/>`) });
