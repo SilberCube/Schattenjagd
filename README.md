@@ -104,4 +104,5 @@ Hinweise (!, z. B. kreuzende Straßen, zu dichte Felder) – antippen markiert d
 | 3 | Feinschliff: Animationen, Rückgängig, Spielstand speichern, PWA/offline | ✅ |
 | 4 | Größere Karte (150 Felder), Haltestellenschilder, Tram auf Straßen, Karten-Editor | ✅ |
 | 5 | Online-Modus (jeder am eigenen Gerät) und Hybrid (Detektive am Tablet, Schatten am Handy) | ✅ |
-| 6 | KI-Gegner, Statistiken, Sound | offen |
+| 6 | Statistiken, Sound, Fähigkeiten, 3D-Modellstadt | ✅ |
+| 7 | Computer-Gegner | offen |
