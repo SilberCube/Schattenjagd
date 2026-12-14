@@ -160,6 +160,20 @@ export class Birds {
       }
       if (spots.length >= PIGEONS) this.flocks.push({ cx, cz, spots, period: 52000 + zi * 9000, offset: zi * 17000 });
     });
+    // … und auf dem Vorplatz der Friedhofskapellen (Kapelle steht in der Zonenmitte, frei bis 8 davor)
+    geo.zones.filter((z) => z.kind === 'friedhof').forEach((z, k) => {
+      const zi = zones.length + k;
+      const [cx, cz0] = shapeCenter(z.shape);
+      const cz = cz0 + 13;
+      const spots: [number, number][] = [];
+      for (let i = 0; i < 200 && spots.length < PIGEONS * 2; i++) {
+        const x = cx + (hash(i, zi * 7 + 1) - 0.5) * 16;
+        const y = cz + (hash(i, zi * 7 + 2) - 0.5) * 8;
+        if (!inShape([x, y], z.shape) || geo.inSea([x, y]) || geo.inRiver([x, y])) continue;
+        spots.push([x, y]);
+      }
+      if (spots.length >= PIGEONS) this.flocks.push({ cx, cz, spots, period: 61000 + k * 7000, offset: 9000 + k * 13000 });
+    });
     const n = Math.max(1, this.flocks.length * PIGEONS);
     this.sit = new THREE.InstancedMesh(pigeonSitGeometry(), mat, n);
     this.fly = new THREE.InstancedMesh(pigeonFlyGeometry(), mat, n);
