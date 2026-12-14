@@ -1093,6 +1093,37 @@ function planExtras(map: GameMap): { y: number; svg: string }[] {
         `<circle r="1.6" fill="#d9b44a" stroke="#8a6d1c" stroke-width="0.5"/></g>`,
     });
   }
+  // Werft (Nebelhafen, wie werft_helling in landmarks3d.ts): Betonplatte 52 × 20, Rumpf längs, Bug nach Osten,
+  // gelber Portalkran quer darüber, Stahlstapel an beiden Enden
+  if (geoOf(map).id === 'nebelhafen') {
+    const hull = (k: number) => `-19,${f(-4.5 * 0.9 * k)} -14,${f(-4.5 * k)} 11,${f(-4.5 * k)} 15,${f(-4.5 * 0.88 * k)} 18,${f(-4.5 * 0.6 * k)} 20,${f(-4.5 * 0.32 * k)} 21.3,0 20,${f(4.5 * 0.32 * k)} 18,${f(4.5 * 0.6 * k)} 15,${f(4.5 * 0.88 * k)} 11,${f(4.5 * k)} -14,${f(4.5 * k)} -19,${f(4.5 * 0.9 * k)}`;
+    out.push({
+      y: 781,
+      svg:
+        `<g transform="translate(1222 770)">` +
+        `<rect x="-27" y="-11" width="54" height="22" fill="${COLORS.ground}"/>` +
+        `<rect x="-26" y="-10" width="52" height="20" fill="#c9c4b8" stroke="#9d978a" stroke-width="0.7"/>` +
+        `<line x1="-25.5" y1="-7.2" x2="25.5" y2="-7.2" stroke="#7d776c" stroke-width="0.5"/><line x1="-25.5" y1="7.2" x2="25.5" y2="7.2" stroke="#7d776c" stroke-width="0.5"/>` +
+        // Stahlplatten (rostig/grau) und Profilträger an den Enden
+        `<rect x="-25" y="-6" width="2.6" height="3.2" fill="#9a5b3a"/><rect x="-25" y="-1.6" width="2.6" height="3.2" fill="#7c7f84"/><rect x="-25" y="2.8" width="2.6" height="3.2" fill="#9a5b3a"/>` +
+        `<rect x="23" y="-7.5" width="2.2" height="3" fill="#7c7f84"/><rect x="23" y="4.5" width="2.2" height="3" fill="#9a5b3a"/>` +
+        // Rumpf: Schatten, rote Unterseite (Südseite sichtbar), graue Bordwand, weißer Streifen, Deck
+        `<polygon points="${hull(1)}" fill="rgba(40,35,25,0.22)" transform="translate(1.8 2.4)"/>` +
+        `<polygon points="${hull(1)}" fill="#c2301f" transform="translate(0 1.4)"/>` +
+        `<polygon points="${hull(1)}" fill="#3f5566" stroke="#2b3b47" stroke-width="0.5"/>` +
+        `<polygon points="${hull(0.8)}" fill="none" stroke="#f1ece0" stroke-width="0.8"/>` +
+        `<polygon points="${hull(0.62)}" fill="#8c969c"/>` +
+        // Gerüste an beiden Seiten
+        `<line x1="-17" y1="-5.6" x2="12" y2="-5.6" stroke="#b07a45" stroke-width="0.9" stroke-dasharray="1.6 0.8"/>` +
+        `<line x1="-17" y1="5.6" x2="12" y2="5.6" stroke="#b07a45" stroke-width="0.9" stroke-dasharray="1.6 0.8"/>` +
+        // Portalkran: Träger quer, Fahrwerke auf den Schienen, Laufkatze mit Rumpfsektion, Führerhaus
+        `<rect x="2.2" y="-11.6" width="5.2" height="2.2" fill="#c98f0c"/><rect x="2.2" y="9.4" width="5.2" height="2.2" fill="#c98f0c"/>` +
+        `<rect x="3.6" y="-11.6" width="2.4" height="23.2" fill="#f2b512" stroke="#a87a08" stroke-width="0.5"/>` +
+        `<rect x="2.3" y="-3" width="5" height="6" fill="#a8483a" stroke="#6e2d24" stroke-width="0.5"/>` +
+        `<rect x="6" y="7.4" width="2.2" height="2" fill="#3c4a55"/>` +
+        `</g>`,
+    });
+  }
   for (const w of parkFountains(map)) {
     out.push({
       y: w.y + 6,
