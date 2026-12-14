@@ -1092,7 +1092,8 @@ function plazaLife(map: GameMap, boxes: CityBox[], stallRects: Props['clears'], 
   const geo = geoOf(map);
   const blocked = [...landmarkClears(map), ...stallRects];
   const people: { x: number; y: number; yaw: number }[] = [];
-  const birds: { x: number; y: number; yaw: number; ph: number }[] = [];
+  // on: Boden eines Wahrzeichen-Modells (Mitte x, y und Höhe des Belags darüber) statt des Geländes
+  const birds: { x: number; y: number; yaw: number; ph: number; on?: [number, number, number] }[] = [];
   for (const z of geo.zones.filter((zz) => zz.kind === 'markt')) {
     const b = shapeBounds(z.shape);
     const free = (x: number, y: number, pad: number) =>
@@ -1136,6 +1137,27 @@ function plazaLife(map: GameMap, boxes: CityBox[], stallRects: Props['clears'], 
         if (!free(x, y, 0.3) || birds.some((bd) => Math.hypot(bd.x - x, bd.y - y) < 0.7)) continue;
         birds.push({ x, y, yaw: hash(x, y, 93) * Math.PI * 2, ph: hash(x, y, 95) * 100 });
       }
+    }
+  }
+  // Tauben auch auf dem Kiesplatz vor dem Uni-Portikus (zwischen den Fahrradständern) und auf dem
+  // Wegkreuz im Klostergarten (Modelle wahrzeichen2.py uni, wahrzeichen3.py kloster; Mitte = Zonenmitte)
+  const ARMS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const z of geo.zones) {
+    if (z.kind !== 'uni' && z.kind !== 'kloster') continue;
+    const [cx, cy] = shapeCenter(z.shape);
+    const spots: [number, number][] = [];
+    for (let k = 0; k < 9; k++) {
+      if (z.kind === 'uni') spots.push([cx - 9 + hash(cx, k, 101) * 18, cy - 8.5 + hash(cy, k, 103) * 6.5]);
+      else {
+        const [ax, ay] = ARMS[k % 4];
+        const d = 4 + hash(cx, k, 105) * 9;
+        const s = (hash(cy, k, 107) - 0.5) * 1.8;
+        spots.push([cx + ax * d + ay * s, cy + ay * d + ax * s]);
+      }
+    }
+    for (const [x, y] of spots) {
+      if (birds.some((bd) => Math.hypot(bd.x - x, bd.y - y) < 0.7) || map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 8)) continue;
+      birds.push({ x, y, yaw: hash(x, y, 93) * Math.PI * 2, ph: hash(x, y, 95) * 100, on: [cx, cy, z.kind === 'uni' ? 0.18 : 0.12] });
     }
   }
   return { people, birds };
@@ -1283,7 +1305,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     pigeons.name = 'props-tauben';
     const col = new THREE.Color();
     plaza.birds.forEach((b, i) => {
-      const p = new THREE.Vector3(b.x, hf(b.x, b.y) + 0.03, b.y);
+      const p = new THREE.Vector3(b.x, (b.on ? hf(b.on[0], b.on[1]) + b.on[2] : hf(b.x, b.y)) + 0.03, b.y);
       q.setFromAxisAngle(up, b.yaw);
       pigeons!.setMatrixAt(i, m.compose(p, q, scl.setScalar(1.25)));
       pigeons!.setColorAt(i, col.set(FEATHERS[Math.floor(hash(b.x, b.y, 99) * FEATHERS.length)]));
