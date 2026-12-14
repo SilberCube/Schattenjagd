@@ -1658,7 +1658,8 @@ vGlassUv = uv;`,
 
 interface Lamps {
   objects: THREE.Object3D[];
-  setLight(k: number): void;
+  /** wet: 0 trocken … 1 nass (Lichtflecken spiegeln sich heller und breiter im nassen Pflaster) */
+  setLight(k: number, wet?: number): void;
   /** Ab Stufe 1 gusseiserne Laternen aus Blender (props.glb), Stufe 0 die einfachen Formen */
   setDetail(q: number): void;
 }
@@ -1784,10 +1785,13 @@ function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []
       level = q;
       apply();
     },
-    setLight(k: number) {
+    setLight(k: number, wet = 0) {
       headMat.color.copy(off).lerp(on, Math.min(1, k * 1.6));
       glow.visible = wallGlow.visible = pools.visible = k > 0.05;
       poolMat.opacity = Math.min(1, k * 1.2);
+      // nasses Pflaster spiegelt die Laterne: Lichtfleck deutlich heller (additiv, Farbe über 1), warm
+      // getönt, damit der Kern nicht ins Weiße kippt
+      poolMat.color.setRGB(1 + 1.0 * wet, 1 + 0.75 * wet, 1 + 0.4 * wet);
       glowMat.opacity = Math.min(1, k * 1.1);
       wallGlowMat.opacity = Math.min(1, k * 0.9);
     },
@@ -1932,7 +1936,7 @@ export interface City3D {
   /** Schornsteine (Dachspitzen einiger Häuser) für den Rauch */
   chimneys: THREE.Vector3[];
   /** 0 = heller Tag … 1 = tiefe Nacht (Fenster, Laternen, Leuchtturm) */
-  setLight(k: number): void;
+  setLight(k: number, wet?: number): void;
   /** In jedem Bild: Lichter, die an- und ausgehen, kreisender Leuchtturm; Kameraort für die Baumfassungen */
   tick(now: number, camera?: THREE.Vector3): void;
   /** Grafikstufe 0–2: Nahbereich für feine Bäume und den Häuser-Baukasten */
@@ -2146,11 +2150,11 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     group,
     height: hf,
     chimneys,
-    setLight(k: number) {
+    setLight(k: number, wet = 0) {
       groundU.uDay.value = 1 - k;
       marks.setLight(k);
       windows.setLight(k);
-      lamps.setLight(k);
+      lamps.setLight(k, wet);
       tower?.setLight(k);
       kit?.setLight(k);
     },

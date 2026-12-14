@@ -1063,7 +1063,7 @@ export class Scene3D {
       n.glow.visible = sky.lamps > 0.05;
       (n.glow.material as THREE.SpriteMaterial).opacity = sky.lamps * 0.85;
     }
-    this.city?.setLight(sky.lamps);
+    this.city?.setLight(sky.lamps, this.weather?.wet ?? 0);
     this.winterLights?.setLight(sky.lamps);
     this.kit.setNight(sky.lamps);
     this.mist?.setHour(hour ?? 12, night);
