@@ -129,6 +129,12 @@ try {
     await click('Umschlag');
     await until(`!!document.querySelector('g.transit')`, 60000, 'Stadtplan');
     await sleep(2500);
+    // --eval im Planmodus: z. B. viewBox der Karte auf einen Ausschnitt setzen
+    if (opt.eval) {
+      const r = await js(opt.eval);
+      if (r !== true) console.log('eval:', JSON.stringify(r));
+      await sleep(800);
+    }
     const name = (shots[0].split(',')[5] || shots[0]).trim() || 'plan';
     const shot = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
     const file = join(outDir, `${name}.jpg`);

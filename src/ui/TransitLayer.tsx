@@ -2,6 +2,8 @@ import { memo } from 'react';
 import { geoOf } from '../game';
 import type { CityGeo, Edge, GameMap } from '../game';
 import { streetNames } from './cityDecor';
+import { bridgeRuns, SPAN } from './bridgeRuns';
+import type { BridgeRun } from './bridgeRuns';
 import { inkHex } from './inkStyle';
 import { TRANSPORT_COLOR } from './theme';
 import { at, curveOf, curvePath, pairKey, roadCurves, tramTracks } from './transitGeometry';
@@ -22,6 +24,32 @@ function bridgePath(cv: Curve, geo: CityGeo): string | null {
   return poly(pts);
 }
 
+/** Vieleck aus Punkten (u längs, o quer) einer Brücke bei Bruchteil f, Seite s */
+function bridgeShape(r: BridgeRun, f: number, s: number, uo: [number, number][]): string {
+  const q = r.frame(f);
+  return uo.map(([u, o]) => `${(q.x + q.tx * u + q.nx * o * s).toFixed(1)},${(q.y + q.ty * u + q.ny * o * s).toFixed(1)}`).join(' ');
+}
+
+/**
+ * Strompfeiler (spitze Wellenbrecher, ragen unter der Brücke hervor) und Pfeileraufsätze auf der
+ * Brüstung wie in der Modellstadt (bridges3d.ts, gleiche Pfeilerteilung).
+ */
+function bridgePiers(map: GameMap): { cut: string[]; caps: string[] } {
+  const cut: string[] = [];
+  const caps: string[] = [];
+  for (const r of bridgeRuns(map)) {
+    const n = Math.max(2, Math.round(r.len / SPAN));
+    for (let k = 0; k <= n; k++) {
+      for (const s of [-1, 1]) {
+        if (k > 0 && k < n) cut.push(bridgeShape(r, k / n, s, [[-1.7, 8], [1.7, 8], [1.7, 11.2], [0, 14], [-1.7, 11.2]]));
+        const u0 = k === 0 ? 0.2 : -1.3, u1 = k === n ? -0.2 : 1.3;
+        caps.push(bridgeShape(r, k / n, s, [[u0, 7.4], [u1, 7.4], [u1, 10.6], [u0, 10.6]]));
+      }
+    }
+  }
+  return { cut, caps };
+}
+
 /**
  * Verkehrsnetz über dem Stadtplan:
  * Rad = Straßen, Tram = orange Spur auf der Straße (mehrere Linien nebeneinander),
@@ -33,6 +61,8 @@ const INK = {
   road: inkHex('#fffdf7', 0.15),
   bridgeEdge: inkHex('#7d7466', 0.15),
   bridge: inkHex('#d9d2c2', 0.15),
+  pier: inkHex('#a99d86', 0.15),
+  cap: inkHex('#e6dcc6', 0.15),
   name: '#6b5536',
   lineEdge: '#f8f0db',
 };
@@ -48,6 +78,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
   const seilbahn = of('seilbahn');
   const geo = geoOf(map);
   const bridges = rad.map(({ cv }) => bridgePath(cv, geo)).filter((p): p is string => p !== null);
+  const piers = bridgePiers(map);
   const key = (e: Edge) => `${e.a}-${e.b}-${e.transport}`;
 
   const trams = tramTracks(map, roads);
@@ -60,12 +91,21 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
       {rad.map(({ e, cv }) => (
         <path key={`rc-${key(e)}`} d={d(cv)} stroke={INK.casing} strokeWidth={13.5} />
       ))}
+      {piers.cut.map((pts, i) => (
+        <g key={`bp-${i}`}>
+          <polygon points={pts} fill="rgba(20,40,60,0.3)" stroke="none" transform="translate(1.5 2.2)" />
+          <polygon points={pts} fill={INK.pier} stroke={INK.bridgeEdge} strokeWidth={0.8} />
+        </g>
+      ))}
       {bridges.map((p, i) => (
         <g key={`br-${i}`}>
           <path d={p} stroke="rgba(20,40,60,0.35)" strokeWidth={21} strokeLinecap="butt" transform="translate(2 3)" />
           <path d={p} stroke={INK.bridgeEdge} strokeWidth={20} strokeLinecap="butt" />
           <path d={p} stroke={INK.bridge} strokeWidth={16} strokeLinecap="butt" />
         </g>
+      ))}
+      {piers.caps.map((pts, i) => (
+        <polygon key={`bc-${i}`} points={pts} fill={INK.cap} stroke={INK.bridgeEdge} strokeWidth={0.7} />
       ))}
       {rad.map(({ e, cv }) => (
         <path key={`r-${key(e)}`} d={d(cv)} stroke={INK.road} strokeWidth={10} />
