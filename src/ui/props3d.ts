@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { distToPolyline, geoOf, inShape, inWaterOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
-import type { CityBox, CityTree } from './cityGenerator';
+import type { CityBox, CityLawn, CityTree } from './cityGenerator';
 
 import { loadShapes } from './glbShapes';
 import { ROAD_HALF, at, curveOf, roadCurves, tramTracks } from './transitGeometry';
@@ -377,6 +377,70 @@ const GARAGES = ['garage_hell', 'garage_hell', 'garage_holz', 'garage_gruen'];
  * nicht auf Straßen, Häusern, Bäumen, Wasser, an Feldern, Wahrzeichen oder am steilen Hang.
  * Gibt die Plätze und Rechtecke zurück, in denen Pflanzen entfallen.
  */
+/**
+ * Gemüsebeete auf Gartenrasen: gehäuft im Klosterdorf (Felsenburg) und von dort über ein, zwei Blöcke
+ * auslaufend, sonst vereinzelt in Wohn- und Villengärten (auf dem Land öfter). Längs zum nächsten
+ * Haus ausgerichtet, nicht in Häusern, auf Straßen, an Feldern oder im Wasser; am Hang als Hangbeet.
+ */
+export function vegetableBeds(map: GameMap, lawns: CityLawn[], boxes: CityBox[], hf: HeightFn): { spots: Spot[]; clears: Props['clears'] } {
+  const geo = geoOf(map);
+  const spots: Spot[] = [];
+  const clears: Props['clears'] = [];
+  const marks = landmarkClears(map);
+  const kloster = geo.districts.find((d) => d.name === 'Klosterdorf');
+  const road: { x: number; y: number }[] = [];
+  for (const { cv } of roadCurves(map).values()) for (let i = 0; i <= 40; i++) road.push(at(cv, i / 40));
+  const roadNear = (x: number, y: number, d: number) => road.some((p) => Math.abs(p.x - x) < d && Math.abs(p.y - y) < d && Math.hypot(p.x - x, p.y - y) < d);
+  const base = geo.id === 'nebelhafen' ? 0.012 : 0.02;
+  // Modell 7 × 4,4 auf 0,75 verkleinert (knapp 2 m lang), dazu etwas Rand
+  const SCALE = 0.75;
+  const W = 3.5 * SCALE + 0.3;
+  const D = 2.2 * SCALE + 0.3;
+  for (const l of lawns) {
+    if (l.style !== 'wohn' && l.style !== 'villen') continue;
+    const k = kloster ? Math.hypot(l.x - kloster.cx, l.y - kloster.cy) : Infinity;
+    const p = base + 0.5 * (1 - Math.min(1, Math.max(0, (k - 50) / 90)));
+    if (hash(l.x, l.y, 301) >= p) continue;
+    // längs zum nächsten Haus
+    let best: CityBox | null = null;
+    let bd = 30;
+    for (const b of boxes) {
+      const d = Math.hypot(b.cx - l.x, b.cy - l.y);
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    const ang = best ? best.ang : hash(l.x, l.y, 303) * Math.PI;
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    const corners = [[-W, -D], [W, -D], [W, D], [-W, D], [0, 0]].map(([u, v]) => [l.x + u * c - v * s, l.y + u * s + v * c] as [number, number]);
+    const xs = corners.map((q) => q[0]);
+    const ys = corners.map((q) => q[1]);
+    const rect: [number, number, number, number] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    // genau prüfen: keine Ecke (und nicht die Mitte) im gedrehten Haus samt 0,6 Rand
+    const inHouse = (b: CityBox, x: number, y: number) => {
+      const dx = x - b.cx;
+      const dy = y - b.cy;
+      const bc = Math.cos(b.ang);
+      const bs = Math.sin(b.ang);
+      return Math.abs(dx * bc + dy * bs) < b.w / 2 + 0.6 && Math.abs(-dx * bs + dy * bc) < b.d / 2 + 0.6;
+    };
+    if (boxes.some((b) => Math.abs(b.cx - l.x) < 25 && Math.abs(b.cy - l.y) < 25 && corners.some(([x, y]) => inHouse(b, x, y)))) continue;
+    if (corners.some(([x, y]) => roadNear(x, y, ROAD_HALF + 0.5) || inWaterOf(geo, [x, y], 1))) continue;
+    if (map.nodes.some((n) => Math.hypot(n.x - l.x, n.y - l.y) < 12)) continue;
+    if (marks.some(([x0, y0, x1, y1]) => l.x > x0 - 6 && l.x < x1 + 6 && l.y > y0 - 6 && l.y < y1 + 6)) continue;
+    if (spots.some((sp) => Math.hypot(sp.x - l.x, sp.y - l.y) < 10)) continue;
+    const hs = corners.map(([x, y]) => hf(x, y));
+    if (Math.max(...hs) - Math.min(...hs) > 2.4) continue;
+    // Drehung: Modell-x (Beetlänge) entlang der Hausrichtung
+    // am Hang knapp unter der oberen Ecke (bergseitig etwas eingegraben, talseitig Stützbretter; Modell reicht 4 × 0,75 = 3 tief)
+    spots.push({ kind: 'gemuesebeet', x: l.x, y: l.y, rot: -ang, scale: SCALE, lift: Math.max(...hs) * 0.75 + Math.min(...hs) * 0.25 - hf(l.x, l.y) });
+    clears.push(rect);
+  }
+  return { spots, clears };
+}
+
 export function garages(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: CityTree[] = []): { spots: Spot[]; clears: [number, number, number, number][] } {
   const geo = geoOf(map);
   const spots: Spot[] = [];
@@ -1245,7 +1309,7 @@ function pigeonGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
-export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = []): Promise<Props | null> {
+export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, boxes: CityBox[] = [], lawns: CityLawn[] = []): Promise<Props | null> {
   const geo = geoOf(map);
   const spots: Spot[] = [];
   const clears: Props['clears'] = [];
@@ -1279,6 +1343,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   const gone = [...clears, ...metro.clears, ...shelters.clears];
   const garage = garages(map, boxes.filter((b) => !gone.some(([x0, y0, x1, y1]) => b.cx >= x0 && b.cx <= x1 && b.cy >= y0 && b.cy <= y1)), hf, trees);
   spots.push(...garage.spots);
+  const beds = vegetableBeds(map, lawns, boxes, hf);
+  spots.push(...beds.spots);
   // Marktbrunnen: dort, wo der Stadtplan ihn als Wasserkreis zeichnet (cityGenerator, Fall 'markt')
   const fountains = geo.zones.filter((z) => z.kind === 'markt').map((z) => {
     const b = shapeBounds(z.shape);
@@ -1440,6 +1506,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     // Garagen räumen nur Pflanzen (ihr Hüllrechteck kann Ecken von Nachbarhäusern streifen)
     plantClears: [
       ...(byKind.has('garage_hell') ? garage.clears : []),
+      ...(byKind.has('gemuesebeet') ? beds.clears : []),
       ...uniRacks.map((r): [number, number, number, number] => [r.x - 7, r.y - 4, r.x + 7, r.y + 4]),
     ],
     replaced: byKind.has('container') ? cont.replaced : new Set(),

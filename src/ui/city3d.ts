@@ -2016,7 +2016,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     return h - Math.floor(h) > 0.5;
   });
   // Kleinkram: Grabsteine, Bänke, Marktstände (die Stände ersetzen die Buden-Klötze)
-  const props = await buildProps(map, parts.trees, hf, parts.boxes);
+  const props = await buildProps(map, parts.trees, hf, parts.boxes, parts.lawns ?? []);
   if (props) parts.boxes = parts.boxes.filter((b) => !cleared(props.clears, b.cx, b.cy) && !props.replaced.has(b));
   const plantClears = props ? [...props.treeClears, ...props.plantClears] : [];
   if (plantClears.length) parts.trees = parts.trees.filter((t) => !cleared(plantClears, t.x, t.y));

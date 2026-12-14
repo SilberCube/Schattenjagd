@@ -766,6 +766,46 @@ def cafetisch(name, shade):
     return P.finish()
 
 
+def gemuesebeet():
+    """Gemüsebeet im Hausgarten: Holzeinfassung 7 × 4,4, dunkle Erde, Reihen längs X – Kohl, Salat,
+    Möhrenkraut – und eine Reihe Bohnenstangen (Zelte mit Ranken). Ursprung = Beetmitte."""
+    P = Part('gemuesebeet')
+    W, D = 3.5, 2.2
+    plank = '#b08c5e'
+    soil = '#7a5c40'
+    # Erde und Einfassung reichen tief hinab: am Hang steht das Beet auf Höhe der oberen Ecke,
+    # talseitig sieht man die Stützbretter (Hangbeet)
+    P.box(-W, W, -D, D, -4.0, 0.32, soil, skip_back=False)
+    for (x0, x1, y0, y1) in ((-W - 0.15, W + 0.15, -D - 0.15, -D), (-W - 0.15, W + 0.15, D, D + 0.15),
+                             (-W - 0.15, -W, -D, D), (W, W + 0.15, -D, D)):
+        P.box(x0, x1, y0, y1, -4.0, 0.42, plank, skip_back=False)
+    # Furchen als dunklere Streifen zwischen den Reihen
+    for y in (-1.1, 0.0, 1.1):
+        P.box(-W + 0.2, W - 0.2, y - 0.08, y + 0.08, 0.32, 0.34, '#644a34', skip_back=False)
+    # Reihe 1: Kohlköpfe (bläulich grün), Reihe 2: Salat (hellgrün)
+    for i in range(6):
+        x = -W + 0.65 + i * 1.15
+        _octa(P, 0.42, 0.32, 0.62, '#8fb486', 1.0, r1=0.3, x=x, y=-1.65)
+        _octa(P, 0.3, 0.62, 0.72, '#a8c79c', 1.0, r1=0.08, x=x, y=-1.65)
+    for i in range(7):
+        x = -W + 0.5 + i * 1.0
+        _octa(P, 0.32, 0.32, 0.5, '#a6d468', 1.0, r1=0.14, x=x, y=-0.55)
+    # Reihe 3: Möhrenkraut (feine Büschel)
+    for i in range(9):
+        x = -W + 0.45 + i * 0.77
+        for a in (0.4, 3.5):
+            P.beam((x, 0.55, 0.32), (x + 0.16 * math.cos(a), 0.55 + 0.16 * math.sin(a), 0.78), 0.06, 0.06, '#78b84c')
+    # Reihe 4: Bohnenstangen als Zelte, mit grünen Ranken
+    for i in range(3):
+        x = -W + 1.2 + i * 2.3
+        top = (x, 1.6, 2.6)
+        for dx in (-0.5, 0.5):
+            for dy in (-0.35, 0.35):
+                P.beam((x + dx, 1.6 + dy, 0.32), top, 0.06, 0.06, '#9a8462')
+                P.beam((x + dx * 0.9, 1.6 + dy * 0.9, 0.4), (x + dx * 0.3, 1.6 + dy * 0.3, 1.9), 0.16, 0.16, '#64a848')
+    return P.finish()
+
+
 def ruderboot_kai(name, hull):
     """Kleines Ruderboot zum Festmachen am Kai: 6 lang (Bug nach +X), 2,2 breit, Wasserlinie z = 0.
     Rumpf aus fünf Spanten, Innenboden, zwei Duchten, Heckspiegel. Eckfarben (Instanz-Sammeldatei)."""
@@ -831,6 +871,7 @@ BUILDERS = [
     fahrradstaender,
     lambda: cafetisch('cafetisch_rot', '#b8423a'),
     lambda: cafetisch('cafetisch_gruen', '#3f6e52'),
+    gemuesebeet,
 ]
 
 if __name__ == '__main__':
