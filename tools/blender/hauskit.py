@@ -281,6 +281,46 @@ def tuer_laden(plinth=1.1):
     return p.finish()
 
 
+def schaufenster(name, stripe, front=WOOD):
+    """Schaufenster im Erdgeschoss der Ladenzeile (Fensteröffnung 1 × 1, im Spiel etwa 1,7 × 2,2):
+    breite Scheibe bis knapp über den Boden, Holzrahmen mit Brüstung, Ladenschild und eine
+    gestreifte Markise darüber."""
+    p = Part(name)
+    gx, gb, gt = 0.64, -1.08, 0.55
+    # Scheibe (leuchtet nachts) knapp vor dem Nachtglas der Wand
+    p.face([(-gx, -0.13, gb), (gx, -0.13, gb), (gx, -0.13, gt), (-gx, -0.13, gt)], GLASS)
+    # Rahmen, Mittelpfosten, Kämpfer
+    for x0, x1 in ((-gx - 0.07, -gx), (gx, gx + 0.07), (-0.02, 0.02)):
+        p.box(x0, x1, 0, -0.2, gb, gt, front)
+    p.box(-gx, gx, -0.12, -0.18, 0.26, 0.3, front)
+    # Brüstung mit Füllung und Sockel
+    p.box(-gx - 0.07, gx + 0.07, 0, -0.22, gb - 0.32, gb, front)
+    p.box(-gx + 0.06, gx - 0.06, -0.22, -0.24, gb - 0.26, gb - 0.06, front, )
+    p.box(-gx - 0.09, gx + 0.09, 0, -0.26, gb - 0.4, gb - 0.32, STONE_DARK)
+    # Ladenschild mit goldenem Schriftfeld
+    p.box(-gx - 0.1, gx + 0.1, 0, -0.24, gt, gt + 0.22, '#3a2a22')
+    p.box(-0.46, 0.46, -0.24, -0.255, gt + 0.06, gt + 0.16, '#c9a54a')
+    # Markise: hängt an der Wand über dem Schild, schräg nach vorn mit Volant
+    ax = 0.8
+    zw, zf, zv, yf = gt + 0.44, gt - 0.06, gt - 0.16, -1.35
+    n = 6
+    for i in range(n):
+        x0 = -ax + 2 * ax * i / n
+        x1 = -ax + 2 * ax * (i + 1) / n
+        col = stripe if i % 2 == 0 else '#efe6d6'
+        p.face([(x0, yf, zf), (x1, yf, zf), (x1, -0.04, zw), (x0, -0.04, zw)], col)
+        p.face([(x0, -0.04, zw), (x1, -0.04, zw), (x1, yf, zf), (x0, yf, zf)], col, 0.6)
+        p.face([(x0, yf, zv), (x1, yf, zv), (x1, yf, zf), (x0, yf, zf)], col, 0.9)
+        p.face([(x0, yf, zf), (x1, yf, zf), (x1, yf, zv), (x0, yf, zv)], col, 0.55)
+    # Seitenteile (Dreiecke) und Gelenkarme
+    for x in (-ax, ax):
+        tri = [(x, -0.04, zw), (x, yf, zf), (x, -0.04, zf)]
+        p.face(tri, stripe, 0.8)
+        p.face(tri[::-1], stripe, 0.8)
+        p.beam((x * 0.97, -0.05, zf - 0.05), (x * 0.97, yf + 0.05, zf - 0.02), 0.04, 0.03, WOOD)
+    return p.finish()
+
+
 # ---------- Gaube (Dachneigung wie in city3d.ts: Steigung 0,84) ----------
 
 SLOPE = 0.84
@@ -489,6 +529,9 @@ BUILDERS = [
     lambda: tuer('tuer_vordach', '#3f5a4a', canopy=DARK),
     lambda: tuer('tuer_gruen', '#2f5a45', canopy=None),
     tuer_laden,
+    lambda: schaufenster('schaufenster_rot', '#b8322b'),
+    lambda: schaufenster('schaufenster_gruen', '#3f6e4a', front='#4f6e52'),
+    lambda: schaufenster('schaufenster_blau', '#3c5f86'),
     gaube,
     balkon,
     lambda: blumenkasten('blumenkasten_rot', ['#c0392b', '#d9473a', '#b8322a', '#c94a3a']),

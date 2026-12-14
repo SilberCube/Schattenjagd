@@ -78,7 +78,7 @@ export interface HouseKit {
 }
 
 /** Teile mit Glas, das nachts wie die Fenster der Hauswände leuchtet */
-const GLOW_KINDS = new Set(['erker', 'tuer_laden', 'gaube_front']);
+const GLOW_KINDS = new Set(['erker', 'tuer_laden', 'gaube_front', 'schaufenster_rot', 'schaufenster_gruen', 'schaufenster_blau']);
 
 /**
  * Glasflächen erkennen: in diesen Teilen ist nur das Glas so dunkel und dabei kaum rötlich (nach der
@@ -225,7 +225,15 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
     const { rows, cellH } = info.storeys(box.H * info.scale);
     const entry = slots.find((s) => s.door);
     const erker = (gz || (pitched && PLAIN.has(wall))) && !shop && rows >= 3 && !!entry && entry.cols >= 3 && hash(box.cx, box.cy, 12) < 0.45 && openFront(entry.x, entry.z, entry.nx, entry.nz, i) ? entry : null;
+    // Schaufenster mit Markise neben der Ladentür: Erdgeschossfenster der Türwand, je Laden eine Farbe
+    // (meist rot wie die Ladentür); nur wo davor Platz ist, damit die Markise in kein Nachbarhaus ragt
+    const shopDoor = shop && entry && entry.w >= 1.7 ? entry : null;
+    const vitrine = shopDoor ? (['schaufenster_rot', 'schaufenster_rot', 'schaufenster_gruen', 'schaufenster_blau'] as const)[Math.floor(hash(box.cx, box.cy, 13) * 4)] : null;
     for (const s of slots) {
+      if (vitrine && shopDoor && s.row === 0 && !s.door && s.wall === shopDoor.wall && s.h >= 1.9 && s.y - s.ground - 1.35 * s.h > -0.1 && openFront(s.x, s.z, s.nx, s.nz, i)) {
+        atWall(vitrine, s.x, s.y, s.z, s.nx, s.nz, s.w, s.h);
+        continue;
+      }
       if (erker && s.wall === erker.wall && s.col === erker.col && s.row >= 1 && s.row <= rows - 2) continue;
       if (s.door) {
         // Ladentür braucht eine breite Fensterachse (Fenster 1,7 breit = Achse ≥ 3,4)
