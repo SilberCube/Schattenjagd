@@ -1,10 +1,11 @@
 /**
- * Kaimauern an den gemauerten Kanälen (Nebelhafen): an beiden Ufern ein Band aus Granit-Kantensteinen,
+ * Kaimauern an den gemauerten Kanälen (Nebelhafen) und am Fluss, wo er durch Altstadt, Gründerzeit-,
+ * Kanal- oder Industrieviertel fließt (sonst bleibt das Ufer natürlich mit Schilf): an beiden Ufern ein Band aus Granit-Kantensteinen,
  * das leicht über das Wasser vorkragt, mit einer dunklen, nassen Quadermauer zum Wasser hin. Wo eine
  * Straße den Kanal quert, bleibt das Band offen (die Fahrbahn liegt darüber). Nur Kulisse.
  */
 import * as THREE from 'three';
-import { geoOf } from '../game';
+import { geoOf, riverCenterY, riverHalfWidth } from '../game';
 import type { GameMap } from '../game';
 import { at, roadCurves } from './transitGeometry';
 import type { HeightFn } from './terrain3d';
@@ -115,6 +116,55 @@ export function canalQuays(map: GameMap, hf: HeightFn): THREE.Object3D[] {
       flush();
     }
   });
+
+  // Fluss (nur Nebelhafen): Ufer bei y = Mitte ± halbe Breite; gespeichert wird ein gedachter
+  // Mittelpunkt WATER landeinwärts vor der Uferkante, damit dieselben Abstände gelten wie am Kanal
+  if (geo.id === 'nebelhafen') {
+    const URBAN = new Set(['altstadt', 'blockrand', 'kanal', 'industrie']);
+    const urbanAt = (x: number, y: number) => {
+      let n = 0;
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 4) * Math.PI * 2;
+        const r = k === 4 ? 0 : 26;
+        if (URBAN.has(geo.districtAt([x + Math.cos(a) * r, y + Math.sin(a) * r]).style)) n++;
+      }
+      return n >= 3;
+    };
+    const inCanal = (x: number, y: number) => inOtherCanal(x, y, -1);
+    for (const side of [-1, 1]) {
+      const edge = (x: number) => riverCenterY(x) + side * riverHalfWidth(x);
+      let run: Pt[] = [];
+      let along = 0;
+      const flush = () => {
+        if (run.length >= 3) runs.push(run);
+        run = [];
+      };
+      for (let x = 0; x <= map.width; x += STEP) {
+        const ey = edge(x);
+        const tx = 2 * STEP;
+        const ty = edge(x + STEP) - edge(x - STEP);
+        const tl = Math.hypot(tx, ty);
+        // Normale vom Wasser weg
+        let nx = -ty / tl;
+        let nz = tx / tl;
+        if (nz * side < 0) {
+          nx = -nx;
+          nz = -nz;
+        }
+        if (x > 0) along += Math.hypot(STEP, ey - edge(x - STEP));
+        const lx = x + nx * 8;
+        const ly = ey + nz * 8;
+        const inside = x > 1 && ey > 1 && x < map.width - 1 && ey < map.height - 1;
+        const ok = inside && !onRoad(x, ey) && !geo.inSea?.([x + nx * (OUT + 1), ey + nz * (OUT + 1)]) && !inCanal(x + nx * (OUT + 0.3), ey + nz * (OUT + 0.3)) && urbanAt(lx, ly);
+        if (!ok) {
+          flush();
+          continue;
+        }
+        run.push({ x: x - nx * WATER, z: ey - nz * WATER, nx, nz, along });
+      }
+      flush();
+    }
+  }
   if (!runs.length) return [];
 
   const pos: number[] = [];
