@@ -8,7 +8,7 @@
  * die einfachen Klötze des Stadtgenerators weg; lädt ein Modell nicht, bleiben sie stehen.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from './modelFetch';
 import { PARK_LAKE, coastX, geoOf, inShape, inWaterOf, shapeBounds, shapeCenter } from '../game';
 import type { GameMap, Zone } from '../game';
 import { inkHex } from './inkStyle';
@@ -342,14 +342,13 @@ function placesFor(map: GameMap): Placement[] {
   return out;
 }
 
-const loader = new GLTFLoader();
 const cache = new Map<string, Promise<THREE.Object3D>>();
 
 /** Lädt ein Modell einmal und stellt die Materialien auf den Tuschestil der Stadt um. */
 function loadModel(name: string): Promise<THREE.Object3D> {
   let p = cache.get(name);
   if (!p) {
-    p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then((gltf) => {
+    p = loadGlb(name).then((gltf) => {
       const done = new Map<THREE.Material, THREE.MeshLambertMaterial>();
       gltf.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;

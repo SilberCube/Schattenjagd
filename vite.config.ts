@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -99,6 +100,33 @@ self.addEventListener('fetch', (e) => {
 }
 
 /**
+ * Packt die Blender-Modelle in dist/models mit gzip (Cloudflare liefert .glb unkomprimiert aus:
+ * 3,5 MB statt gut 0,6 MB). Der Dateiname bleibt gleich; src/ui/modelFetch.ts erkennt den
+ * gepackten Inhalt und entpackt ihn im Browser. public/models bleibt die Blender-Ausgabe.
+ */
+function modelGzip(): Plugin {
+  return {
+    name: 'schattenjagd-modelle-packen',
+    apply: 'build',
+    writeBundle(options) {
+      const dir = join(options.dir ?? 'dist', 'models');
+      let before = 0;
+      let after = 0;
+      for (const f of readdirSync(dir).filter((n) => n.endsWith('.glb'))) {
+        const p = join(dir, f);
+        const raw = readFileSync(p);
+        if (raw[0] === 0x1f && raw[1] === 0x8b) continue;
+        const packed = gzipSync(raw, { level: 9 });
+        writeFileSync(p, packed);
+        before += raw.length;
+        after += packed.length;
+      }
+      if (before) console.log(`Modelle gepackt: ${(before / 1e6).toFixed(2)} MB → ${(after / 1e6).toFixed(2)} MB`);
+    },
+  };
+}
+
+/**
  * Nur im Entwicklungsserver: der Karten-Editor kann die Karte direkt ins Projekt schreiben
  * (src/game/nebelhafen.data.ts). Nur vom eigenen Rechner aus, nicht aus dem WLAN.
  */
@@ -140,7 +168,7 @@ function mapEditorSave(): Plugin {
 export default defineConfig({
   // Relative Pfade: läuft auch in einem Unterordner (z. B. GitHub Pages).
   base: './',
-  plugins: [react(), serviceWorker(), mapEditorSave()],
+  plugins: [react(), serviceWorker(), modelGzip(), mapEditorSave()],
   // Online-Modus im Entwicklungsserver: Anfragen an den lokalen Cloudflare-Server (npm run server)
   server: { proxy: { '/api': { target: 'http://localhost:8787', ws: true } } },
   test: {

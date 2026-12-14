@@ -5,17 +5,16 @@
  * Instanz eingefärbt, z. B. mit der Dachfarbe).
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from './modelFetch';
 import { inkHex } from './inkStyle';
 
-const loader = new GLTFLoader();
 const cache = new Map<string, Promise<Map<string, THREE.BufferGeometry>>>();
 
 export function loadShapes(file: string, inkHint = 0.4): Promise<Map<string, THREE.BufferGeometry>> {
   const key = `${file}:${inkHint}`;
   let p = cache.get(key);
   if (!p) {
-    p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb`).then((gltf) => {
+    p = loadGlb(file).then((gltf) => {
       const out = new Map<string, THREE.BufferGeometry>();
       const ink = new Map<string, THREE.Color>();
       const c = new THREE.Color();

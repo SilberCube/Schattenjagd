@@ -705,6 +705,12 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-family: var(--f-type); font-size: 18px; color: var(--paper-3, #f3ead6); text-shadow: 0 2px 6px #000a;
 }
 .board3d .zoom-controls { z-index: 3; }
+.model-progress {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 4px; z-index: 2; pointer-events: none;
+  background: rgba(0,0,0,0.25); opacity: 0; transition: opacity 0.6s ease 0.3s;
+}
+.model-progress.on { opacity: 1; transition-delay: 0s; }
+.model-progress > div { height: 100%; background: var(--paper-3, #f3ead6); transition: width 0.25s ease; }
 .board3d .zoom-controls button.on { background: var(--ink); color: var(--paper-3); }
 
 /* Tatortfoto (Polaroid nach der Schlussszene der Modellstadt) */

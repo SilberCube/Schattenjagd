@@ -4,6 +4,7 @@ import type { GameMap, GameState } from '../game';
 import { Board } from './Board';
 import type { SchattenDisplay } from './Board';
 import { fullscreenAvailable, setFollow, toggleFullscreen, useComfortSettings, useFullscreen } from './comfort';
+import { onModelProgress, type ModelProgress } from './modelFetch';
 import { Scene3D } from './scene3d';
 
 interface Board3DProps {
@@ -70,6 +71,10 @@ export default function Board3D(props: Board3DProps) {
   photo.current = props.onPhoto;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(() => !webglAvailable());
+  /** Fortschritt der Blender-Modelle (kommen nach und nach, auch wenn die Stadt schon steht) */
+  const [models, setModels] = useState<ModelProgress>({ total: 0, done: 0 });
+  useEffect(() => onModelProgress(setModels), []);
+  const loading = models.total > 0 && models.done < models.total;
   const comfort = useComfortSettings();
   const fullscreen = useFullscreen();
   const [canFullscreen] = useState(fullscreenAvailable);
@@ -159,6 +164,11 @@ export default function Board3D(props: Board3DProps) {
       {/* Eigene Ebene für die Leinwand: alles Weitere (Knöpfe, Meldungen, Tathergang) liegt darüber */}
       <div className="board3d-host" ref={host} />
       {!ready && <div className="board-loading">Modellstadt wird aufgebaut …</div>}
+      {/* Ladebalken der Modelle: feste dünne Leiste am unteren Rand, nichts verschiebt sich */}
+      <div className={`model-progress${loading ? ' on' : ''}`} aria-hidden={!loading} role="progressbar"
+        aria-valuemin={0} aria-valuemax={models.total} aria-valuenow={models.done} aria-label="Modelle werden geladen">
+        <div style={{ width: `${models.total ? (100 * models.done) / models.total : 0}%` }} />
+      </div>
       <div className="zoom-controls compact">
         <button onClick={() => scene.current?.focusActive()} aria-label="Zur Figur am Zug" title="Zur Figur am Zug">
           <Icon d="M10 2v3 M10 15v3 M2 10h3 M15 10h3 M10 6.5a3.5 3.5 0 1 0 0.01 0" />
