@@ -78,7 +78,7 @@ export interface HouseKit {
 }
 
 /** Teile mit Glas, das nachts wie die Fenster der Hauswände leuchtet */
-const GLOW_KINDS = new Set(['erker', 'tuer_laden', 'gaube_front', 'schaufenster_rot', 'schaufenster_gruen', 'schaufenster_blau', 'tuer_klassik', 'tuer_vordach', 'tuer_gruen']);
+const GLOW_KINDS = new Set(['erker', 'tuer_laden', 'gaube_front', 'gaube_schlepp_front', 'gaube_spitz_front', 'schaufenster_rot', 'schaufenster_gruen', 'schaufenster_blau', 'tuer_klassik', 'tuer_vordach', 'tuer_gruen']);
 /**
  * Haustüren: grüne Türblätter sind nach der Umfärbung so dunkel und kühl wie Glas. Dort zählt
  * nur das Oberlicht, das in hauskit.py (tuer) auf fester Höhe sitzt: Sockel 1,1 + Tür 2,5,
@@ -328,6 +328,9 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
       const sin = Math.sin(box.ang);
       const roof = new THREE.Color(info.roofColor(i));
       const sides = hash(box.cx, box.cy, 6) < 0.35 ? [-1, 1] : [hash(box.cx, box.cy, 7) < 0.5 ? -1 : 1];
+      // Gaubenform je Haus: Giebelgaube, breite Schleppgaube oder schmale Spitzgaube
+      const form = hash(box.cx, box.cy, 8);
+      const kit = form < 0.3 ? 'gaube_schlepp' : form < 0.55 ? 'gaube_spitz' : 'gaube';
       for (const side of sides) {
         for (const s0 of ss) {
           const t = side * D * 0.75;
@@ -341,8 +344,8 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
           Z.set(nx, 0, nz);
           X.set(nz, 0, -nx);
           const m = new THREE.Matrix4().makeBasis(X, Y, Z).scale(S.setScalar(k)).setPosition(x, y, z);
-          items.push({ kind: 'gaube_front', m, color: WHITE, flat: false, x, y, z });
-          items.push({ kind: 'gaube_dach', m: m.clone(), color: roof, flat: false, x, y, z });
+          items.push({ kind: `${kit}_front`, m, color: WHITE, flat: false, x, y, z });
+          items.push({ kind: `${kit}_dach`, m: m.clone(), color: roof, flat: false, x, y, z });
         }
       }
     }

@@ -350,6 +350,55 @@ def gaube():
     return [front.finish(), roof.finish()]
 
 
+def gaube_schlepp():
+    """Schleppgaube: breit und niedrig, Pultdach flacher als das Hausdach, läuft hinten ins Dach.
+    Zwei Fensterflügel. Ursprung wie gaube()."""
+    front = Part('gaube_schlepp_front')
+    roof = Part('gaube_schlepp_dach')
+    w, h, s2, over = 3.2, 1.35, 0.28, 0.25
+    zt = h + 0.12
+    ye = zt / (SLOPE - s2)  # hier trifft das Pultdach die Hausdachfläche
+    front.face([(-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, 0, h), (-w / 2, 0, h)], FRAME)
+    for cx in (-0.62, 0.62):
+        front.face([(cx - 0.48, -0.02, 0.3), (cx + 0.48, -0.02, 0.3), (cx + 0.48, -0.02, 1.12), (cx - 0.48, -0.02, 1.12)], GLASS)
+        front.box(cx - 0.035, cx + 0.035, -0.02, -0.06, 0.3, 1.12, FRAME)
+    front.box(-1.2, 1.2, 0, -0.18, 0.2, 0.3, FRAME)
+    # Seitenwangen: Dreiecke von der Frontkante bis dorthin, wo das Pultdach aufs Hausdach trifft
+    for sx in (-1, 1):
+        x = sx * w / 2
+        front.face([(x, 0, 0), (x, ye, ye * SLOPE), (x, 0, h)], FRAME, 0.88)
+    # Pultdach (Dachfarbe), mit Überstand vorn und seitlich
+    x0, x1 = -(w / 2 + over), w / 2 + over
+    yb = ye + 0.3
+    roof.face([(x0, -over, zt - over * s2), (x1, -over, zt - over * s2), (x1, yb, zt + yb * s2), (x0, yb, zt + yb * s2)], TINT, 1.0)
+    roof.face([(x0, yb, zt + yb * s2 - 0.1), (x1, yb, zt + yb * s2 - 0.1), (x1, -over, zt - over * s2 - 0.1), (x0, -over, zt - over * s2 - 0.1)], TINT, 0.5)
+    roof.face([(x0, -over, zt - over * s2 - 0.1), (x1, -over, zt - over * s2 - 0.1), (x1, -over, zt - over * s2), (x0, -over, zt - over * s2)], TINT, 0.7)
+    return [front.finish(), roof.finish()]
+
+
+def gaube_spitz():
+    """Spitzgaube: schmal, hoch, steiles Satteldach (Altstadt/Villen). Ursprung wie gaube()."""
+    front = Part('gaube_spitz_front')
+    roof = Part('gaube_spitz_dach')
+    w, h, peak, depth, over = 1.5, 1.75, 1.35, 3.0, 0.18
+    front.face([(-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, 0, h), (-w / 2, 0, h)], FRAME)
+    front.face([(-w / 2, 0, h), (w / 2, 0, h), (0, 0, h + peak)], FRAME)
+    front.face([(-0.42, -0.02, 0.32), (0.42, -0.02, 0.32), (0.42, -0.02, 1.45), (-0.42, -0.02, 1.45)], GLASS)
+    front.box(-0.035, 0.035, -0.02, -0.06, 0.32, 1.45, FRAME)
+    front.box(-0.42, 0.42, -0.02, -0.06, 0.95, 1.0, FRAME)
+    front.box(-0.52, 0.52, 0, -0.16, 0.22, 0.32, FRAME)
+    for sx in (-1, 1):
+        x = sx * w / 2
+        front.face([(x, 0, 0), (x, depth, depth * SLOPE), (x, depth, h), (x, 0, h)], FRAME, 0.88)
+    # steiles Satteldach mit kleinem Überstand
+    ex = w / 2 + over
+    drop = over * peak / (w / 2)
+    for sx in (-1, 1):
+        roof.face([(sx * ex, -over, h - drop), (0, -over, h + peak), (0, depth, h + peak), (sx * ex, depth, h - drop)], TINT, 1.0 if sx < 0 else 0.9)
+        roof.face([(sx * ex, depth, h - drop - 0.1), (0, depth, h + peak - 0.1), (0, -over, h + peak - 0.1), (sx * ex, -over, h - drop - 0.1)], TINT, 0.5)
+    return [front.finish(), roof.finish()]
+
+
 # ---------- Balkon (echte Einheiten, Ursprung = Wandfläche auf Bodenhöhe des Geschosses) ----------
 
 def balkon():
@@ -533,6 +582,8 @@ BUILDERS = [
     lambda: schaufenster('schaufenster_gruen', '#3f6e4a', front='#4f6e52'),
     lambda: schaufenster('schaufenster_blau', '#3c5f86'),
     gaube,
+    gaube_schlepp,
+    gaube_spitz,
     balkon,
     lambda: blumenkasten('blumenkasten_rot', ['#c0392b', '#d9473a', '#b8322a', '#c94a3a']),
     lambda: blumenkasten('blumenkasten_bunt', ['#d65a8a', '#e8b33a', '#f2eee4', '#c0392b']),
