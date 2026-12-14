@@ -4,7 +4,7 @@ Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln wer
 
 ## Herzschlag
 Zuletzt aktiv: 2026-12-14 19:59
-Status: AKTIV (geplanter Auftrag Punkt 12 + Chat-Sitzung Punkt 14 – Chat ändert nur scene3d.ts/replay3d.ts, bis Board3D frei ist)
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -95,10 +95,10 @@ Status: AKTIV (geplanter Auftrag Punkt 12 + Chat-Sitzung Punkt 14 – Chat ände
   8. [x] (geplanter Auftrag 14.12. abends: src/ui/bridges3d.ts – Strompfeiler mit Wellenbrechern, Bögen an den Stirnseiten, Abdeckplatte, Pfeileraufsätze, Laternenpaare an den Brückenenden) Brücken mit Charakter: Steinbögen, Geländer, Laternen
   9. [x] (geplanter Auftrag 14.12. abends: Spielplätze 7cdcf3e, Gartenmöbel 0f8dc8b) Spielplätze in Parks, Gartenmöbel (Gemüsebeete gibt es schon: c306daa)
   10. [x] (geplanter Auftrag 14.12. abends, 6494531: Dachterrassen, Gründächer, weitere Ziegeltöne in city3d.ts; c7e68e1 Schlepp- und Spitzgauben) Dächer abwechslungsreicher: Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs
-  11. [ ] Verbesserung: Leistung absichern (Fernstufen, automatische Grafikstufe) – niedrige Priorität laut Nutzer
+  11. [~] (Chat-Sitzung 14.12.: automatische Grafikstufe gab es schon – quality3d.ts; neu: Stufe 0 schaltet Uferspiegelung, Wolkenschatten, Vögel ab und dünnt Nebel auf 1/3. OFFEN: Zeichenaufrufe Nebelhafen-Übersicht Stufe 0 von 450 auf 758 gestiegen – Wahrzeichen bestehen aus vielen Einzelteilen (z. B. pavillon 26, kran 16, werft_helling 15, spielplatz 13 Meshes je Szene) → je Modell zu wenigen Meshes zusammenfassen) Verbesserung: Leistung absichern (Fernstufen, automatische Grafikstufe) – niedrige Priorität laut Nutzer
   12. [x] (geplanter Auftrag 14.12. abends: Modelle beim Build gzip-gepackt 3,55 → 0,64 MB, Entpacken im Browser in src/ui/modelFetch.ts, dünner Ladebalken unten in Board3D; Bilder sind schon JPG) Verbesserung: Ladezeit (Modelle/Bilder komprimieren, Ladebalken)
   13. [x] (6ab1189: tools/bildvergleich.mjs, siehe Werkzeuge) Verbesserung: automatische Bildprüfung (feste Kamerapunkte je Karte, Vergleich mit letztem Stand)
-  14. [ ] Verbesserung: Wiederholung der Schattenroute nach Spielende (Kamerafahrt, keine Logikänderung)
+  14. [x] (gab es schon: „Tathergang“ seit 3b02fb8/b73b897 – Reconstruction.tsx spielt alle Züge in der Modellstadt ab, Figuren fahren, Schattenroute als Linie, Scheinwerfer beim Auftauchen, Kamera folgt bei „Karte folgt“; Chat-Sitzung 14.12. geprüft, nichts neu gebaut) Verbesserung: Wiederholung der Schattenroute nach Spielende (Kamerafahrt, keine Logikänderung)
   15. [ ] Verbesserung: 2D-Stadtplan an 3D angleichen (siehe GANZ ZULETZT – kommt als letzter Punkt)
 - [ ] GANZ ZULETZT (Nutzerwunsch 2026-12-10, erst wenn alles andere erledigt ist): 2D-Karten (Stadtplan) an die fertigen 3D-Karten angleichen (Viertelcharakter, Weinberge, Gewässer, Wahrzeichen usw.). Felder, Kanten und Spiellogik NICHT ändern. Bis dahin gilt: kleine 3D-Änderungen, die im Stadtplan sichtbar anders sein müssten (z. B. Weinberge statt Wald), im Stadtplan direkt mit anpassen.
 
