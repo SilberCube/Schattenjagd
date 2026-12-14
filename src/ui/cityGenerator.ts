@@ -19,7 +19,7 @@ import { inVineyard, vineRows } from './vineyards';
 import type { Curve } from './transitGeometry';
 import { parkFountains, parkPlaygrounds, pavilions } from './parkSpots';
 import { placesFor } from './landmarkPlaces';
-import { buoys, coastJetties, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
+import { buoys, coastJetties, lakeBenches, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
 import { heightOf } from './terrain3d';
 
 /**
@@ -1202,7 +1202,9 @@ function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }
   });
   const hf = heightOf(map);
   const jetties = lakeJetties(map, boxes, hf, trees);
-  const spots = [...jetties, ...lakeBoathouses(map, boxes, hf, trees, jetties), ...coastJetties(map, boxes, hf, trees), ...streamFootbridges(map, boxes, hf, trees), ...buoys(map)];
+  const boathouses = lakeBoathouses(map, boxes, hf, trees, jetties);
+  const benches = lakeBenches(map, boxes, trees, [...jetties, ...boathouses]);
+  const spots = [...jetties, ...boathouses, ...benches, ...coastJetties(map, boxes, hf, trees), ...streamFootbridges(map, boxes, hf, trees), ...buoys(map)];
   const out: { y: number; svg: string }[] = [];
   // Ortskoordinaten wie im Modell: +y zeigt vom Ufer ins Wasser, x quer dazu
   const g = (x: number, y: number, rot: number, body: string) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${deg(rot)})">${body}</g>`;
@@ -1238,6 +1240,9 @@ function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }
           `<path d="${Array.from({ length: 18 }, (_, k) => `M${f(-15 + (k + 1) * 1.6)} -0.95v1.9`).join('')}" stroke="#6e5234" stroke-width="0.2"/>` +
           '<path d="M-15 -1.05H15M-15 1.05H15" stroke="#5e4630" stroke-width="0.45"/>'),
       });
+    } else if (s.kind === 'bank') {
+      // Uferbank mit Lehne zum Land, Blick aufs Wasser (+y)
+      out.push({ y: s.y, svg: g(s.x, s.y, s.rot, '<rect x="-2.1" y="-0.6" width="4.6" height="1.7" fill="rgba(40,35,25,0.25)"/><rect x="-2.2" y="-0.9" width="4.4" height="0.45" fill="#6e5234"/><rect x="-2.2" y="-0.4" width="4.4" height="1.1" fill="#a7825a" stroke="#6e5234" stroke-width="0.25"/><rect x="-2.3" y="-0.95" width="0.4" height="1.7" fill="#3d3a36"/><rect x="1.9" y="-0.95" width="0.4" height="1.7" fill="#3d3a36"/>') });
     } else if (s.kind === 'boje_rot' || s.kind === 'boje_gruen') {
       out.push(buoySvg(s));
     } else if (BOATS[s.kind]) {

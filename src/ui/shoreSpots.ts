@@ -333,3 +333,44 @@ export function buoys(map: GameMap): Spot[] {
   }
   return out;
 }
+
+/**
+ * Uferbänke am Klarsee (Felsenburg): auf dem Sandstreifen, Blick aufs Wasser, in lockerer Reihe
+ * (mind. 70 auseinander, nicht vor Weinbergen); nicht an Stegen, Bootshäusern, Feldern, Straßen, Häusern, Bäumen, Bach und
+ * belebten Zonen.
+ */
+export function lakeBenches(map: GameMap, boxes: CityBox[], trees: CityTree[], avoid: Spot[]): Spot[] {
+  const geo = geoOf(map);
+  if (geo.id !== 'felsenburg') return [];
+  const road: [number, number][] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const n = Math.max(4, Math.ceil((Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15) / 3));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push([p.x, p.y]);
+    }
+  }
+  const near = (pts: [number, number][], x: number, y: number, r: number) =>
+    pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
+  const nodes: [number, number][] = map.nodes.map((n) => [n.x, n.y]);
+  const others: [number, number][] = avoid.map((o) => [o.x, o.y]);
+  const busy = geo.zones.filter((z) => ['strandbad', 'fischerhafen', 'hafen'].includes(z.kind));
+  const out: Spot[] = [];
+  for (let x = 280; x < 1180; x += 5) {
+    if (out.some((o) => Math.abs(o.x - x) < 70) || hash(x, 1, 59) > 0.55) continue;
+    const y0 = lakeY(x);
+    const s = (lakeY(x + 2) - lakeY(x - 2)) / 4;
+    const l = Math.hypot(s, 1);
+    const nx = -s / l;
+    const ny = 1 / l;
+    const bx = x + nx;
+    const by = y0 + ny;
+    if (inVineyard(geo.id, [bx - nx * 8, by - ny * 8]) || inVineyard(geo.id, [bx, by])) continue;
+    if (geo.inRiver([bx, by], 20) || near(others, bx, by, 22) || near(nodes, bx, by, 22) || near(road, bx, by, 9)) continue;
+    if (busy.some((z) => inShape([bx, by], z.shape, 15))) continue;
+    if (boxes.some((b) => Math.hypot(b.cx - bx, b.cy - by) < Math.max(b.w, b.d) / 2 + 3)) continue;
+    if (trees.some((t) => Math.hypot(t.x - bx, t.y - by) < t.r + 2)) continue;
+    out.push({ kind: 'bank', x: bx, y: by, rot: Math.atan2(nx, ny) });
+  }
+  return out;
+}
