@@ -453,11 +453,15 @@ export function coastJetties(map: GameMap, boxes: CityBox[], hf: HeightFn, trees
   const out: Spot[] = [];
   const placed: [number, number][] = [];
   const STEP = 5;
+  // Zweiter Durchgang: Bootshäuser auf Pfählen an Villenküsten (zusätzlich, Abstand zu den Stegen)
+  const houses: [number, number][] = [];
+  for (const mode of ['steg', 'haus'] as const)
   for (let gx = 30; gx < geo.width - 30; gx += STEP) {
     for (let gy = 30; gy < geo.height - 30; gy += STEP) {
       // Uferpunkt: an Land, höchstens 1,5 vom Wasser
       if (wet(gx, gy, 0) || !wet(gx, gy, 1.5)) continue;
-      if (hash(gx, gy, 131) > 0.6 || near(placed, gx, gy, 130)) continue;
+      if (mode === 'steg' && (hash(gx, gy, 131) > 0.6 || near(placed, gx, gy, 130))) continue;
+      if (mode === 'haus' && (hash(gx, gy, 138) > 0.5 || near(houses, gx, gy, 90) || near(placed, gx, gy, 45) || geo.districtAt([gx, gy]).style !== 'villen')) continue;
       let sx = 0;
       let sy = 0;
       let cnt = 0;
@@ -493,6 +497,14 @@ export function coastJetties(map: GameMap, boxes: CityBox[], hf: HeightFn, trees
         else if (marks.some(([x0, y0, x1, y1]) => px > x0 - 10 && px < x1 + 10 && py > y0 - 10 && py < y1 + 10)) ok = false;
       }
       if (!ok) continue;
+      if (mode === 'haus') {
+        // Rückwand an der Sandkante, Haus über dem Wasser (wie am Klarsee)
+        houses.push([gx, gy]);
+        const hx = gx + nx * (beach + 1);
+        const hy = gy + ny * (beach + 1);
+        out.push({ kind: 'bootshaus', x: hx, y: hy, rot: Math.atan2(nx, ny), lift: -hf(hx, hy) });
+        continue;
+      }
       placed.push([gx, gy]);
       const rot = Math.atan2(nx, ny) + (hash(gx, gy, 132) - 0.5) * 0.12;
       out.push({ kind: 'fischersteg', x: bx0, y: by0, rot, lift: Math.max(0, Math.min(hf(bx0, by0), 1)) - hf(bx0, by0) });
