@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 19:59
+Zuletzt aktiv: 2026-12-14 21:16
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -95,7 +95,7 @@ Status: FREI
   8. [x] (geplanter Auftrag 14.12. abends: src/ui/bridges3d.ts – Strompfeiler mit Wellenbrechern, Bögen an den Stirnseiten, Abdeckplatte, Pfeileraufsätze, Laternenpaare an den Brückenenden) Brücken mit Charakter: Steinbögen, Geländer, Laternen
   9. [x] (geplanter Auftrag 14.12. abends: Spielplätze 7cdcf3e, Gartenmöbel 0f8dc8b) Spielplätze in Parks, Gartenmöbel (Gemüsebeete gibt es schon: c306daa)
   10. [x] (geplanter Auftrag 14.12. abends, 6494531: Dachterrassen, Gründächer, weitere Ziegeltöne in city3d.ts; c7e68e1 Schlepp- und Spitzgauben) Dächer abwechslungsreicher: Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs
-  11. [~] (Chat-Sitzung 14.12.: automatische Grafikstufe gab es schon – quality3d.ts; neu: Stufe 0 schaltet Uferspiegelung, Wolkenschatten, Vögel ab und dünnt Nebel auf 1/3. OFFEN: Zeichenaufrufe Nebelhafen-Übersicht Stufe 0 von 450 auf 758 gestiegen – Wahrzeichen bestehen aus vielen Einzelteilen (z. B. pavillon 26, kran 16, werft_helling 15, spielplatz 13 Meshes je Szene) → je Modell zu wenigen Meshes zusammenfassen) Verbesserung: Leistung absichern (Fernstufen, automatische Grafikstufe) – niedrige Priorität laut Nutzer
+  11. [x] (geplanter Auftrag 14.12. 21:15, 081c04c: einfache Fahrzeugformen je Fahrzeug ein Mesh, Tram-Scheinwerfer tagsüber aus, ruhende Wahrzeichen je 350er-Kachel zusammengefasst → Übersicht Stufe 0 530 → 501; Rest sind bewegte Boote/Gondeln. Vorher Chat-Sitzung 14.12.: automatische Grafikstufe gab es schon – quality3d.ts; neu: Stufe 0 schaltet Uferspiegelung, Wolkenschatten, Vögel ab und dünnt Nebel auf 1/3. OFFEN: Zeichenaufrufe Nebelhafen-Übersicht Stufe 0 von 450 auf 758 gestiegen – Wahrzeichen bestehen aus vielen Einzelteilen (z. B. pavillon 26, kran 16, werft_helling 15, spielplatz 13 Meshes je Szene) → je Modell zu wenigen Meshes zusammenfassen) Verbesserung: Leistung absichern (Fernstufen, automatische Grafikstufe) – niedrige Priorität laut Nutzer
   12. [x] (geplanter Auftrag 14.12. abends: Modelle beim Build gzip-gepackt 3,55 → 0,64 MB, Entpacken im Browser in src/ui/modelFetch.ts, dünner Ladebalken unten in Board3D; Bilder sind schon JPG) Verbesserung: Ladezeit (Modelle/Bilder komprimieren, Ladebalken)
   13. [x] (6ab1189: tools/bildvergleich.mjs, siehe Werkzeuge) Verbesserung: automatische Bildprüfung (feste Kamerapunkte je Karte, Vergleich mit letztem Stand)
   14. [x] (gab es schon: „Tathergang“ seit 3b02fb8/b73b897 – Reconstruction.tsx spielt alle Züge in der Modellstadt ab, Figuren fahren, Schattenroute als Linie, Scheinwerfer beim Auftauchen, Kamera folgt bei „Karte folgt“; Chat-Sitzung 14.12. geprüft, nichts neu gebaut) Verbesserung: Wiederholung der Schattenroute nach Spielende (Kamerafahrt, keine Logikänderung)
@@ -121,6 +121,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 Ausgelagert nach `docs/blender-protokoll.md` (nur gezielt per grep durchsuchen). Neue Einträge dort unten anhängen, je höchstens 3 Zeilen.
 
 ## Nächster Schritt
+- (geplanter Auftrag 14.12. 21:15) Punkt 11 abgeschlossen (081c04c). Runde 3 bis auf 15 fertig. Als Nächstes: Punkt 15 / GANZ ZULETZT – 2D-Stadtplan an 3D angleichen (Felder/Kanten/Logik nicht ändern). Kleine freie Reste: Bootshäuser an Villenküsten Nebelinsel, Rost-/Ölflecken Industrie. Hinweis: Stufe 0 zeichnet in der Übersicht ~1,2 Mio. Dreiecke – falls das Tablet ruckelt, dort ansetzen.
 - (geplanter Auftrag 14.12. ~20 Uhr) Punkt 12 Ladezeit fertig (Modelle gzip beim Build, Ladebalken). Am Tablet nach dem nächsten Deploy prüfen: Modelle erscheinen, Ladebalken unten. Weiter mit 14, dann 11, zuletzt 15.
 - (geplanter Auftrag 14.12. ab 19:33) Punkte 6, 10, 13 fertig (0672ca6 Laternen in Pfützen, c7e68e1 Gaubenformen, 6ab1189 Bildvergleich). Als Nächstes frei: 12 Ladezeit (Modelle/Bilder komprimieren, Ladebalken), dann 14 Wiederholung der Schattenroute, 11 Leistung (niedrig), zuletzt 15. Vor sichtbaren Änderungen `node tools/bildvergleich.mjs <karte> --neu`, danach ohne Option vergleichen. Am Tablet ansehen: Laternenstreifen bei Regen nachts, neue Gauben.
 - Schrift (Nutzer 2026-12-14): Variante D gewählt – Abril Fatface (Titel) · IBM Plex Mono (Bedienung/Zahlen) · Literata (Text), docs/schrift-vorschlaege.html. ERST SPÄTER umsetzen, wenn der Nutzer es sagt: dann als @fontsource-Pakete einbinden (--f-head/--f-type/--f-body in src/styles.css).
