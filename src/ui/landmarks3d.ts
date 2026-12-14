@@ -302,6 +302,8 @@ function placesFor(map: GameMap): Placement[] {
     { model: 'ruderboot_gruen', x: PARK_LAKE.cx + 24, y: PARK_LAKE.cy + 2, rot: 2.3, float: true },
     // Speicher am Westende des Containerhafens
     { model: 'speicher', x: 1276, y: 681, rot: 0, clear: [1263, 664, 1290, 699] },
+    // Werft: Schiffsrumpf im Bau unter dem Portalkran, südlich des Schriftzugs (tools/blender/werft.py)
+    { model: 'werft_helling', x: 1222, y: 770, rot: 0, clear: [1195, 759, 1249, 781], taken: [[1220, 758, 1228, 782]] },
     // Schiffe vor der Küste
     { model: 'dampfer', x: coastX(722) + 52, y: 722, rot: Math.PI / 2, float: true, smoke: [-4, 17.6, 0] },
     { model: 'kutter_blau', x: coastX(640) + 17, y: 640, rot: Math.PI / 2 + 0.35, float: true },
