@@ -6,6 +6,7 @@
  * die möglichen Ziele; fährt eine Figur, folgt sie ihr. Ziehen, Drehen und Zoomen geht jederzeit.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sunAt } from './sunPath3d';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -249,6 +250,25 @@ function labelTexture(text: string, fill: string, ink: string): THREE.CanvasText
   g.textBaseline = 'middle';
   g.fillText(text, 32, 34);
   return textTexture(c);
+}
+
+/**
+ * Lichtfleck eines erreichbaren Feldes: weiß (wird mit der Spielerfarbe getönt), innen zart, zum Rand
+ * hin ein heller Saum, der weich ausläuft – liest sich wie ein Lichtkegel auf dem Pflaster.
+ */
+function spotTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,0.62)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.7)');
+  grad.addColorStop(0.72, 'rgba(255,255,255,0.95)');
+  grad.addColorStop(0.86, 'rgba(255,255,255,0.75)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return canvasTexture(c);
 }
 
 function glowTexture(): THREE.CanvasTexture {
@@ -526,16 +546,29 @@ export class Scene3D {
   }
 
   private buildStations() {
-    const discGeo = new THREE.CylinderGeometry(8, 8.6, 1.4, 24);
-    const poleGeo = new THREE.CylinderGeometry(0.55, 0.55, POLE_H, 6);
-    const discMat = new THREE.MeshLambertMaterial({ color: '#efe4c8' });
-    const poleMat = new THREE.MeshLambertMaterial({ color: '#4a4540' });
+    // Feld: flache Steinplatte mit einem Kreis aus dunkleren Randsteinen (statt eines hohen Zylinders)
+    const discGeo = mergeGeometries([
+      new THREE.CylinderGeometry(8, 8.3, 0.9, 32).translate(0, -0.25, 0),
+      new THREE.CylinderGeometry(7.4, 7.4, 0.1, 32).translate(0, 0.25, 0),
+    ]);
+    const rimGeo = new THREE.RingGeometry(6.6, 7.7, 32).rotateX(-Math.PI / 2).translate(0, 0.31, 0);
+    // Haltestellenmast: Fuß, schlanker Mast, Kappe unter dem Schild
+    const poleGeo = mergeGeometries([
+      new THREE.CylinderGeometry(0.9, 1.1, 0.8, 8).translate(0, -POLE_H / 2 + 0.4, 0),
+      new THREE.CylinderGeometry(0.4, 0.45, POLE_H, 8),
+      new THREE.CylinderGeometry(0.6, 0.6, 0.5, 8).translate(0, POLE_H / 2 - 0.6, 0),
+    ]);
+    const discMat = new THREE.MeshLambertMaterial({ color: '#ebe1c9' });
+    const rimMat = new THREE.MeshLambertMaterial({ color: '#8f8575' });
+    const poleMat = new THREE.MeshLambertMaterial({ color: '#3f4542' });
     const discs = new THREE.InstancedMesh(discGeo, discMat, this.map.nodes.length);
+    const rims = new THREE.InstancedMesh(rimGeo, rimMat, this.map.nodes.length);
     const poles = new THREE.InstancedMesh(poleGeo, poleMat, this.map.nodes.length);
-    discs.receiveShadow = poles.castShadow = true;
+    discs.receiveShadow = rims.receiveShadow = poles.castShadow = true;
     const m = new THREE.Matrix4();
-    const ringGeo = new THREE.RingGeometry(13, 17.5, 40);
+    const ringGeo = new THREE.CircleGeometry(19, 48);
     ringGeo.rotateX(-Math.PI / 2);
+    const spotTex = spotTexture();
     const hitGeo = new THREE.CylinderGeometry(15, 15, POLE_H + 22, 10);
     hitGeo.translate(0, (POLE_H + 22) / 2, 0);
     const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
@@ -544,6 +577,7 @@ export class Scene3D {
       const gy = this.h(n.x, n.y);
       // Scheibe liegt am Hang schräg auf (sonst steckt sie halb im Berg)
       discs.setMatrixAt(i, m.compose(new THREE.Vector3(n.x, gy + 0.9, n.y), this.tilt(n.x, n.y), new THREE.Vector3(1, 1, 1)));
+      rims.setMatrixAt(i, m);
       // Mast etwas neben der Feldmitte, damit die Figur frei steht
       poles.setMatrixAt(i, m.makeTranslation(n.x + POLE_DX, this.h(n.x + POLE_DX, n.y + POLE_DZ) + POLE_H / 2, n.y + POLE_DZ));
       const types = new Set(this.map.adjacency[n.id].map((c) => c.transport));
@@ -554,8 +588,8 @@ export class Scene3D {
       sign.scale.set(signW * SIGN_MIN, signH * SIGN_MIN, 1);
       sign.position.set(n.x + POLE_DX, gy + POLE_H, n.y + POLE_DZ);
       sign.userData.node = n.id;
-      const target = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false }));
-      target.position.set(n.x, gy + 2, n.y);
+      const target = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#fff', map: spotTex, transparent: true, depthWrite: false }));
+      target.position.set(n.x, gy + 1.6, n.y);
       target.quaternion.copy(this.tilt(n.x, n.y));
       target.visible = false;
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
@@ -570,7 +604,7 @@ export class Scene3D {
       this.nodes.set(n.id, { node: n, sign, signW, signH, signK: 1, occupied: false, target, glow });
     });
     this.poles = poles;
-    this.scene.add(discs, poles);
+    this.scene.add(discs, rims, poles);
   }
 
   /** Weiches Studiolicht für die Spiegelungen im Lack der Figuren (einmal gebaut, geteilt) */
@@ -1301,6 +1335,8 @@ export class Scene3D {
         f = Math.max(1, (reach + 5 * perPx) / 13);
       }
       n.target.scale.set(f, 1, f);
+      // Lichtfleck atmet sanft (alle im Gleichtakt), damit er auch auf hellem Pflaster auffällt
+      ring.opacity = n.target.visible ? 0.86 + 0.14 * Math.sin(performance.now() / 380) : 1;
     }
   }
 
