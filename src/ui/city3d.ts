@@ -1556,6 +1556,69 @@ function poolCanvas(): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * Spiegelstreifen einer Laterne im nassen Pflaster. Jede Instanz sitzt am Fuß einer Laterne; das
+ * Rechteck wird im Vertex-Shader zur Kamera hin ausgerichtet und dorthin gelegt, wo der Strahl zur
+ * gespiegelten Lampe (11,4 unter dem Boden) den Boden trifft – von dort zum Betrachter hin gestreckt.
+ * In Pfützen (gleiches Rauschen wie im Straßen-Shader) glänzt er hell, sonst nur matt.
+ */
+function lampStreakMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name: 'laternenspiegel',
+    side: THREE.DoubleSide,
+    uniforms: { uStrength: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+    vertexShader: `
+varying vec2 vQuad;
+varying vec2 vXZ;
+void main() {
+  // Kamera im Raum der Instanz (am Hang geneigt wie der Lichtfleck)
+  mat4 world = modelMatrix * instanceMatrix;
+  vec3 cam = (inverse(world) * vec4(cameraPosition, 1.0)).xyz;
+  vec2 toCam = cam.xz;
+  float D = max(length(toCam), 1.0);
+  vec2 dir = toCam / D;
+  vec2 side = vec2(-dir.y, dir.x);
+  float H = max(cam.y, 1.0);
+  float r = D * 11.4 / (H + 11.4);
+  // Streifen von knapp vor dem Laternenfuß bis über den Spiegelpunkt hinaus, schmal
+  float a = position.z + 0.5;
+  float along = mix(r * 0.25, min(r * 1.9, D * 0.8), a);
+  float width = 2.6 + r * 0.04;
+  vec3 local = vec3(dir.x * along + side.x * position.x * width, 0.05, dir.y * along + side.y * position.x * width);
+  vQuad = vec2(position.x * 2.0, a);
+  vec4 wp = instanceMatrix * vec4(local, 1.0);
+  vXZ = wp.xz;
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * wp;
+}`,
+    fragmentShader: `
+uniform float uStrength;
+varying vec2 vQuad;
+varying vec2 vXZ;
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  // Pfützen wie im Straßen-Shader
+  vec2 pq = vXZ * 0.11;
+  vec2 pi = floor(pq);
+  vec2 pf = fract(pq);
+  pf = pf * pf * (3.0 - 2.0 * pf);
+  float pn = mix(mix(hash2(pi), hash2(pi + vec2(1.0, 0.0)), pf.x), mix(hash2(pi + vec2(0.0, 1.0)), hash2(pi + vec2(1.0, 1.0)), pf.x), pf.y);
+  float pud = smoothstep(0.66, 0.74, pn);
+  float across = exp(-vQuad.x * vQuad.x * 5.0);
+  float ends = smoothstep(0.0, 0.25, vQuad.y) * (1.0 - smoothstep(0.55, 1.0, vQuad.y));
+  // feine Kräuselung quer zum Streifen
+  float rip = 0.7 + 0.3 * sin(vQuad.y * 38.0 + hash2(floor(vXZ * 0.5)) * 6.28);
+  float k = across * ends * rip * mix(0.28, 1.0, pud) * uStrength;
+  gl_FragColor = vec4(vec3(1.0, 0.78, 0.48) * k * 1.4, 1.0);
+}`,
+  });
+}
+
 /** Kleiner Zufall, aber jedes Mal gleich (Fenster sollen nicht bei jedem Laden anders leuchten). */
 const hash = (i: number) => {
   const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
@@ -1892,6 +1955,20 @@ function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []
   pools.count = spots.length;
   pools.visible = false;
   pools.renderOrder = 2;
+  // Spiegelung im nassen Pflaster: ein Lichtstreifen je Laterne, der zum Betrachter hin zeigt
+  // (dort, wo das gespiegelte Licht den Boden trifft) und in Pfützen am stärksten glänzt
+  const streakMat = lampStreakMaterial();
+  const streakGeo = new THREE.PlaneGeometry(1, 1);
+  streakGeo.rotateX(-Math.PI / 2);
+  const streaks = new THREE.InstancedMesh<THREE.BufferGeometry>(streakGeo, streakMat, Math.max(1, spots.length));
+  for (let i = 0; i < spots.length; i++) {
+    pools.getMatrixAt(i, m);
+    streaks.setMatrixAt(i, m);
+  }
+  streaks.count = spots.length;
+  streaks.visible = false;
+  streaks.renderOrder = 3;
+  streaks.frustumCulled = false;
   const off = new THREE.Color('#6b665e');
   const on = new THREE.Color('#ffe3a0');
   // Gusseiserne Laterne (Mast mit Gestell und Dach, Glas eigens, damit es nachts leuchtet)
@@ -1914,7 +1991,7 @@ function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []
     })
     .catch(() => {});
   return {
-    objects: [poles, heads, glow, wallGlass, wallGlow, pools],
+    objects: [poles, heads, glow, wallGlass, wallGlow, pools, streaks],
     setDetail(q: number) {
       level = q;
       apply();
@@ -1928,6 +2005,9 @@ function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []
       poolMat.color.setRGB(1 + 1.0 * wet, 1 + 0.75 * wet, 1 + 0.4 * wet);
       glowMat.opacity = Math.min(1, k * 1.1);
       wallGlowMat.opacity = Math.min(1, k * 0.9);
+      const sk = Math.min(1, k * 1.2) * Math.min(1, wet * 1.5);
+      streakMat.uniforms.uStrength.value = sk;
+      streaks.visible = sk > 0.03;
     },
   };
 }
