@@ -129,11 +129,12 @@ export class Birds {
     for (let i = 0; i < 400 && this.gullSpots.length < 18; i++) {
       const x = hash(i + 900) * map.width;
       const y = hash(i + 1900) * map.height;
-      if (geo.inSea([x, y]) || geo.inRiver([x, y])) {
+      if (Math.min(x, y, map.width - x, map.height - y) > 75 && (geo.inSea([x, y]) || geo.inRiver([x, y]))) {
         for (let k = 0; k < 3; k++) {
           this.gullSpots.push({
             c: new THREE.Vector3(x, 0, y),
-            r: 30 + hash(i + k) * 50,
+            // Kreis bleibt über der Karte (nicht über die Tischkante hinaus)
+            r: Math.min(30 + hash(i + k) * 50, x - 45, y - 45, map.width - 45 - x, map.height - 45 - y),
             speed: 0.0004 + hash(i * 3 + k) * 0.0004,
             phase: k * 2.1 + i,
             hgt: 34 + hash(i, k) * 16,
@@ -186,7 +187,7 @@ export class Birds {
       this.q.multiply(this.q2);
       // meist Gleitflug, ab und zu ein paar Flügelschläge
       const flap = Math.max(0, Math.sin(now / 2600 + i * 1.7) - 0.55) / 0.45;
-      const beat = 1 + flap * Math.sin(now / 120 + i) * 1.1;
+      const beat = Math.max(0.15, 1 + flap * Math.sin(now / 120 + i) * 1.1);
       this.m.compose(this.v, this.q, this.sc.set(1, beat, 1));
       this.gulls.setMatrixAt(i, this.m);
     });
@@ -224,11 +225,12 @@ export class Birds {
         const z = THREE.MathUtils.lerp(THREE.MathUtils.lerp(sz, oz, k0), ez, k1);
         const y = this.h(x, z) + 0.6 + Math.sin(Math.PI * u) * (16 + (j % 3) * 2);
         this.v.set(x, y, z);
-        // Blick entlang der Schleife (Tangente), Flügel schlagen schnell
+        // Blick entlang der Schleife (Tangente), Flügel schlagen schnell (Skalierung nie negativ, sonst
+        // kippen die Normalen und die Taube wird schwarz)
         this.q.setFromAxisAngle(this.up, -a + Math.PI);
         this.q2.setFromAxisAngle(this.fwd, 0.3);
         this.q.multiply(this.q2);
-        this.m.compose(this.v, this.q, this.sc.set(1.6, 1.6 * Math.sin(now / 70 + j * 1.9), 1.6));
+        this.m.compose(this.v, this.q, this.sc.set(1.6, 1.6 * (0.15 + 0.85 * Math.abs(Math.sin(now / 70 + j * 1.9))), 1.6));
         this.fly.setMatrixAt(nf++, this.m);
       }
     });
