@@ -894,6 +894,61 @@ export function bikeRacks(map: GameMap, entrances: Spot[]): Spot[] {
 }
 
 /**
+ * Fahrradständer im Universitätsviertel (Nebelhafen): gleich hinter dem Gehweg, längs zur Straße,
+ * die Räder zeigen zur Fahrbahn. Gehäuft um die Viertelmitte und nach außen weich auslaufend;
+ * nicht an Feldern, in Häusern, im Wasser, an Wahrzeichen oder an anderem Kleinkram.
+ */
+export function studentBikeRacks(map: GameMap, boxes: CityBox[], taken: Spot[]): Spot[] {
+  const geo = geoOf(map);
+  const uni = geo.districts.find((d) => d.name === 'Universitätsviertel');
+  if (!uni) return [];
+  const marks = landmarkClears(map);
+  const out: Spot[] = [];
+  const inHouse = (x: number, y: number) =>
+    boxes.some((b) => {
+      if (Math.abs(b.cx - x) > 25 || Math.abs(b.cy - y) > 25) return false;
+      const dx = x - b.cx;
+      const dy = y - b.cy;
+      const c = Math.cos(b.ang);
+      const s = Math.sin(b.ang);
+      return Math.abs(dx * c + dy * s) < b.w / 2 + 0.8 && Math.abs(-dx * s + dy * c) < b.d / 2 + 0.8;
+    });
+  const curves = [...roadCurves(map).values()].map(({ cv }) => cv);
+  const roadPts: { x: number; y: number }[] = [];
+  for (const cv of curves) for (let i = 0; i <= 50; i++) roadPts.push(at(cv, i / 50));
+  const tooCloseToRoad = (x: number, y: number) => roadPts.some((p) => Math.abs(p.x - x) < 9 && Math.abs(p.y - y) < 9 && Math.hypot(p.x - x, p.y - y) < ROAD_HALF + 0.4);
+  curves.forEach((cv, ci) => {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y);
+    const n = Math.max(1, Math.floor(len / 30));
+    for (let k = 1; k <= n; k++) {
+      const t = k / (n + 1);
+      const p = at(cv, t);
+      const q = at(cv, Math.min(1, t + 0.02));
+      const tl = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const tx = (q.x - p.x) / tl;
+      const ty = (q.y - p.y) / tl;
+      const side = hash(ci, k, 401) < 0.5 ? 1 : -1;
+      const d = Math.hypot(p.x - uni.cx, p.y - uni.cy);
+      const w = 1 - Math.min(1, Math.max(0, (d - 60) / 80));
+      if (hash(ci, k, 403) >= 0.75 * w) continue;
+      // Mitte des Ständers knapp hinter der Gehwegkante; Räder ragen ~1,8 zur Straße
+      const off = ROAD_HALF + 2.6;
+      const x = p.x - ty * side * off;
+      const y = p.y + tx * side * off;
+      const pts: [number, number][] = [];
+      for (const u of [-3.4, 0, 3.4]) for (const v of [-1.9, 1.9]) pts.push([x + tx * u - ty * side * v, y + ty * u + tx * side * v]);
+      if (pts.some(([px, py]) => inHouse(px, py) || inWaterOf(geo, [px, py], 1))) continue;
+      if (tooCloseToRoad(x + ty * side * 1.9, y - tx * side * 1.9)) continue;
+      if (map.nodes.some((nd) => Math.hypot(nd.x - x, nd.y - y) < 14)) continue;
+      if (marks.some(([x0, y0, x1, y1]) => x > x0 - 4 && x < x1 + 4 && y > y0 - 4 && y < y1 + 4)) continue;
+      if ([...taken, ...out].some((sp) => Math.hypot(sp.x - x, sp.y - y) < 9)) continue;
+      out.push({ kind: 'fahrradstaender', x, y, rot: Math.atan2(tx, ty), scale: 1.7 });
+    }
+  });
+  return out;
+}
+
+/**
  * Fahrradständer im Ehrenhof der Universität: links und rechts der Portikus-Treppe, parallel zum
  * Hauptflügel (Modell wahrzeichen2.py uni: Hauptflügel y −27…−15, Portikus bis −9,5, Hof nach Süden offen).
  * Entfällt ein Platz, weil dort ein Feld liegt, bleibt der andere.
@@ -1320,6 +1375,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...bikeRacks(map, metro.spots));
   const uniRacks = uniBikeRacks(map);
   spots.push(...uniRacks);
+  const studentRacks = studentBikeRacks(map, boxes, spots);
+  spots.push(...studentRacks);
   const shelters = tramShelters(map, metro.spots, boxes);
   spots.push(...shelters.spots);
   const cat = catenary(map, hf);
@@ -1508,6 +1565,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
       ...(byKind.has('garage_hell') ? garage.clears : []),
       ...(byKind.has('gemuesebeet') ? beds.clears : []),
       ...uniRacks.map((r): [number, number, number, number] => [r.x - 7, r.y - 4, r.x + 7, r.y + 4]),
+      ...studentRacks.map((r): [number, number, number, number] => [r.x - 4.5, r.y - 4.5, r.x + 4.5, r.y + 4.5]),
     ],
     replaced: byKind.has('container') ? cont.replaced : new Set(),
     tick(now: number) {
