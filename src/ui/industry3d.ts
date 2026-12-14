@@ -12,6 +12,8 @@ import type { CityBox } from './cityGenerator';
 import type { HeightFn } from './terrain3d';
 
 type Rect = [number, number, number, number];
+/** Bodenfleck für die Kontaktschatten-Textur (contactShade.ts): Öl dunkel, Rost bräunlich */
+export type Stain = { x: number; y: number; r: number; kind: 'oil' | 'rust' };
 
 const RAMP_D = 2.6;
 const RAMP_H = 1.1;
@@ -25,7 +27,7 @@ const hash = (x: number, y: number, k: number) => {
   return h - Math.floor(h);
 };
 
-export function industryYards(map: GameMap, boxes: CityBox[], hf: HeightFn, avoid: Rect[] = []): { mesh: THREE.Mesh | null; clears: Rect[] } {
+export function industryYards(map: GameMap, boxes: CityBox[], hf: HeightFn, avoid: Rect[] = []): { mesh: THREE.Mesh | null; clears: Rect[]; stains: Stain[] } {
   const geo = geoOf(map);
   // Straßen als Punkte im Raster (Abstand zur Straßenmitte)
   const CELL = 24;
@@ -77,6 +79,7 @@ export function industryYards(map: GameMap, boxes: CityBox[], hf: HeightFn, avoi
   const col: number[] = [];
   const idx: number[] = [];
   const clears: Rect[] = [];
+  const stains: Stain[] = [];
   const tmp = new THREE.Color();
   const unit = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
   const up = unit.getAttribute('position');
@@ -142,6 +145,18 @@ export function industryYards(map: GameMap, boxes: CityBox[], hf: HeightFn, avoi
       const ur = track ? half + 5 : L / 2 + 1.5;
       for (const [u, v] of [[-ur, wall], [ur, wall], [ur, reach], [-ur, reach]]) corners.push([b.cx + side * u * c - side * v * s, b.cy + side * u * s + side * v * c]);
       clears.push([Math.min(...corners.map((p) => p[0])), Math.min(...corners.map((p) => p[1])), Math.max(...corners.map((p) => p[0])), Math.max(...corners.map((p) => p[1]))]);
+      // Ölflecken vor den Rolltoren (dort halten Lastwagen), Rost neben der Rampe
+      const toWorld = (u: number, v: number): [number, number] => [b.cx + side * u * c - side * v * s, b.cy + side * u * s + side * v * c];
+      for (let k = 0; k < doors; k++) {
+        const u = -L / 2 + ((k + 0.5) / doors) * L;
+        if (hash(u, b.cx, 11) < 0.25) continue;
+        const [x, y] = toWorld(u + (hash(u, b.cy, 12) - 0.5) * 3, wall + RAMP_D + 1.2 + hash(u, b.cx, 13) * (track ? 0.6 : 2.5));
+        stains.push({ x, y, r: 1.2 + hash(u, b.cy, 14) * 1.4, kind: 'oil' });
+      }
+      {
+        const [x, y] = toWorld(-L / 2 - 1.2, wall + 0.8);
+        stains.push({ x, y, r: 1.4 + hash(b.cx, b.cy, 15), kind: 'rust' });
+      }
       if (!track) continue;
       // Ladegleis: Schotterbett, Schwellen, zwei Schienen; folgt grob dem Gelände (Stücke je Schwelle)
       const tv = wall + TRACK_V;
@@ -154,6 +169,11 @@ export function industryYards(map: GameMap, boxes: CityBox[], hf: HeightFn, avoi
       }
       // Prellbock am einen Ende
       const pe = half + 4.4;
+      // Rost am Prellbock und neben dem Gleis (Bremsstaub, alte Schienenteile)
+      for (const [u, v, r] of [[pe, tv, 2.6], [-half - 3, tv + BED / 2 + 0.6, 1.8], [hash(b.cx, b.cy, 16) * half, tv + BED / 2 + 0.5, 1.6]] as const) {
+        const [x, y] = toWorld(u, v);
+        stains.push({ x, y, r, kind: 'rust' });
+      }
       box(b, side, pe, pe + 0.6, tv - GAUGE / 2 - 0.4, tv + GAUGE / 2 + 0.4, ground(pe) + 0.2, ground(pe) + 1.5, '#7a2f26');
       // Güterwagen (bei gut der Hälfte der Gleise) vor der Rampe
       if (hash(b.cx, b.cy, 5) < 0.6) {
@@ -175,7 +195,17 @@ export function industryYards(map: GameMap, boxes: CityBox[], hf: HeightFn, avoi
     }
   }
   unit.dispose();
-  if (!pos.length) return { mesh: null, clears };
+  // Ölflecken auf den Straßen des Industrieviertels (Fahrspur, nicht auf der Mitte)
+  for (const { cv } of roadCurves(map).values())
+    for (let i = 1; i < 60; i += 3) {
+      const p = at(cv, i / 60);
+      if (hash(p.x, p.y, 21) > 0.22 || geo.districtAt([p.x, p.y]).style !== 'industrie') continue;
+      const q = at(cv, (i + 1) / 60);
+      const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const off = (hash(p.x, p.y, 22) < 0.5 ? -1 : 1) * (1.2 + hash(p.x, p.y, 23) * 1.2);
+      stains.push({ x: p.x - ((q.y - p.y) / len) * off, y: p.y + ((q.x - p.x) / len) * off, r: 0.8 + hash(p.x, p.y, 24) * 1.0, kind: 'oil' });
+    }
+  if (!pos.length) return { mesh: null, clears, stains };
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -185,5 +215,5 @@ export function industryYards(map: GameMap, boxes: CityBox[], hf: HeightFn, avoi
   mesh.name = 'industrie-hoefe';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  return { mesh, clears };
+  return { mesh, clears, stains };
 }

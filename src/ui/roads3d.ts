@@ -394,7 +394,7 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
     col = mix(col, tex * 0.9, ink * (1.0 - smoothstep(${(LANE - 1.2).toFixed(2)}, ${(LANE - 0.4).toFixed(2)}, ae)));
   }
   // Kontaktschatten an Hauskanten und unter Bäumen (etwas schwächer als auf dem Boden)
-  col *= mix(1.0, texture2D(uAo, vec2(vRoadXZ.x / uMapSize.x, 1.0 - vRoadXZ.y / uMapSize.y)).r, 0.8);
+  col *= mix(vec3(1.0), texture2D(uAo, vec2(vRoadXZ.x / uMapSize.x, 1.0 - vRoadXZ.y / uMapSize.y)).rgb, 0.8);
   // Nässe: Pflaster und Platten dunkler; in Mulden (Rauschen) Pfützen, fast schwarz und glänzend
   if (uWet > 0.001) {
     vec2 pq = vRoadXZ * 0.11;

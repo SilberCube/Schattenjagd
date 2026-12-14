@@ -346,7 +346,7 @@ diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * shar
   gRefl = refl;
 }
 // Kontaktschatten: am Fuß der Häuser, in Gassen und unter Bäumen etwas dunkler (nicht auf dem Wasser)
-diffuseColor.rgb *= mix(1.0, texture2D(uAo, vMapUv).r, 1.0 - gMask.r);
+diffuseColor.rgb *= mix(vec3(1.0), texture2D(uAo, vMapUv).rgb, 1.0 - gMask.r);
 // Pflaster: versetzte Reihen, Fugen etwas dunkler, jeder Stein leicht anders
 vec2 cp = vCityXZ * vec2(0.62, 0.9);
 cp.x += mod(floor(cp.y), 2.0) * 0.5;
@@ -2369,7 +2369,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   if (kit) group.add(...kit.objects);
   // Straßen als echte Körper (scharf aus jeder Nähe)
   // Kontaktschatten erst jetzt: Häuser und Bäume stehen fest (Wahrzeichen und Kleinkram haben Platz geschaffen)
-  groundU.uAo.value = contactShadeTexture(map, parts.boxes, parts.trees);
+  groundU.uAo.value = contactShadeTexture(map, parts.boxes, parts.trees, yards.stains);
   group.add(...buildRoads(map, hf, tex, groundU.uAo.value));
   const bridges = buildBridges(map, hf);
   if (bridges) group.add(bridges);

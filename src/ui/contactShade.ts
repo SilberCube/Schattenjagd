@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { GameMap } from '../game';
 import type { CityBox, CityTree } from './cityGenerator';
+import type { Stain } from './industry3d';
 
 /** Weißes Platzhalterbild, solange die Kontaktschatten noch nicht berechnet sind. */
 export function noShade(): THREE.Texture {
@@ -23,7 +24,7 @@ const HOUSE_RINGS: [number, number][] = [
   [6.8, 0.06],
 ];
 
-export function contactShadeTexture(map: GameMap, boxes: CityBox[], trees: CityTree[]): THREE.Texture {
+export function contactShadeTexture(map: GameMap, boxes: CityBox[], trees: CityTree[], stains: Stain[] = []): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = Math.ceil(map.width);
   c.height = Math.ceil(map.height);
@@ -51,6 +52,25 @@ export function contactShadeTexture(map: GameMap, boxes: CityBox[], trees: CityT
     g.addColorStop(1, 'rgba(20, 22, 10, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(t.x - r, t.y - r, 2 * r, 2 * r);
+  }
+  // Öl- und Rostflecken (Industrieviertel): unregelmäßig aus mehreren weichen Tupfern; im Shader
+  // wird das Bild farbig multipliziert – Öl fast schwarz, Rost bräunlich
+  for (const st of stains) {
+    const rgb = st.kind === 'oil' ? '14, 14, 18' : '128, 62, 28';
+    const k = st.kind === 'oil' ? 0.6 : 0.5;
+    for (let n = 0; n < 4; n++) {
+      const h = Math.sin(st.x * 12.99 + st.y * 78.23 + n * 37.7) * 43758.5;
+      const f = h - Math.floor(h);
+      const ox = st.x + (n ? Math.cos(f * 6.283) * st.r * 0.45 : 0);
+      const oy = st.y + (n ? Math.sin(f * 6.283) * st.r * 0.45 : 0);
+      const r = st.r * 1.3 * (n ? 0.45 + f * 0.35 : 1);
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, r);
+      g.addColorStop(0, `rgba(${rgb}, ${k * (n ? 0.7 : 1)})`);
+      g.addColorStop(0.6, `rgba(${rgb}, ${k * 0.45})`);
+      g.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(ox - r, oy - r, 2 * r, 2 * r);
+    }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.NoColorSpace;
