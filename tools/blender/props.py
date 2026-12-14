@@ -985,6 +985,80 @@ def ruderboot_kai(name, hull):
     return P.finish()
 
 
+def gartengarnitur(name, shade):
+    """Gartenmöbel: Holztisch mit zwei Bänken (Biergarnitur-Art) und eckigem Sonnenschirm in shade,
+    Maßstab der Passanten (1 m = 2,86). Ursprung = Tischmitte, Tisch längs X. Etwa 5 × 6,5 groß."""
+    P = Part(name)
+    teak = '#a77a4e'
+    teak_dark = '#7d5a38'
+    # Tischplatte (1,6 × 0,8 m) aus drei Brettern, Beine schräg
+    for k in range(3):
+        y = -0.77 + k * 0.77
+        P.box(-2.3, 2.3, y - 0.36, y + 0.36, 2.0, 2.15, teak, skip_back=False)
+    for x in (-1.8, 1.8):
+        for sy in (-1, 1):
+            P.beam((x, sy * 0.95, 0.0), (x, sy * 0.55, 2.0), 0.16, 0.16, teak_dark)
+    # zwei Bänke
+    for sy in (-1, 1):
+        y = sy * 2.0
+        P.box(-2.3, 2.3, y - 0.42, y + 0.42, 1.2, 1.32, teak, skip_back=False)
+        for x in (-1.9, 1.9):
+            P.beam((x, y - 0.35, 0.0), (x, y, 1.2), 0.14, 0.14, teak_dark)
+            P.beam((x, y + 0.35, 0.0), (x, y, 1.2), 0.14, 0.14, teak_dark)
+    # Krug und zwei Gläser
+    _octa(P, 0.2, 2.15, 2.75, '#f4f1ea', 1.0, x=0.3, y=0.1)
+    for (cx, cy) in ((-1.1, -0.4), (1.2, 0.45)):
+        _octa(P, 0.11, 2.15, 2.5, '#d9e6ea', 1.0, x=cx, y=cy)
+    # eckiger Sonnenschirm über der Tischmitte: Mast, vier Bahnen, Volant
+    _octa(P, 0.07, 2.15, 6.6, '#e8e4dc', x=-0.6)
+    R, z0, z1 = 3.3, 5.5, 6.6
+    pts = [(-0.6 + R, -R), (-0.6 + R, R), (-0.6 - R, R), (-0.6 - R, -R)]
+    for i in range(4):
+        p0 = (*pts[i], z0)
+        p1 = (*pts[(i + 1) % 4], z0)
+        col = shade if i % 2 == 0 else CANVAS
+        P.face([p0, p1, (-0.6, 0, z1)], col)
+        P.face([(-0.6, 0, z1 - 0.05), p1, p0], col, 0.7)
+        q0 = (p0[0], p0[1], z0 - 0.4)
+        q1 = (p1[0], p1[1], z0 - 0.4)
+        P.face([q0, q1, p1, p0], shade, 0.95)
+        P.face([p0, p1, q1, q0], shade, 0.8)
+    return P.finish()
+
+
+def _liege(P, x, shade):
+    """Gartenliege längs Y (Kopfende +Y, Lehne hochgestellt), Holzgestell, gestreifte Auflage."""
+    teak = '#a77a4e'
+    w = 0.85
+    # Gestell: zwei Längsholme, vier Beine
+    for sx in (-1, 1):
+        P.beam((x + sx * w, -2.7, 0.9), (x + sx * w, 1.0, 0.9), 0.14, 0.2, teak)
+        for y in (-2.5, 0.8):
+            P.beam((x + sx * w, y, 0.0), (x + sx * w, y, 0.9), 0.14, 0.14, teak)
+    # Auflage: Liegefläche und Lehne, längs in drei Streifen (Farbe / Creme / Farbe)
+    bands = [(-w, -w / 3, shade), (-w / 3, w / 3, CANVAS), (w / 3, w, shade)]
+    for (u0, u1, col) in bands:
+        P.box(x + u0, x + u1, -2.75, 0.9, 1.0, 1.2, col, skip_back=False)
+        a, b = (0.9, 1.15), (2.3, 3.1)
+        P.face([(x + u0, a[0], a[1]), (x + u1, a[0], a[1]), (x + u1, b[0], b[1]), (x + u0, b[0], b[1])], col, 1.05)
+        P.face([(x + u0, b[0] + 0.15, b[1] - 0.1), (x + u1, b[0] + 0.15, b[1] - 0.1), (x + u1, a[0] + 0.2, a[1] - 0.15), (x + u0, a[0] + 0.2, a[1] - 0.15)], col, 0.75)
+    # Stütze der Lehne
+    P.beam((x - 0.6, 1.0, 0.9), (x - 0.6, 2.0, 2.6), 0.1, 0.1, teak)
+    P.beam((x + 0.6, 1.0, 0.9), (x + 0.6, 2.0, 2.6), 0.1, 0.1, teak)
+
+
+def liegestuehle(name, shade):
+    """Zwei Gartenliegen nebeneinander mit rundem Beistelltisch dazwischen (Saftkrug).
+    Ursprung = Mitte, Kopfende +Y. Etwa 5,5 × 6,5 groß."""
+    P = Part(name)
+    _liege(P, -1.9, shade)
+    _liege(P, 1.9, shade)
+    _octa(P, 0.08, 0.0, 1.4, IRON, x=0.0, y=0.6)
+    _octa(P, 0.5, 1.4, 1.5, '#e9e5dc', 1.0, x=0.0, y=0.6)
+    _octa(P, 0.16, 1.5, 1.95, '#f0b23a', 1.0, x=0.05, y=0.6)
+    return P.finish()
+
+
 BUILDERS = [
     lambda: grabstein_rund('grabstein_grau', GRANITE),
     lambda: grabstein_rund('grabstein_hell', MARBLE),
@@ -1031,6 +1105,10 @@ BUILDERS = [
     lambda: cafetisch('cafetisch_rot', '#b8423a'),
     lambda: cafetisch('cafetisch_gruen', '#3f6e52'),
     gemuesebeet,
+    lambda: gartengarnitur('gartengarnitur_gruen', '#7cc48a'),
+    lambda: gartengarnitur('gartengarnitur_rot', '#ef6f5f'),
+    lambda: liegestuehle('liegestuehle_blau', '#78aee8'),
+    lambda: liegestuehle('liegestuehle_gelb', '#f6cc4a'),
 ]
 
 if __name__ == '__main__':
