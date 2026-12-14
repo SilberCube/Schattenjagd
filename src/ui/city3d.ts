@@ -1669,7 +1669,8 @@ export function wallWindows(box: CityBox, hf: HeightFn): WindowSlot[] {
 
 interface Windows {
   mesh: THREE.Mesh;
-  setLight(k: number): void;
+  /** late: 0 abends … ~0,75 tief in der Nacht – so viele Bewohner sind schon schlafen gegangen */
+  setLight(k: number, late?: number): void;
   tick(now: number): void;
 }
 
@@ -1677,6 +1678,18 @@ interface Windows {
  * Fenster an allen Hauswänden. Am Tag dunkles Glas; in der Dämmerung geht ein Licht nach dem anderen an,
  * nachts schaltet hier und da jemand das Licht an oder aus – die Stadt lebt.
  */
+/**
+ * Wie spät es für die Bewohner ist: bis 22 Uhr 0, bis 2 Uhr steigt es auf 0,75 (drei Viertel der
+ * Fenster dunkel), ab 4 Uhr stehen die Frühaufsteher wieder auf.
+ */
+export function lateness(hour: number): number {
+  const h = ((hour % 24) + 24) % 24;
+  const t = h >= 20 ? h - 20 : h < 6 ? h + 4 : -1;
+  if (t < 0) return 0;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  return clamp((t - 2) / 4) * 0.75 - clamp((t - 8) / 2) * 0.4;
+}
+
 function windowsMesh(boxes: CityBox[], hf: HeightFn): Windows {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -1756,7 +1769,10 @@ vGlassUv = uv;`,
   const threshold = Float32Array.from({ length: n }, (_, i) => 0.08 + hash(i) * 0.85);
   const home = Uint8Array.from({ length: n }, (_, i) => (hash(i + 99991) < 0.62 ? 1 : 0));
   const tone = Uint8Array.from({ length: n }, (_, i) => Math.floor(hash(i + 31337) * WARM.length));
+  // ab welcher Spätheit dort das Licht ausgeht (Nachteulen haben einen hohen Wert)
+  const bed = Float32Array.from({ length: n }, (_, i) => hash(i + 7777));
   let light = -1;
+  let lateNow = 0;
   let nextFlip = 0;
   // Ganzer Farbpuffer muss noch hoch (nach setLight): bis dahin keine Teil-Uploads, sonst ersetzt
   // das Flackern im selben Bild den Voll-Upload und viele Fenster behielten ihre alte Farbe
@@ -1766,16 +1782,17 @@ vGlassUv = uv;`,
   };
   const c = new THREE.Color();
   const paint = (i: number) => {
-    if (home[i] && light > threshold[i]) c.copy(WARM[tone[i]]);
+    if (home[i] && light > threshold[i] && bed[i] >= lateNow) c.copy(WARM[tone[i]]);
     else c.copy(GLASS_DAY).lerp(GLASS_NIGHT, light);
     for (let k = 0; k < 4; k++) col.set([c.r, c.g, c.b], (i * 4 + k) * 3);
   };
 
   return {
     mesh,
-    setLight(k: number) {
-      if (Math.abs(k - light) < 0.005) return;
+    setLight(k: number, late = 0) {
+      if (Math.abs(k - light) < 0.005 && Math.abs(late - lateNow) < 0.01) return;
       light = k;
+      lateNow = late;
       uNight.value = k;
       for (let i = 0; i < n; i++) paint(i);
       colors.clearUpdateRanges();
@@ -2052,8 +2069,8 @@ export interface City3D {
   height: HeightFn;
   /** Schornsteine (Dachspitzen einiger Häuser) für den Rauch */
   chimneys: THREE.Vector3[];
-  /** 0 = heller Tag … 1 = tiefe Nacht (Fenster, Laternen, Leuchtturm) */
-  setLight(k: number, wet?: number): void;
+  /** 0 = heller Tag … 1 = tiefe Nacht (Fenster, Laternen, Leuchtturm); hour: Spieluhr (Fenster gehen spät nach und nach aus) */
+  setLight(k: number, wet?: number, hour?: number): void;
   /** In jedem Bild: Lichter, die an- und ausgehen, kreisender Leuchtturm; Kameraort für die Baumfassungen */
   tick(now: number, camera?: THREE.Vector3): void;
   /** Grafikstufe 0–2: Nahbereich für feine Bäume und den Häuser-Baukasten */
@@ -2286,10 +2303,10 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     group,
     height: hf,
     chimneys,
-    setLight(k: number, wet = 0) {
+    setLight(k: number, wet = 0, hour = 12) {
       groundU.uDay.value = 1 - k;
       marks.setLight(k);
-      windows.setLight(k);
+      windows.setLight(k, lateness(hour));
       lamps.setLight(k, wet);
       tower?.setLight(k);
       kit?.setLight(k);
