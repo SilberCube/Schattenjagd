@@ -634,6 +634,36 @@ def fischersteg():
     return P.finish()
 
 
+def garage(name, door):
+    """Einzelgarage neben einem Wohnhaus: 3,4 breit, 6 tief, 2,6 hoch, Flachdach mit Attika.
+    Vorderseite (Tor) bei y = -3 (-Y = im Spiel Richtung Straße), davor 4 lange gepflasterte Zufahrt.
+    Ursprung = Mitte der Grundfläche."""
+    P = Part(name)
+    hw, hd, h = 1.7, 3.0, 2.6
+    wall = '#e4dac6'
+    # Wände (Rückseite mit, die Garage steht frei)
+    P.box(-hw, hw, -hd, hd, 0, h, wall, skip_back=False)
+    # Attika und Dachrand
+    P.box(-hw - 0.08, hw + 0.08, -hd - 0.08, hd + 0.08, h, h + 0.22, '#8d8a84', skip_back=False)
+    P.box(-hw + 0.1, hw - 0.1, -hd + 0.1, hd - 0.1, h + 0.1, h + 0.16, '#6f6c67', skip_back=False)
+    # Sockel
+    P.box(-hw - 0.03, hw + 0.03, -hd - 0.03, hd + 0.03, 0, 0.3, '#b7ad9b', skip_back=False)
+    # Tor mit Rahmen und waagerechten Lamellen
+    tw, th = 1.25, 2.1
+    P.box(-tw - 0.1, tw + 0.1, -hd - 0.04, -hd, 0.0, th + 0.1, '#9a9286')
+    for k in range(7):
+        z0 = th * k / 7
+        z1 = th * (k + 1) / 7 - 0.03
+        P.box(-tw, tw, -hd - 0.07, -hd - 0.04, z0, z1, door, skip_back=False)
+    # Zufahrt aus Betonsteinen
+    for k in range(5):
+        y0 = -hd - 0.8 * k
+        P.box(-1.4, 1.4, y0 - 0.78, y0, 0.0, 0.06, '#a8a49c' if k % 2 else '#b3afa6', skip_back=False)
+    # Fallrohr an einer Ecke
+    P.box(hw, hw + 0.1, hd - 0.3, hd - 0.2, 0.0, h + 0.1, '#7a7d80', skip_back=False)
+    return P.finish()
+
+
 def ruderboot_kai(name, hull):
     """Kleines Ruderboot zum Festmachen am Kai: 6 lang (Bug nach +X), 2,2 breit, Wasserlinie z = 0.
     Rumpf aus fünf Spanten, Innenboden, zwei Duchten, Heckspiegel. Eckfarben (Instanz-Sammeldatei)."""
@@ -693,6 +723,9 @@ BUILDERS = [
     lambda: ruderboot_kai('ruderboot_kai_rot', '#a8443a'),
     badesteg,
     fischersteg,
+    lambda: garage('garage_hell', '#eeeae2'),
+    lambda: garage('garage_holz', '#8a6240'),
+    lambda: garage('garage_gruen', '#5d7a5a'),
 ]
 
 if __name__ == '__main__':

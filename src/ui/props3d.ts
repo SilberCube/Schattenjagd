@@ -49,6 +49,8 @@ export interface Props {
   clears: [number, number, number, number][];
   /** Rechtecke, in denen auch die Bäume entfallen (Metro-Abgänge) */
   treeClears: [number, number, number, number][];
+  /** Rechtecke, in denen nur Pflanzen entfallen, Häuser bleiben (Garagen) */
+  plantClears: [number, number, number, number][];
   /** Generator-Klötze, die durch ein Modell ersetzt sind (Container) */
   replaced: Set<CityBox>;
   /** Stufe 0 ohne Kleinkram */
@@ -304,6 +306,107 @@ export function coastJetties(map: GameMap, boxes: CityBox[], hf: HeightFn, trees
     }
   }
   return out;
+}
+
+const GARAGES = ['garage_hell', 'garage_hell', 'garage_holz', 'garage_gruen'];
+
+/**
+ * Einzelgaragen neben Satteldachhäusern im Wohnviertel (fließend: je mehr Wohnviertel ringsum, desto
+ * öfter): an einer Schmalseite des Hauses, Tor bevorzugt zur Türseite (dieselbe Regel wie wallWindows
+ * in city3d.ts), Vorderkante bündig mit der Hauswand, Zufahrt endet an einer Straße. Nur wo Platz ist:
+ * nicht auf Straßen, Häusern, Bäumen, Wasser, an Feldern, Wahrzeichen oder am steilen Hang.
+ * Gibt die Plätze und Rechtecke zurück, in denen Pflanzen entfallen.
+ */
+export function garages(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: CityTree[] = []): { spots: Spot[]; clears: [number, number, number, number][] } {
+  const geo = geoOf(map);
+  const spots: Spot[] = [];
+  const clears: [number, number, number, number][] = [];
+  if (!geo.districts.some((d) => d.style === 'wohn')) return { spots, clears };
+  const roads = new Map<string, number[]>();
+  const CELL = 20;
+  for (const { cv } of roadCurves(map).values()) {
+    const n = Math.max(4, Math.ceil((Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15) / 2));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      const key = `${Math.floor(p.x / CELL)},${Math.floor(p.y / CELL)}`;
+      const l = roads.get(key) ?? [];
+      l.push(p.x, p.y);
+      roads.set(key, l);
+    }
+  }
+  const nearRoad = (x: number, y: number, r: number) => {
+    const cx = Math.floor(x / CELL);
+    const cy = Math.floor(y / CELL);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const l = roads.get(`${cx + i},${cy + j}`);
+        if (l) for (let k = 0; k < l.length; k += 2) if (Math.hypot(l[k] - x, l[k + 1] - y) < r) return true;
+      }
+    return false;
+  };
+  const inBox = (x: number, y: number, pad: number) =>
+    boxes.some((b) => {
+      const dx = x - b.cx;
+      const dy = y - b.cy;
+      if (Math.abs(dx) > b.w + b.d || Math.abs(dy) > b.w + b.d) return false;
+      const c = Math.cos(b.ang);
+      const s = Math.sin(b.ang);
+      return Math.abs(dx * c + dy * s) <= b.w / 2 + pad && Math.abs(-dx * s + dy * c) <= b.d / 2 + pad;
+    });
+  const marks = landmarkClears(map);
+  const taken: [number, number][] = [];
+  for (const b of boxes) {
+    if (b.roof.kind !== 'pitched' || Math.max(b.w, b.d) > 18) continue;
+    let n = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k === 8 ? 0 : 30;
+      if (geo.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'wohn') n++;
+    }
+    if (hash(b.cx, b.cy, 141) > (n / 9) * 0.55) continue;
+    // Türwand wie in wallWindows: eine der beiden längeren Seiten (lokal: Wand 0 → −v, 2 → +v, 1 → +u, 3 → −u)
+    const long = b.w >= b.d ? [0, 2] : [1, 3];
+    const door = long[Math.sin(b.cx * 3.1 + b.cy * 1.7) > 0 ? 0 : 1];
+    let done = false;
+    for (const wall of [door, door === long[0] ? long[1] : long[0]]) {
+      if (done) break;
+      const [nu, nv] = [[0, -1], [1, 0], [0, 1], [-1, 0]][wall];
+      const cos = Math.cos(b.ang);
+      const sin = Math.sin(b.ang);
+      const nx = nu * cos - nv * sin;
+      const ny = nu * sin + nv * cos;
+      const ax = -ny;
+      const ay = nx;
+      const halfA = wall % 2 === 0 ? b.w / 2 : b.d / 2;
+      const halfN = wall % 2 === 0 ? b.d / 2 : b.w / 2;
+      const first = hash(b.cx, b.cy, 142) < 0.5 ? 1 : -1;
+      for (const side of [first, -first]) {
+        const gx = b.cx + ax * side * (halfA + 0.5 + 1.7) + nx * (halfN - 3);
+        const gy = b.cy + ay * side * (halfA + 0.5 + 1.7) + ny * (halfN - 3);
+        // Grundfläche (3,4 × 6) und Zufahrt (bis 4 vor dem Tor) abtasten
+        const pts: [number, number][] = [];
+        for (const s of [-1.9, 0, 1.9]) for (const t of [-3.2, 0, 3.2, 5.5]) pts.push([gx + ax * s + nx * t, gy + ay * s + ny * t]);
+        const body = pts.filter((_, k) => k % 4 !== 3);
+        const hs = body.map(([x, y]) => hf(x, y));
+        if (Math.max(...hs) - Math.min(...hs) > 1.2) continue;
+        if (body.some(([x, y]) => inBox(x, y, 0.3) || nearRoad(x, y, 7.6) || inWaterOf(geo, [x, y], 2))) continue;
+        // Tor zur Straße: das Ende der Zufahrt (7 vor der Garagenmitte) liegt am Gehweg
+        if (!nearRoad(gx + nx * 7, gy + ny * 7, 10.5)) continue;
+        if (pts.some(([x, y]) => trees.some((t) => Math.abs(t.x - x) < 6 && Math.abs(t.y - y) < 6 && Math.hypot(t.x - x, t.y - y) < t.r + 1))) continue;
+        if (map.nodes.some((nd) => Math.abs(nd.x - gx) < 14 && Math.abs(nd.y - gy) < 14)) continue;
+        if (marks.some(([x0, y0, x1, y1]) => gx > x0 - 6 && gx < x1 + 6 && gy > y0 - 6 && gy < y1 + 6)) continue;
+        if (taken.some(([x, y]) => Math.hypot(x - gx, y - gy) < 7)) continue;
+        taken.push([gx, gy]);
+        spots.push({ kind: GARAGES[Math.floor(hash(gx, gy, 143) * GARAGES.length)], x: gx, y: gy, rot: Math.atan2(nx, ny), lift: Math.min(...hs) - hf(gx, gy) });
+        const xs = pts.map((p) => p[0]);
+        const ys = pts.map((p) => p[1]);
+        clears.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+        done = true;
+        break;
+      }
+    }
+  }
+  return { spots, clears };
 }
 
 /** Nächster Punkt auf einer Kanalachse: Lage, Richtung (Einheitsvektor) und Abstand */
@@ -1023,6 +1126,10 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
       clears.push(...s.clears);
     }
   }
+  // Garagen erst jetzt: Häuser, die Marktständen, Metro-Abgängen oder Wartehäuschen weichen, bekommen keine
+  const gone = [...clears, ...metro.clears, ...shelters.clears];
+  const garage = garages(map, boxes.filter((b) => !gone.some(([x0, y0, x1, y1]) => b.cx >= x0 && b.cx <= x1 && b.cy >= y0 && b.cy <= y1)), hf, trees);
+  spots.push(...garage.spots);
   if (!spots.length) return null;
   let shapes: Map<string, THREE.BufferGeometry>;
   try {
@@ -1173,6 +1280,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     objects,
     clears: [...(stallsLoaded ? clears : []), ...free],
     treeClears: free,
+    // Garagen räumen nur Pflanzen (ihr Hüllrechteck kann Ecken von Nachbarhäusern streifen)
+    plantClears: byKind.has('garage_hell') ? garage.clears : [],
     replaced: byKind.has('container') ? cont.replaced : new Set(),
     tick(now: number) {
       const t = now / 1000;

@@ -1995,7 +1995,8 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   // Kleinkram: Grabsteine, Bänke, Marktstände (die Stände ersetzen die Buden-Klötze)
   const props = await buildProps(map, parts.trees, hf, parts.boxes);
   if (props) parts.boxes = parts.boxes.filter((b) => !cleared(props.clears, b.cx, b.cy) && !props.replaced.has(b));
-  if (props?.treeClears.length) parts.trees = parts.trees.filter((t) => !cleared(props.treeClears, t.x, t.y));
+  const plantClears = props ? [...props.treeClears, ...props.plantClears] : [];
+  if (plantClears.length) parts.trees = parts.trees.filter((t) => !cleared(plantClears, t.x, t.y));
   // Metro-Abgänge: auch Häuser, die nur mit einer Ecke hineinragen, entfallen
   if (props?.treeClears.length) parts.boxes = parts.boxes.filter((b) => !boxTouches(props.treeClears, b));
   // Altstadt-Charakter fließend: Anteil der Altstadt in der Umgebung (9 Proben im Umkreis von 30)
@@ -2081,7 +2082,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     lawns: (parts.lawns ?? []).filter((l) => !cleared(marks.clears, l.x, l.y)),
     boxes: parts.boxes,
     vines: parts.vines,
-    avoid: props?.treeClears,
+    avoid: plantClears,
   });
   // Fensterrahmen, Türen, Gauben, Balkone aus Blender (nur in Kameranähe)
   const kit = await buildHouseKit(map, parts.boxes, {
