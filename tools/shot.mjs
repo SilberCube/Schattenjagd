@@ -5,7 +5,7 @@
  *
  *   node tools/shot.mjs <karte> <ausgabeordner> "x,z,abstand,neigung,drehung[,name]" ...
  *
- * karte: nebelhafen | nebelinsel | felsenburg. Optionen: --hour=13 (Tageszeit), --size=1280x800,
+ * karte: nebelhafen | nebelinsel | felsenburg. Optionen: --hour=13 (Tageszeit), --size=640x400 (Standard; für Bilder an den Nutzer 1280x800),
  * --quality=2 (Grafikstufe), --eval="JS" (vor jedem Foto im Spiel ausführen; ein Ergebnis außer true wird
  * ausgegeben), --plan (Stadtplan statt Modellstadt: ein Foto, Name aus dem ersten Fotoeintrag).
  * Beispiel: node tools/shot.mjs felsenburg C:/tmp/bilder "900,300,160,25,-30,uebersicht"
@@ -25,7 +25,7 @@ if (!map || !outDir || !shots.length) {
 }
 const hour = Number(opt.hour ?? 13);
 const quality = Number(opt.quality ?? 2);
-const [W, H] = (opt.size ?? '1280x800').split('x').map(Number);
+const [W, H] = (opt.size ?? '640x400').split('x').map(Number);
 const PORT = 5190 + Math.floor(Math.random() * 50);
 const DBG = 9300 + Math.floor(Math.random() * 50);
 const root = resolve(import.meta.dirname, '..');
