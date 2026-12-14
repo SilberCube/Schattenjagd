@@ -29,6 +29,7 @@ import { windAt } from './life3d';
 import { loadShapes } from './glbShapes';
 import { buildHouseKit } from './houseKit3d';
 import { buildRoads } from './roads3d';
+import { bridgeLampXY, buildBridges } from './bridges3d';
 import { contactShadeTexture, noShade } from './contactShade';
 import { buildDiorama, DIORAMA_BOTTOM } from './diorama3d';
 import { ferryRoute, resample } from './waterway';
@@ -1710,6 +1711,8 @@ function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3[] = []
   const spots: THREE.Vector3[] = streetLampXY(map).map(([x, y]) => new THREE.Vector3(x, hf(x, y), y));
   // Parklaternen um die Musikpavillons
   for (const [x, y] of pavilionLamps(map)) spots.push(new THREE.Vector3(x, hf(x, y), y));
+  // Laternen an den Brückenenden (auf dem Gehweg)
+  for (const [x, y] of bridgeLampXY(map)) spots.push(new THREE.Vector3(x, hf(x, y), y));
   const poleGeo = new THREE.CylinderGeometry(0.35, 0.45, 11, 5);
   poleGeo.translate(0, 5.5, 0);
   const headGeo = new THREE.BoxGeometry(2.2, 1.2, 2.2);
@@ -2161,6 +2164,8 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   // Kontaktschatten erst jetzt: Häuser und Bäume stehen fest (Wahrzeichen und Kleinkram haben Platz geschaffen)
   groundU.uAo.value = contactShadeTexture(map, parts.boxes, parts.trees);
   group.add(...buildRoads(map, hf, tex, groundU.uAo.value));
+  const bridges = buildBridges(map, hf);
+  if (bridges) group.add(bridges);
   group.add(ground, slab, diorama, houses.mesh, windows.mesh, ...lamps.objects, ...(plants?.objects ?? treeMeshes(parts.trees, hf)), ...transitMeshes(map, hf));
   // Die einfache Burg nur, wenn das Blender-Modell nicht geladen hat
   const fort = marks.models.has('burg') || marks.models.has('ruine') ? null : castle(map, hf);

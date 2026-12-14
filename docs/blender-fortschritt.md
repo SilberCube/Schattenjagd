@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 16:57
-Status: FREI
+Zuletzt aktiv: 2026-12-14 19:08
+Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -91,8 +91,8 @@ Status: FREI
   5. [x] (Chat-Sitzung 6c594ca: src/ui/streetFurniture3d.ts) Litfaßsäulen mit „Gesucht“-Plakaten des Schattens, Briefkästen, Telefonzellen, Handkarren
   6. [~] (Erker-/Türglas erledigt 858af78 + 1187889) Nachtstimmung Rest: Erker-/Türglas leuchtet, Fenster gehen nachts nach und nach aus, Pfützen spiegeln Laternen
   7. [~] (Chat-Sitzung d8929a7: Fabrikschlote dichter/grauer, eigene Rauchplätze – Rauch auf Fotos generell kaum sichtbar, prüfen; offen Dampfer, Gullys im Winter) Rauch und Dampf: Fabrikschornsteine, Dampfer, im Winter dampfende Gullys
-  8. [ ] Brücken mit Charakter: Steinbögen, Geländer, Laternen
-  9. [ ] Spielplätze in Parks, Gartenmöbel (Gemüsebeete gibt es schon: c306daa)
+  8. [x] (geplanter Auftrag 14.12. abends: src/ui/bridges3d.ts – Strompfeiler mit Wellenbrechern, Bögen an den Stirnseiten, Abdeckplatte, Pfeileraufsätze, Laternenpaare an den Brückenenden) Brücken mit Charakter: Steinbögen, Geländer, Laternen
+  9. [x] (geplanter Auftrag 14.12. abends: Spielplätze 7cdcf3e, Gartenmöbel 0f8dc8b) Spielplätze in Parks, Gartenmöbel (Gemüsebeete gibt es schon: c306daa)
   10. [ ] Dächer abwechslungsreicher: Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs
   11. [ ] Verbesserung: Leistung absichern (Fernstufen, automatische Grafikstufe) – niedrige Priorität laut Nutzer
   12. [ ] Verbesserung: Ladezeit (Modelle/Bilder komprimieren, Ladebalken)
