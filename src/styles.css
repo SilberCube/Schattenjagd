@@ -733,7 +733,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .dossier .setup-card {
   position: relative; width: min(1200px, 100%); height: min(760px, calc(100vh - 28px)); margin: auto; padding: 0;
   display: grid; grid-template-columns: 1.25fr 1fr; grid-template-rows: minmax(0, 1fr);
-  border-radius: var(--r); background: var(--paper-bg); overflow: hidden; box-shadow: 0 30px 70px #000c;
+  /* links dunkel unterlegt: sonst blitzt an den runden Ecken das helle Papier als Saum unter der Fotoseite hervor */
+  border-radius: var(--r); background: linear-gradient(90deg, #2a1d15 0 50%, transparent 50%), var(--paper-bg); overflow: hidden; box-shadow: 0 30px 70px #000c;
 }
 .dossier .setup-card::before { display: none; }
 
@@ -834,7 +835,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Hochkant oder schmal: alles untereinander, dann darf die Seite scrollen */
 @media (orientation: portrait), (max-width: 900px) {
   .setup.dossier { overflow: auto; align-items: flex-start; }
-  .dossier .setup-card { grid-template-columns: 1fr; grid-template-rows: auto; height: auto; overflow: visible; }
+  .dossier .setup-card { grid-template-columns: 1fr; grid-template-rows: auto; height: auto; overflow: visible; background: var(--paper-bg); }
   .dossier .sheet-right { overflow: visible; }
   .map-hero-frame { flex: none; aspect-ratio: 3 / 2; }
   .roles-page { position: fixed; overflow-y: auto; }
