@@ -16,6 +16,7 @@ import { ferryRoute, resample } from './waterway';
 import { at, curveOf, roadCurves } from './transitGeometry';
 import { flagMeshes } from './flags3d';
 import type { FlagSpot } from './flags3d';
+import { heightOf } from './terrain3d';
 import type { HeightFn } from './terrain3d';
 
 interface Placement {
@@ -210,8 +211,10 @@ export function pavilions(map: GameMap): { x: number; y: number; rot: number }[]
       lines.push([p.x, p.y]);
     }
   }
+  const hf = heightOf(map);
   const out: { x: number; y: number; rot: number }[] = [];
   const fountains: { x: number; y: number }[] = [];
+  const playgrounds: { x: number; y: number; rot: number; lift: number }[] = [];
   for (const z of parks) {
     const [cx, cy] = shapeCenter(z.shape);
     const b = shapeBounds(z.shape);
@@ -222,9 +225,16 @@ export function pavilions(map: GameMap): { x: number; y: number; rot: number }[]
     const close = (pts: [number, number][], x: number, y: number, r: number) =>
       pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
     /** Erster Kandidat mit Radius r ganz im Park und Abstand `gap` zu Feldern, Straßen, Linien, Wasser */
-    const find = (r: number, gap: number, avoid: [number, number][]) => {
+    let lift = 0;
+    const find = (r: number, gap: number, avoid: [number, number][], level = Infinity) => {
       for (const [x, y] of cand) {
         if (!inShape([x, y], z.shape) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !inShape([x + Math.cos(k * 0.785) * r, y + Math.sin(k * 0.785) * r], z.shape))) continue;
+        // level: größter erlaubter Höhenunterschied auf dem Kreis (flache Fläche ohne Sockel)
+        if (level < Infinity) {
+          const hs = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => hf(x + Math.cos(k * 0.785) * r, y + Math.sin(k * 0.785) * r));
+          if (Math.max(...hs) - Math.min(...hs) > level) continue;
+          lift = Math.max(0, Math.max(...hs) - hf(x, y));
+        }
         if (map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < gap + 8)) continue;
         if (z.id === 'stadtpark') {
           if (((x - PARK_LAKE.cx) / (PARK_LAKE.rx + gap + 2)) ** 2 + ((y - PARK_LAKE.cy) / (PARK_LAKE.ry + gap + 2)) ** 2 < 1) continue;
@@ -237,11 +247,8 @@ export function pavilions(map: GameMap): { x: number; y: number; rot: number }[]
       }
       return null;
     };
-    // Pavillon (Sockel + Beete + Laternen ~ Radius 18)
-    const pav = find(22, 24, []);
-    if (pav) {
-      const [x, y] = pav;
-      // Treppe zur nächsten Straße
+    /** Drehung, mit der die Vorderseite eines Modells (Treppe, Bank) zur nächsten Straße zeigt */
+    const towardRoad = (x: number, y: number) => {
       let near = Infinity;
       let rx = x;
       let ry = y + 1;
@@ -253,14 +260,22 @@ export function pavilions(map: GameMap): { x: number; y: number; rot: number }[]
           ry = py;
         }
       }
-      out.push({ x, y, rot: Math.atan2(rx - x, ry - y) });
-    }
+      return Math.atan2(rx - x, ry - y);
+    };
+    // Pavillon (Sockel + Beete + Laternen ~ Radius 18)
+    const pav = find(22, 24, []);
+    if (pav) out.push({ x: pav[0], y: pav[1], rot: towardRoad(pav[0], pav[1]) });
     // Springbrunnen (Becken Radius 6) an einer zweiten freien Stelle, weit genug vom Pavillon
     const well = find(12, 16, pav ? [pav] : []);
     if (well) fountains.push({ x: well[0], y: well[1] });
+    // Spielplatz (Sandfläche 27 × 19, Bank zur nächsten Straße) an einer dritten freien, flachen Stelle
+    const play = find(17, 14, [pav, well].filter((p): p is [number, number] => !!p), 5);
+    // am Hang auf eine Terrasse mit Stützmauer gehoben, bergseitig bündig
+    if (play) playgrounds.push({ x: play[0], y: play[1], rot: towardRoad(play[0], play[1]), lift });
   }
   pavilionCache.set(map, out);
   fountainCache.set(map, fountains);
+  playgroundCache.set(map, playgrounds);
   return out;
 }
 
@@ -270,6 +285,14 @@ const fountainCache = new WeakMap<GameMap, { x: number; y: number }[]>();
 export function parkFountains(map: GameMap): { x: number; y: number }[] {
   pavilions(map);
   return fountainCache.get(map) ?? [];
+}
+
+const playgroundCache = new WeakMap<GameMap, { x: number; y: number; rot: number; lift: number }[]>();
+
+/** Spielplätze in den Parks (dritte freie Wiesenstelle, Bank zur nächsten Straße) */
+export function parkPlaygrounds(map: GameMap): { x: number; y: number; rot: number; lift: number }[] {
+  pavilions(map);
+  return playgroundCache.get(map) ?? [];
 }
 
 /** Vier Parklaternen auf den Diagonalen um jeden Musikpavillon (Kartenkoordinaten) */
@@ -285,7 +308,9 @@ export function pavilionLamps(map: GameMap): [number, number][] {
 
 function placesFor(map: GameMap): Placement[] {
   const geo = geoOf(map);
-  const zones = [...geo.zones.flatMap(zonePlaces), ...lakeBoats(map), ...pavilions(map).map((p): Placement => ({ model: 'pavillon', x: p.x, y: p.y, rot: p.rot, clear: [p.x - 15, p.y - 15, p.x + 15, p.y + 15] }))];
+  const zones = [...geo.zones.flatMap(zonePlaces), ...lakeBoats(map), ...pavilions(map).map((p): Placement => ({ model: 'pavillon', x: p.x, y: p.y, rot: p.rot, clear: [p.x - 15, p.y - 15, p.x + 15, p.y + 15] })),
+    ...parkPlaygrounds(map).map((p): Placement => ({ model: 'spielplatz', x: p.x, y: p.y, rot: p.rot, lift: p.lift, clear: [p.x - 15, p.y - 15, p.x + 15, p.y + 15] })),
+  ];
   if (geo.id !== 'nebelhafen') return zones;
   const out: Placement[] = [
     ...zones,

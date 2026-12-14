@@ -17,7 +17,7 @@ import { isFlat } from './terrain3d';
 import { beachOf, ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
 import { STREAM, STREAM_HALF, lakeY } from '../game/city/felsenburg';
-import { KLOSTER_LIFT, floatingPlaces, landmarkClears, parkFountains } from './landmarks3d';
+import { KLOSTER_LIFT, floatingPlaces, landmarkClears, parkFountains, parkPlaygrounds } from './landmarks3d';
 import { cascadeMeshes } from './cascades3d';
 import { dryWalls } from './drywalls3d';
 import { canalQuays } from './quaywall3d';
@@ -1846,6 +1846,8 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
       ...uniRacks.map((r): [number, number, number, number] => [r.x - 7, r.y - 4, r.x + 7, r.y + 4]),
       ...studentRacks.map((r): [number, number, number, number] => [r.x - 4.5, r.y - 4.5, r.x + 4.5, r.y + 4.5]),
       ...uniCafes.map((c): [number, number, number, number] => [c.x - 6.5, c.y - 6.5, c.x + 6.5, c.y + 6.5]),
+      // Spielplätze: keine Bäume, Büsche oder Grasbüschel im Sand (Kronen ragen weit herein)
+      ...parkPlaygrounds(map).map((p): [number, number, number, number] => [p.x - 19, p.y - 19, p.x + 19, p.y + 19]),
     ],
     replaced: byKind.has('container') ? cont.replaced : new Set(),
     tick(now: number) {
