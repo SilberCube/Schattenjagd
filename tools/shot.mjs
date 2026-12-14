@@ -6,8 +6,9 @@
  *   node tools/shot.mjs <karte> <ausgabeordner> "x,z,abstand,neigung,drehung[,name]" ...
  *
  * karte: nebelhafen | nebelinsel | felsenburg. Optionen: --hour=13 (Tageszeit), --size=640x400 (Standard; für Bilder an den Nutzer 1280x800),
- * --quality=2 (Grafikstufe), --eval="JS" (vor jedem Foto im Spiel ausführen; ein Ergebnis außer true wird
+ * --quality=2 (Grafikstufe), --season=sommer|winter|herbst|fruehling (Jahreszeit erzwingen, sonst Zufall je Partie), --eval="JS" (vor jedem Foto im Spiel ausführen; ein Ergebnis außer true wird
  * ausgegeben), --plan (Stadtplan statt Modellstadt: ein Foto, Name aus dem ersten Fotoeintrag).
+ * x, z und abstand dürfen auch als Anteil der Karte stehen („50%“ = Kartenmitte).
  * Beispiel: node tools/shot.mjs felsenburg C:/tmp/bilder "900,300,160,25,-30,uebersicht"
  * Gibt je Foto Dateiname, Dreiecke, Zeichenaufrufe und Bilder/s aus.
  */
@@ -23,6 +24,8 @@ if (!map || !outDir || !shots.length) {
   console.error('Aufruf: node tools/shot.mjs <karte> <ausgabeordner> "x,z,abstand,neigung,drehung[,name]" ...');
   process.exit(1);
 }
+/** Wert mit „%“ = Anteil der Kartenbreite/-höhe (im Spiel ausgerechnet), sonst Karteneinheiten. */
+const rel = (v, size) => (String(v).trim().endsWith('%') ? `(${size}) * ${Number(String(v).trim().slice(0, -1)) / 100}` : String(Number(v)));
 const hour = Number(opt.hour ?? 13);
 const quality = Number(opt.quality ?? 2);
 const [W, H] = (opt.size ?? '640x400').split('x').map(Number);
@@ -110,7 +113,7 @@ const click = (text) => js(`(() => { const b = [...document.querySelectorAll('bu
 try {
   await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/${opt.season ? '?' + opt.season : ''}` });
   await until(`!!document.querySelector('button')`, 30000, 'Startseite');
   await js(`localStorage.setItem('schattenjagd.grafik', '${quality}')`);
   await cdp('Page.reload');
@@ -147,7 +150,8 @@ try {
     const [x, z, dist, pitch, yaw, name] = spec.split(',');
     const file = join(outDir, `${name || `shot-${i + 1}`}.jpg`);
     await js(`(() => { window.__shotSetup(); const s = window.__szene;
-      const p = ${Number(pitch)} * Math.PI / 180, y = ${Number(yaw)} * Math.PI / 180, tx = ${Number(x)}, tz = ${Number(z)}, d = ${Number(dist)};
+      const mw = s.map?.width ?? 1000, mh = s.map?.height ?? 1000;
+      const p = ${Number(pitch)} * Math.PI / 180, y = ${Number(yaw)} * Math.PI / 180, tx = ${rel(x, 'mw')}, tz = ${rel(z, 'mh')}, d = ${rel(dist, 'Math.max(mw, mh)')};
       const ty = s.h ? s.h(tx, tz) : 0;
       s.controls.target.set(tx, ty, tz);
       s.camera.position.set(tx + Math.cos(p) * Math.sin(y) * d, ty + Math.sin(p) * d, tz + Math.cos(p) * Math.cos(y) * d);

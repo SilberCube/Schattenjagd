@@ -523,9 +523,9 @@ export class Scene3D {
       // statt zu regnen; auf der Felsenburg gibt es Gewitter
       const seed = this.props?.view.startedAt ?? Date.now();
       // Jahreszeit je Partie per Zufall (Nutzerentscheidung 2026-12-14): je ein Fünftel Winter, Herbst, Frühling, Rest Sommer.
-      // Entwicklungsserver: ?winter / ?herbst / ?fruehling erzwingt die Jahreszeit (zum Ausprobieren)
+      // Entwicklungsserver: ?winter / ?herbst / ?fruehling / ?sommer erzwingt die Jahreszeit (zum Ausprobieren, Bildvergleich)
       const dev = (k: string) => import.meta.env.DEV && location.search.includes(k);
-      const season = Math.floor(seed / 1000) % 5;
+      const season = dev('sommer') ? 4 : Math.floor(seed / 1000) % 5;
       const winter = dev('winter') || (season === 0 && !dev('herbst') && !dev('fruehling'));
       this.weather = new Weather(winter, geoOf(map).id === 'felsenburg', rainPlan(seed));
       this.autumn.value = !winter && (dev('herbst') || (season === 1 && !dev('fruehling'))) ? 1 : 0;
