@@ -73,7 +73,7 @@ export class CityLife {
   /** je Figur: Schrittphase und Ausschlag (0 = steht) */
   private walkAttr!: THREE.InstancedBufferAttribute;
   private rideAttr!: THREE.InstancedBufferAttribute;
-  private puffs: { sprite: THREE.Sprite; base: THREE.Vector3; phase: number }[] = [];
+  private puffs: { sprite: THREE.Sprite; base: THREE.Vector3; phase: number; big: boolean }[] = [];
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
@@ -127,10 +127,13 @@ export class CityLife {
     // Rauch: ein paar Wölkchen je Schornstein, die aufsteigen und verblassen
     const tex = softTexture();
     chimneys.forEach((c, i) => {
-      for (let k = 0; k < 3; k++) {
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+      // Fabrikschornsteine qualmen dichter und grauer
+      const big = !!(c as THREE.Vector3 & { big?: boolean }).big;
+      const n = big ? 6 : 3;
+      for (let k = 0; k < n; k++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, color: big ? 0xa9a49b : 0xffffff }));
         this.group.add(sprite);
-        this.puffs.push({ sprite, base: c, phase: k / 3 + hash(i) });
+        this.puffs.push({ sprite, base: c, phase: k / n + hash(i), big });
       }
     });
 
@@ -222,17 +225,17 @@ export class CityLife {
     const wx = Math.cos(windA);
     const wz = -Math.sin(windA);
     for (const p of this.puffs) {
-      const k = (now / 5200 + p.phase) % 1;
-      const drift = Math.pow(k, 1.5) * 24 * windS;
+      const k = (now / (p.big ? 7800 : 5200) + p.phase) % 1;
+      const drift = Math.pow(k, 1.5) * (p.big ? 46 : 24) * windS;
       const swirl = Math.sin(now / 900 + p.phase * 6.3) * k * 1.6;
       p.sprite.position.set(
         p.base.x + wx * drift - wz * swirl,
-        p.base.y + k * 26 * (1 - 0.35 * windS * k),
+        p.base.y + k * (p.big ? 40 : 26) * (1 - 0.35 * windS * k),
         p.base.z + wz * drift + wx * swirl,
       );
-      const size = 4 + k * 13;
+      const size = p.big ? 6 + k * 26 : 4 + k * 13;
       p.sprite.scale.set(size, size, 1);
-      (p.sprite.material as THREE.SpriteMaterial).opacity = 0.55 * Math.sin(Math.PI * k) * (1 - 0.5 * this.dark);
+      (p.sprite.material as THREE.SpriteMaterial).opacity = (p.big ? 0.7 : 0.55) * Math.sin(Math.PI * k) * (1 - 0.5 * this.dark);
     }
   }
 }

@@ -1208,7 +1208,8 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
         ring(0.15, head - 0.5, head, shadeHex(BRICK, 0.7), SOOT, c, c, u, v);
         lid(0.15, head, SOOT, c, c, u, v);
         const [ax, , az] = P(u, v, 0);
-        if (smoke.length < 40) smoke.push(new THREE.Vector3(ax, head + 0.6, az));
+        // Fabrik: dicker, grauer Qualm (Merkmal big, siehe life3d)
+        if (smoke.length < 70) smoke.push(Object.assign(new THREE.Vector3(ax, head + 0.6, az), { big: true }));
       }
     } else {
       // Flachdach mit vorstehendem Kranzgesims
