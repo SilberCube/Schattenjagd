@@ -131,6 +131,18 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
     if (!me) return false;
     return list.some((x) => x !== me && Math.abs(Math.atan2(Math.sin(x.ang - me.ang), Math.cos(x.ang - me.ang))) < 1.0);
   };
+  /**
+   * Wie weit vor der Kreuzung der Gehweg flach in den Pflasterplatz übergeht: gewöhnlich PLAZA + 1,5;
+   * läuft eine Nachbarstraße in spitzem Winkel daneben, so weit, bis sich die beiden Gehwege nicht mehr
+   * überschneiden (sonst lägen Bordsteine und Gehwegplatten der einen quer über der anderen Fahrbahn).
+   */
+  const openLen = (node: number, other: number) => {
+    const list = leave.get(node) ?? [];
+    const me = list.find((x) => x.other === other);
+    let m = Math.PI;
+    if (me) for (const x of list) if (x !== me) m = Math.min(m, Math.abs(Math.atan2(Math.sin(x.ang - me.ang), Math.cos(x.ang - me.ang))));
+    return Math.max(PLAZA + 1.5, Math.min(34, SIDE / Math.max(0.05, Math.sin(m / 2)) + 1.0));
+  };
   const zebra = (node: number, other: number) => !narrow(node, other) && !tramPairs.has(`${Math.min(node, other)}-${Math.max(node, other)}`) && (degree.get(node) ?? 0) >= 3 && Math.abs(Math.sin(node * 12.9898 + other * 78.233) * 43758.5453) % 1 < 0.5;
   const ends = new Map<number, { x: number; y: number }>();
   for (const { e, cv } of roads) {
@@ -145,10 +157,22 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
     const tag = [SIDE + 1, -SIDE, -LANE - 0.01, -LANE + 0.001, LANE - 0.001, LANE + 0.01, SIDE, SIDE + 1];
     const zA = zebra(e.a, e.b);
     const zB = zebra(e.b, e.a);
+    const oA = Math.min(openLen(e.a, e.b), len * 0.5);
+    const oB = Math.min(openLen(e.b, e.a), len * 0.5);
     let prev: number[] | null = null;
     let railPrev: [number, number, number, number, number, number] | null = null;
+    // Punktreihen: gleichmäßig, dazu am Beginn des Gehwegs eine Doppelreihe (flach | erhöht) – so steigt
+    // der Bordstein mit einer geraden, senkrechten Kante an statt als schräge Zacke
+    const steps: { t: number; open: boolean }[] = [];
+    const tA = oA / len;
+    const tB = 1 - oB / len;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
+      steps.push({ t, open: t * len < oA || (1 - t) * len < oB });
+    }
+    if (tA < tB) steps.push({ t: tA, open: true }, { t: tA + 1e-5, open: false }, { t: tB - 1e-5, open: false }, { t: tB, open: true });
+    steps.sort((a, b) => a.t - b.t || (a.t < 0.5 ? (a.open ? -1 : 1) : a.open ? 1 : -1));
+    for (const { t, open } of steps) {
       const p = at(cv, t);
       const tg = tangentAt(cv, t);
       const tl = Math.hypot(tg.x, tg.y) || 1;
@@ -156,7 +180,6 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
       const ny = tg.x / tl;
       const bridge = geo.inRiver([p.x, p.y], 2);
       // nahe der Kreuzung kein erhöhter Gehweg: dort liegt der Pflasterplatz
-      const open = Math.min(t, 1 - t) * len < PLAZA + 1.5;
       const row = cross.map(([o, h0], k) => {
         const h = open && h0 > 0 ? ROAD_Y : h0;
         const x = p.x + nx * o;
@@ -165,7 +188,8 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
         // Brücke: Seitenwangen reichen tiefer ins Wasser
         const y = h < 0 ? base + h - (bridge ? 1.5 : 0) : base + h;
         // Abstand zur Kreuzung (nur an Einmündungen mit Zebrastreifen, sonst „weit weg“)
-        const al = t < 0.5 ? (zA ? t * len : 999) : zB ? (1 - t) * len : 999;
+        // (gezählt ab dem gewöhnlichen Übergang: Zebrastreifen liegen immer kurz hinter dem flachen Stück)
+        const al = t < 0.5 ? (zA ? t * len - (oA - PLAZA - 1.5) : 999) : zB ? (1 - t) * len - (oB - PLAZA - 1.5) : 999;
         return vert(x, y, z, open && h0 > 0 ? 0 : tag[k], al);
       });
       if (prev) for (let k = 0; k < row.length - 1; k++) quad(prev[k], row[k], row[k + 1], prev[k + 1]);
