@@ -24,6 +24,9 @@ const ROAD_Y = 0.3;
 /** Halbmesser der gepflasterten Kreuzungsplätze; so weit vor der Kreuzung enden die Gehwege */
 const PLAZA = 10;
 const WALK_Y = 0.55;
+/** Zebrastreifen: Abstand von der Kreuzungsmitte (hinter dem Übergang zum Platz, der bis PLAZA + 1,5 plus eine Punktreihe reicht) */
+const ZEBRA_FROM = PLAZA + 4.5;
+const ZEBRA_TO = PLAZA + 7.7;
 
 const ROAD = inkHex('#d3cab8', 0.25);
 const WALK = inkHex('#efeae0', 0.25);
@@ -109,7 +112,26 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
     const path = [t.a, ...(t.via ?? []), t.b];
     for (let i = 0; i < path.length - 1; i++) tramPairs.add(`${Math.min(path[i], path[i + 1])}-${Math.max(path[i], path[i + 1])}`);
   }
-  const zebra = (node: number, other: number) => !tramPairs.has(`${Math.min(node, other)}-${Math.max(node, other)}`) && (degree.get(node) ?? 0) >= 3 && Math.abs(Math.sin(node * 12.9898 + other * 78.233) * 43758.5453) % 1 < 0.5;
+  // Richtung, in der jede Straße ihre Kreuzung verlässt (Punkt etwas hinter dem Zebrastreifen)
+  const leave = new Map<number, { other: number; ang: number }[]>();
+  for (const { e, cv } of roads) {
+    const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
+    const f = Math.min(0.45, (ZEBRA_TO + 2) / Math.max(1, len));
+    for (const [node, other, t, c] of [[e.a, e.b, f, cv.a], [e.b, e.a, 1 - f, cv.b]] as const) {
+      const p = at(cv, t);
+      const list = leave.get(node) ?? [];
+      list.push({ other, ang: Math.atan2(p.y - c.y, p.x - c.x) });
+      leave.set(node, list);
+    }
+  }
+  /** Läuft an der Kreuzung eine andere Straße in spitzem Winkel daneben? (Fahrbahnen überlappen dort) */
+  const narrow = (node: number, other: number) => {
+    const list = leave.get(node) ?? [];
+    const me = list.find((x) => x.other === other);
+    if (!me) return false;
+    return list.some((x) => x !== me && Math.abs(Math.atan2(Math.sin(x.ang - me.ang), Math.cos(x.ang - me.ang))) < 1.0);
+  };
+  const zebra = (node: number, other: number) => !narrow(node, other) && !tramPairs.has(`${Math.min(node, other)}-${Math.max(node, other)}`) && (degree.get(node) ?? 0) >= 3 && Math.abs(Math.sin(node * 12.9898 + other * 78.233) * 43758.5453) % 1 < 0.5;
   const ends = new Map<number, { x: number; y: number }>();
   for (const { e, cv } of roads) {
     const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
@@ -324,9 +346,14 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
         col = mix(col, ac, asph);
       }
     }
-    // Zebrastreifen kurz vor der Kreuzung: Balken in Fahrtrichtung, quer über die Fahrbahn verteilt
-    float zb = step(${(PLAZA + 1.0).toFixed(1)}, vAlong) * (1.0 - step(${(PLAZA + 4.2).toFixed(1)}, vAlong));
-    float stripe = step(0.5, fract((vEdge + ${LANE.toFixed(1)}) / 1.25 + 0.25)) * step(ae, ${(LANE - 0.5).toFixed(2)});
+    // Zebrastreifen kurz vor der Kreuzung: Balken in Fahrtrichtung, quer über die Fahrbahn verteilt.
+    // Erst hinter dem Übergang zum Kreuzungsplatz (dort ist der Querschnitt abgeflacht und vEdge
+    // zwischen den Punktreihen verzerrt – die Balken knickten zu Winkeln); Kanten geglättet.
+    float zw = max(fwidth(vAlong), 1e-3) * 0.75;
+    float zb = smoothstep(${ZEBRA_FROM.toFixed(1)} - zw, ${ZEBRA_FROM.toFixed(1)} + zw, vAlong) * (1.0 - smoothstep(${ZEBRA_TO.toFixed(1)} - zw, ${ZEBRA_TO.toFixed(1)} + zw, vAlong));
+    float zu = (vEdge + ${LANE.toFixed(1)}) / 1.25 + 0.25;
+    float zs = max(fwidth(zu), 1e-3) * 0.75;
+    float stripe = (1.0 - smoothstep(0.25 - zs, 0.25 + zs, abs(fract(zu) - 0.75))) * (1.0 - smoothstep(${(LANE - 0.55).toFixed(2)}, ${(LANE - 0.45).toFixed(2)}, ae));
     col = mix(col, vec3(0.93, 0.92, 0.88) * (0.95 + stone * 0.05), zb * stripe * 0.92);
     // Gullydeckel: hier und da am Rinnstein ein dunkles Gitter
     vec2 gc = floor(vRoadXZ / 7.0);
