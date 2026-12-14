@@ -444,6 +444,54 @@ function mergeByMaterial(scene: THREE.Object3D): THREE.Object3D {
   return out;
 }
 
+/** Kantenlänge der Kacheln, in denen ruhende Wahrzeichen zusammengefasst werden */
+const TILE = 350;
+
+/**
+ * Fasst die Teile ruhender Wahrzeichen (nicht schwimmend, nicht drehend) je Kachel und Material zu
+ * einem Mesh zusammen: aus ~70 Aufrufen werden ~25, die Kacheln bleiben einzeln aussortierbar.
+ */
+function mergeStatic(group: THREE.Group, moving: Set<THREE.Object3D | null>) {
+  group.updateMatrixWorld(true);
+  const toGroup = group.matrixWorld.clone().invert();
+  const bins = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+  for (const obj of [...group.children]) {
+    if (moving.has(obj)) continue;
+    const key = `${Math.floor(obj.position.x / TILE)},${Math.floor(obj.position.z / TILE)}`;
+    for (const child of [...obj.children]) {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.visible || Array.isArray(mesh.material) || mesh.children.length) continue;
+      const mat = mesh.material as THREE.MeshLambertMaterial;
+      if (mat !== BAKED && !(mat.name.startsWith('glow') && !mat.transparent)) continue;
+      const g = mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toGroup, mesh.matrixWorld));
+      const bin = bins.get(key + mat.uuid) ?? { mat, geos: [] };
+      bin.geos.push(g);
+      bins.set(key + mat.uuid, bin);
+      obj.remove(mesh);
+    }
+    if (!obj.children.length) group.remove(obj);
+  }
+  for (const { mat, geos } of bins.values()) {
+    const keepUv = !!(mat as THREE.MeshLambertMaterial).map;
+    const names = Object.keys(geos[0].attributes).filter((n) => (keepUv || n !== 'uv') && geos.every((g) => g.getAttribute(n)));
+    const anyPlain = geos.some((g) => !g.index);
+    const ready = geos.map((g) => {
+      const h = anyPlain && g.index ? g.toNonIndexed() : g;
+      for (const n of Object.keys(h.attributes)) if (!names.includes(n)) h.deleteAttribute(n);
+      h.morphAttributes = {};
+      return h;
+    });
+    const merged = ready.length === 1 ? ready[0] : mergeGeometries(ready, false);
+    for (const g of merged ? [merged] : ready) {
+      const m = new THREE.Mesh(g, mat);
+      m.name = mat.name;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+    }
+  }
+}
+
 export interface Landmarks {
   group: THREE.Group;
   /** Rechtecke, in denen die Generator-Klötze entfallen */
@@ -530,6 +578,7 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
       smoke.push(obj.localToWorld(new THREE.Vector3(...p.smoke)));
     }
   });
+  mergeStatic(group, new Set([...floats.map((f) => f.obj), ...spins.map((s) => s.obj), ...spins.map((s) => s.obj.parent)]));
   for (const o of flagMeshes(flagSpots)) group.add(o);
 
   return {

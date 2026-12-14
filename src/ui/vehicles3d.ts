@@ -4,6 +4,7 @@
  * Dazu die Wege: wer mit welchem Ticket von wo nach wo fährt, nimmt welche Strecke.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Edge, GameMap, MapNode, MoveTicket, Transport } from '../game';
 import { TRANSPORT_HEX } from './theme';
 import { at, curveOf, tramTracks } from './transitGeometry';
@@ -195,6 +196,10 @@ export function dropJogs<T extends { x: number; y: number }>(pts: T[]): T[] {
 
 // ---------- Fahrzeuge ----------
 
+const DARK = '#3a3632';
+const ROOF = '#d9d2c4';
+const WHITE = '#f3eee2';
+
 /** Gemeinsame Werkstoffe aller Fahrzeuge (Fenster leuchten nachts). */
 export class VehicleKit {
   readonly glass = new THREE.MeshBasicMaterial({ color: '#3d4450' });
@@ -222,6 +227,9 @@ export class VehicleKit {
   private models = new Set<THREE.Group>();
   private detail = 2;
   private box = new THREE.BoxGeometry(1, 1, 1);
+  /** Einfache Formen: alle undurchsichtigen Teile eines Fahrzeugs als ein Mesh (Farbe als Eckfarbe, ein Zeichenaufruf) */
+  private solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private solids = new Map<string, THREE.BufferGeometry>();
   private hull: THREE.ExtrudeGeometry;
   private night = -1;
   /** Scheinwerferlicht auf dem Gleis vor der Tram (nachts) */
@@ -259,6 +267,8 @@ export class VehicleKit {
     this.glass.color.set('#3d4450').lerp(new THREE.Color('#ffd27a'), k);
     this.tramGlass.emissive.set('#ffc46a').multiplyScalar(k * 0.95);
     this.beamMat.opacity = Math.min(1, k * 1.1);
+    // tagsüber gar nicht zeichnen (spart je Tram einen Aufruf)
+    this.beamMat.visible = this.beamMat.opacity > 0.01;
   }
 
   /** Grafikstufe: auf Stufe 0 fahren die einfachen Formen. */
@@ -344,6 +354,29 @@ export class VehicleKit {
     showDetail(g, this.detail);
   }
 
+  /** Quader [Farbe, b, h, t, x, y(Unterkante), z] (und ggf. eine fertige Form) zu einem Mesh vereint; je Schlüssel einmal gebaut. */
+  private solid(key: string, parts: [string, number, number, number, number, number, number?][], extra?: [THREE.BufferGeometry, string]) {
+    let geo = this.solids.get(key);
+    if (!geo) {
+      const tint = (g: THREE.BufferGeometry, hex: string) => {
+        const flat = g.index ? g.toNonIndexed() : g.clone();
+        const c = new THREE.Color(hex);
+        const n = flat.attributes.position.count;
+        const a = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+        flat.setAttribute('color', new THREE.BufferAttribute(a, 3));
+        return flat;
+      };
+      const list = parts.map(([hex, w, h, d, x, y, z = 0]) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex));
+      if (extra) list.push(tint(extra[0], extra[1]));
+      geo = mergeGeometries(list, false)!;
+      this.solids.set(key, geo);
+    }
+    const m = new THREE.Mesh(geo, this.solidMat);
+    m.castShadow = true;
+    return m;
+  }
+
   private part(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z = 0, shadow = true) {
     const m = new THREE.Mesh(this.box, mat);
     m.scale.set(w, h, d);
@@ -360,11 +393,13 @@ export class VehicleKit {
       // einfache Formen (Stufe 0 und solange das Modell lädt)
       const simple = new THREE.Group();
       simple.add(
-        this.part(this.dark, 23, 1.2, 5.6, 0, 0.3),
-        this.part(this.tram, 24, 6, 6.4, 0, 1.4),
+        this.solid('tram', [
+          [DARK, 23, 1.2, 5.6, 0, 0.3],
+          [TRANSPORT_HEX.tram, 24, 6, 6.4, 0, 1.4],
+          [ROOF, 22.5, 0.9, 5.6, 0, 7.4],
+          [DARK, 0.6, 4, 0.6, 0, 8.3],
+        ]),
         this.part(this.glass, 24.2, 2.2, 6.6, 0, 4.2, 0, false),
-        this.part(this.roof, 22.5, 0.9, 5.6, 0, 7.4),
-        this.part(this.dark, 0.6, 4, 0.6, 0, 8.3, 0, false),
       );
       if (stripe) simple.add(this.part(stripe, 16, 1.1, 4.2, 0, 8.1));
       g.add(simple);
@@ -397,15 +432,18 @@ export class VehicleKit {
       }
       this.withModel(g, kind, simple, accent);
     } else if (kind === 'faehre') {
-      const hull = new THREE.Mesh(this.hull, this.ferry);
-      hull.castShadow = true;
       const simple = new THREE.Group();
       simple.add(
-        hull,
-        this.part(this.white, 26, 0.6, 9, -1, 4),
-        this.part(this.white, 11, 4.5, 6.4, -3, 4.6),
+        this.solid(
+          'faehre',
+          [
+            [WHITE, 26, 0.6, 9, -1, 4],
+            [WHITE, 11, 4.5, 6.4, -3, 4.6],
+            [DARK, 1.6, 3, 1.6, -6, 9.1],
+          ],
+          [this.hull, TRANSPORT_HEX.faehre],
+        ),
         this.part(this.glass, 11.2, 1.6, 6.6, -3, 6.6, 0, false),
-        this.part(this.dark, 1.6, 3, 1.6, -6, 9.1),
       );
       if (stripe) simple.add(this.part(stripe, 9, 0.8, 5, -3, 9.1));
       this.withModel(g, kind, simple, accent);
@@ -413,13 +451,16 @@ export class VehicleKit {
       // Gondel hängt am Bügel unter dem Seil (Gruppenursprung = Seilhöhe), oben das Laufwerk,
       // das mit seinen Rollen auf den beiden Tragseilen läuft
       const simple = new THREE.Group();
+      const cabin: [string, number, number, number, number, number][] = [
+        [DARK, 5, 1.3, 3.2, 0, -0.5],
+        [DARK, 0.5, 5.4, 0.5, 0, -6],
+        [TRANSPORT_HEX.seilbahn, 8, 6.4, 6.4, 0, -12.4],
+      ];
       simple.add(
-        this.part(this.dark, 5, 1.3, 3.2, 0, -0.5),
-        this.part(this.dark, 0.5, 5.4, 0.5, 0, -6, 0, false),
-        this.part(this.cabin, 8, 6.4, 6.4, 0, -12.4),
+        stripe ? this.solid('gondel', cabin) : this.solid('gondel-dach', [...cabin, [ROOF, 7, 0.8, 5.4, 0, -6]]),
         this.part(this.glass, 8.2, 2.2, 6.6, 0, -9.4, 0, false),
-        this.part(stripe ?? this.roof, 7, 0.8, 5.4, 0, -6),
       );
+      if (stripe) simple.add(this.part(stripe, 7, 0.8, 5.4, 0, -6));
       this.withModel(g, kind, simple, accent);
     }
     return g;
@@ -436,6 +477,8 @@ export class VehicleKit {
 
   dispose() {
     this.box.dispose();
+    this.solidMat.dispose();
+    for (const g of this.solids.values()) g.dispose();
     this.hull.dispose();
     for (const m of [this.glass, this.roof, this.dark, this.white, this.tram, this.ferry, this.cabin, this.metro, this.metroGlass, this.tramPaint, this.ferryPaint, this.cabinPaint, this.tramParts, this.tramGlass, this.metroPaint, this.metroPane]) m.dispose();
     this.models.clear();
