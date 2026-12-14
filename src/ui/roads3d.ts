@@ -33,6 +33,11 @@ const ASPHALT = inkHex('#6a6b6e', 0.1);
 
 /** Wie sehr ein Viertelstil Kopfsteinpflaster hat (1) statt Asphalt (0) */
 const COBBLE: Record<string, number> = { altstadt: 1, kanal: 0.9, blockrand: 0.55, villen: 0.45, industrie: 0.25, wohn: 0.15, neubau: 0 };
+/** Gehweg je Viertelstil: Kleinpflaster (Altstadt, Kanal) bzw. Kies-/Sandweg (Villen); sonst Platten */
+const MOSAIC: Record<string, number> = { altstadt: 1, kanal: 1 };
+const GRAVEL: Record<string, number> = { villen: 1 };
+const MOSAIC_HEX = inkHex('#c9c2b4', 0.25);
+const GRAVEL_HEX = '#a8936e';
 
 export interface RoadUniforms {
   uGround: { value: THREE.Texture };
@@ -57,19 +62,26 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
   const idx: number[] = [];
   const rails: number[] = [];
   const pave: number[] = [];
+  /** je Punkt: Anteil Kleinpflaster und Kies am Gehweg */
+  const walk: number[] = [];
   // Belag fließend nach dem Viertelanteil in der Umgebung (9 Proben, Radius 40), grob zwischengespeichert
-  const paveCache = new Map<number, number>();
+  const paveCache = new Map<number, [number, number, number]>();
   const paveAt = (x: number, z: number) => {
     const key = Math.round(x / 12) * 4096 + Math.round(z / 12);
     let v = paveCache.get(key);
     if (v === undefined) {
       let sum = 0;
+      let mosaic = 0;
+      let gravel = 0;
       for (let k = 0; k < 9; k++) {
         const a = (k / 8) * Math.PI * 2;
         const r = k === 8 ? 0 : 40;
-        sum += COBBLE[geo.districtAt([x + Math.cos(a) * r, z + Math.sin(a) * r]).style] ?? 0.5;
+        const style = geo.districtAt([x + Math.cos(a) * r, z + Math.sin(a) * r]).style;
+        sum += COBBLE[style] ?? 0.5;
+        mosaic += MOSAIC[style] ?? 0;
+        gravel += GRAVEL[style] ?? 0;
       }
-      v = 1 - sum / 9;
+      v = [1 - sum / 9, mosaic / 9, gravel / 9];
       paveCache.set(key, v);
     }
     return v;
@@ -80,7 +92,9 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
     pos.push(x, y, z);
     edge.push(e);
     along.push(a);
-    pave.push(paveAt(x, z));
+    const [p, m, gr] = paveAt(x, z);
+    pave.push(p);
+    walk.push(m, gr);
     return pos.length / 3 - 1;
   };
   const quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, a, c, d);
@@ -169,6 +183,7 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
   g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1));
   g.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1));
   g.setAttribute('aPave', new THREE.Float32BufferAttribute(pave, 1));
+  g.setAttribute('aWalk', new THREE.Float32BufferAttribute(walk, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
@@ -220,10 +235,10 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aEdge;\nattribute float aAlong;\nattribute float aPave;\nvarying float vEdge;\nvarying float vAlong;\nvarying float vPave;\nvarying vec2 vRoadXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPave = aPave;\nvEdge = aEdge;\nvAlong = aAlong;\nvRoadXZ = transformed.xz;');
+      .replace('#include <common>', '#include <common>\nattribute float aEdge;\nattribute float aAlong;\nattribute float aPave;\nattribute vec2 aWalk;\nvarying float vEdge;\nvarying float vAlong;\nvarying float vPave;\nvarying vec2 vWalk;\nvarying vec2 vRoadXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPave = aPave;\nvWalk = aWalk;\nvEdge = aEdge;\nvAlong = aAlong;\nvRoadXZ = transformed.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying float vAlong;\nvarying float vPave;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;\nuniform float uWet;\nuniform float uDayLight;\nfloat roadPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nvarying float vEdge;\nvarying float vAlong;\nvarying float vPave;\nvarying vec2 vWalk;\nvarying vec2 vRoadXZ;\nuniform sampler2D uGround;\nuniform vec2 uMapSize;\nuniform sampler2D uAo;\nuniform float uWet;\nuniform float uDayLight;\nfloat roadPud = 0.0;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -242,6 +257,31 @@ function roadShader(mat: THREE.MeshLambertMaterial, u: RoadUniforms) {
     float joint = (1.0 - smoothstep(0.02, 0.07, min(se.x, se.y))) * near;
     float tone = fract(sin(dot(floor(sp), vec2(41.3, 17.9))) * 9631.7);
     col = ${c(WALK)} * (1.0 - joint * 0.16 - tone * 0.05 * near);
+    // Viertelcharakter: Grenzen per grobem Rauschen ausgefranst wie beim Straßenbelag
+    float wn = fract(sin(dot(floor(vRoadXZ / 5.0), vec2(91.7, 23.3))) * 5371.3);
+    float mos = smoothstep(0.45, 0.55, vWalk.x + (wn - 0.5) * 0.35);
+    float grv = smoothstep(0.35, 0.45, vWalk.y + (wn - 0.5) * 0.35);
+    if (mos > 0.001) {
+      // Kleinpflaster: kleine, etwas dunklere Würfelsteine in versetzten Reihen
+      vec2 mp = vRoadXZ * vec2(2.6, 3.2);
+      mp.x += mod(floor(mp.y), 2.0) * 0.5;
+      vec2 mf = fract(mp);
+      vec2 me = min(mf, 1.0 - mf);
+      float mnear = 1.0 - smoothstep(0.2, 0.55, length(fwidth(mp)));
+      float mseam = (1.0 - smoothstep(0.06, 0.18, min(me.x, me.y))) * mnear;
+      float mtone = fract(sin(dot(floor(mp), vec2(12.9898, 78.233))) * 43758.5453);
+      vec3 mc = ${c(MOSAIC_HEX)} * (0.95 - mseam * 0.18 + (mtone - 0.5) * 0.12 * mnear);
+      col = mix(col, mc, mos);
+    }
+    if (grv > 0.001) {
+      // Kies-/Sandweg: kein Fugenbild, feines Korn und ein paar dunklere Steinchen
+      vec2 kq = vRoadXZ * 5.0;
+      float knear = 1.0 - smoothstep(0.3, 0.8, length(fwidth(kq)));
+      float k1 = fract(sin(dot(floor(kq), vec2(12.9898, 78.233))) * 43758.5453);
+      float k2 = step(0.93, fract(sin(dot(floor(kq * 0.6), vec2(39.3, 11.1))) * 7919.7));
+      vec3 gc = ${c(GRAVEL_HEX)} * (0.95 + (k1 - 0.5) * 0.18 * knear - k2 * 0.2 * knear);
+      col = mix(col, gc, grv);
+    }
     col = mix(col, ${c(CURB)}, 1.0 - smoothstep(${(LANE + 0.35).toFixed(2)}, ${(LANE + 0.45).toFixed(2)}, ae));
   } else {
     // Kopfsteinpflaster in versetzten Reihen, jeder Stein etwas anders, Fugen dunkler
