@@ -664,6 +664,48 @@ def garage(name, door):
     return P.finish()
 
 
+def _rad(P, y, frame, flip=False):
+    """Abgestelltes Fahrrad in der XZ-Ebene bei y (Vorderrad bei +X, bei flip bei -X): zwei Räder aus
+    je zehn Stäben, Rahmen als Diamant, Sattel, Lenker quer."""
+    s = -1 if flip else 1
+    r, hub = 0.34, 0.36
+    tyre = '#26282a'
+    for wx in (-0.53, 0.53):
+        pts = [(s * wx + r * math.cos(2 * math.pi * i / 10), y, hub + r * math.sin(2 * math.pi * i / 10)) for i in range(10)]
+        for i in range(10):
+            P.beam(pts[i], pts[(i + 1) % 10], 0.05, 0.06, tyre)
+        P.beam((s * wx, y - 0.05, hub), (s * wx, y + 0.05, hub), 0.07, 0.07, '#9a9ea2')
+    rear, front = (s * -0.53, y, hub), (s * 0.53, y, hub)
+    crank = (s * -0.02, y, 0.3)
+    seat = (s * -0.2, y, 0.86)
+    head = (s * 0.38, y, 0.86)
+    for a, b in ((rear, crank), (rear, seat), (crank, seat), (seat, head), (crank, head)):
+        P.beam(a, b, 0.05, 0.05, frame)
+    P.beam(head, front, 0.045, 0.045, '#8c9094')
+    P.beam(seat, (s * -0.24, y, 0.98), 0.035, 0.035, '#8c9094')
+    P.box(s * -0.36, s * -0.12, y - 0.07, y + 0.07, 0.98, 1.03, '#2a2622', skip_back=False)
+    P.beam(head, (s * 0.34, y, 1.02), 0.04, 0.04, '#8c9094')
+    P.beam((s * 0.34, y - 0.28, 1.02), (s * 0.34, y + 0.28, 1.02), 0.035, 0.035, '#2e3134')
+    P.box(s * 0.02 - 0.09, s * 0.02 + 0.09, y - 0.13, y + 0.13, 0.27, 0.33, '#3a3d40', skip_back=False)
+
+
+def fahrradstaender():
+    """Fahrradständer mit vier Anlehnbügeln in einer Reihe (längs Y, 4 lang) und drei
+    abgestellten Rädern quer dazu. Ursprung = Mitte; Räder ragen nach ±X je etwa 1 heraus."""
+    P = Part('fahrradstaender')
+    steel = '#8d9196'
+    ys = [-1.8, -0.6, 0.6, 1.8]
+    for y in ys:
+        for x in (-0.4, 0.4):
+            P.beam((x, y, 0.0), (x, y, 0.72), 0.06, 0.06, steel)
+        P.beam((-0.43, y, 0.72), (0.43, y, 0.72), 0.06, 0.06, steel)
+    # Räder an Bügel 1, 2 und 4 (einer frei), abwechselnd mit dem Vorderrad nach vorn/hinten
+    colors = ['#3f86c4', '#d2483a', '#e8e2d2']
+    for k, y in enumerate([ys[0], ys[1], ys[3]]):
+        _rad(P, y + 0.22, colors[k], flip=bool(k % 2))
+    return P.finish()
+
+
 def ruderboot_kai(name, hull):
     """Kleines Ruderboot zum Festmachen am Kai: 6 lang (Bug nach +X), 2,2 breit, Wasserlinie z = 0.
     Rumpf aus fünf Spanten, Innenboden, zwei Duchten, Heckspiegel. Eckfarben (Instanz-Sammeldatei)."""
@@ -726,6 +768,7 @@ BUILDERS = [
     lambda: garage('garage_hell', '#eeeae2'),
     lambda: garage('garage_holz', '#8a6240'),
     lambda: garage('garage_gruen', '#5d7a5a'),
+    fahrradstaender,
 ]
 
 if __name__ == '__main__':

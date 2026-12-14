@@ -725,6 +725,50 @@ export function metroEntrances(map: GameMap): { spots: Spot[]; clears: Props['cl
   return { spots, clears };
 }
 
+/**
+ * Fahrradständer neben den Metro-Abgängen: parallel zur Treppe, seitlich versetzt innerhalb der
+ * geräumten Fläche, 1,7-fach wie die Passanten, auf der Seite mit mehr Abstand zur Straße; entfällt, wenn beide Seiten zu nah
+ * an Straße oder Wasser liegen.
+ */
+export function bikeRacks(map: GameMap, entrances: Spot[]): Spot[] {
+  const geo = geoOf(map);
+  const road: number[] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const n = Math.max(4, Math.ceil(Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) / 2));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push(p.x, p.y);
+    }
+  }
+  const roadDist = (x: number, y: number) => {
+    let d = Infinity;
+    for (let k = 0; k < road.length; k += 2) {
+      const dx = road[k] - x;
+      const dy = road[k + 1] - y;
+      if (Math.abs(dx) < d && Math.abs(dy) < d) d = Math.min(d, Math.hypot(dx, dy));
+    }
+    return d;
+  };
+  const out: Spot[] = [];
+  for (const e of entrances) {
+    if (e.kind !== 'metro_eingang') continue;
+    const fx = Math.sin(e.rot);
+    const fy = Math.cos(e.rot);
+    let best: { x: number; y: number; d: number } | null = null;
+    for (const side of [1, -1]) {
+      const x = e.x + fy * side * 5.4;
+      const y = e.y - fx * side * 5.4;
+      const pts: [number, number][] = [];
+      for (const t of [-3.3, 0, 3.3]) for (const s of [-1.9, 1.9]) pts.push([x + fx * t + fy * s, y + fy * t - fx * s]);
+      if (pts.some(([px, py]) => inWaterOf(geo, [px, py], 1))) continue;
+      const d = Math.min(...pts.map(([px, py]) => roadDist(px, py)));
+      if (d > 7.2 && (!best || d > best.d)) best = { x, y, d };
+    }
+    if (best) out.push({ kind: 'fahrradstaender', x: best.x, y: best.y, rot: e.rot, scale: 1.7 });
+  }
+  return out;
+}
+
 /** Berührt die Grundfläche eines Generator-Hauses (als Kreis genähert) eines der Rechtecke? */
 export function boxTouches(rects: Props['clears'], b: CityBox): boolean {
   const r = Math.hypot(b.w, b.d) * 0.45;
@@ -1107,6 +1151,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...cont.spots);
   const metro = metroEntrances(map);
   spots.push(...metro.spots);
+  spots.push(...bikeRacks(map, metro.spots));
   const shelters = tramShelters(map, metro.spots, boxes);
   spots.push(...shelters.spots);
   const cat = catenary(map, hf);
