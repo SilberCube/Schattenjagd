@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 21:03
+Zuletzt aktiv: 2026-12-14 21:11
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -121,6 +121,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 Ausgelagert nach `docs/blender-protokoll.md` (nur gezielt per grep durchsuchen). Neue Einträge dort unten anhängen, je höchstens 3 Zeilen.
 
 ## Nächster Schritt
+- (geplanter Auftrag 14.12. 2026-12-14 21:11) Punkt 15: Brückenpfeiler, Tonnen, Uferbänke, Gemüsebeete/Gartenmöbel jetzt auch im Stadtplan (3d9b90d, 6bbf7fd, b5847cf, f0745eb). Prüfweg einfacher: shot.mjs --plan --eval setzt die viewBox auf einen Ausschnitt; Lagen per Hilfstest (Fehlermeldung) aus generateCitySvg lesen. Weiter: prüfen, welche 3D-Kleinteile im Stadtplan noch fehlen (z. B. Garagen, Tram-Wartehäuschen, Metro-Eingänge, Litfaßsäulen/Briefkästen, Grabsteine, Container, Kaimauern) und nach gleichem Muster (Lagen three-frei auslagern) ergänzen. Am Tablet ansehen: Stadtplan-Brücken mit Pfeilern, Tonnen am Fährweg.
 - (geplanter Auftrag 14.12. 2026-12-14 21:03) Punkt 15 weiter: Stege, Bootshäuser, Fischerstege und Klamm-Fußbrücken jetzt auch im Stadtplan (658d42e, 131779d). Lagen kommen three-frei aus shoreSpots.ts/landmarkPlaces.ts; generateCitySvg sammelt dafür im 2D auch Häuser/Bäume (ändert das Bild nicht). Offen: Brückenpfeiler (bridgeRuns in bridges3d.ts, importiert three – ggf. auslagern), Gartenmöbel/Gemüsebeete (brauchen lawns – parts.lawns im 2D mitsammeln), Uferbänke Klarsee, Bojen an Fährwegen. Prüfweg: Hilfstest schreibt SVG-Ausschnitt (viewBox ersetzen), chrome --headless --screenshot.
 - (geplanter Auftrag 14.12. 20:57) Punkt 15 läuft: Park-Plätze (0f1f88b) und Werft (6ab9b30) im Stadtplan. Neue 2D-Dinge in planExtras() am Ende von cityGenerator.ts (nur 2D, ohne rng, über den Bäumen). Weiter: Bootshäuser Klarsee/Seepromenade/Nebelinsel, Badestege, Klamm-Fußbrücken, Brückenpfeiler, Spielplätze/Gartenmöbel – Lagen dafür aus props3d (braucht boxes/hf → dort Lagefunktionen ggf. wie parkSpots.ts three-frei auslagern). Prüfen: Ausschnitt per vitest-Hilfstest als SVG schreiben, mit chrome --headless --screenshot rendern.
 - (geplanter Auftrag 14.12. 21:25) Kleine Reste erledigt: Öl-/Rostflecken Industrie (ee207fe), Bootshäuser Villenküste Nebelinsel (42d994f). Außerhalb von Punkt 15 ist nichts Freies mehr offen. Als Nächstes: Punkt 15 / GANZ ZULETZT – 2D-Stadtplan an 3D angleichen (großer Block, Felder/Kanten/Logik nicht ändern). Am Tablet ansehen: Flecken am Werft-Gleis, Bootshäuser Moorrand/Südstrand.
