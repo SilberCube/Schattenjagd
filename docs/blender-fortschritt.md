@@ -4,7 +4,7 @@ Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln wer
 
 ## Herzschlag
 Zuletzt aktiv: 2026-12-14 19:08
-Status: AKTIV
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -120,6 +120,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 Ausgelagert nach `docs/blender-protokoll.md` (nur gezielt per grep durchsuchen). Neue Einträge dort unten anhängen, je höchstens 3 Zeilen.
 
 ## Nächster Schritt
+- (geplanter Auftrag 14.12. abends) Runde 3 Punkt 8 Brücken erledigt (c4c12f4). Als Nächstes frei: Punkt 10 Dächer (Dachterrassen, Gaubenformen, Ziegeltöne, Bewuchs) oder Rest von Punkt 7 (dampfende Gullys im Winter, Dampfer). Am Tablet ansehen: Brücken Nebelhafen/Felsenburg.
 - Schrift (Nutzer 2026-12-14): Variante D gewählt – Abril Fatface (Titel) · IBM Plex Mono (Bedienung/Zahlen) · Literata (Text), docs/schrift-vorschlaege.html. ERST SPÄTER umsetzen, wenn der Nutzer es sagt: dann als @fontsource-Pakete einbinden (--f-head/--f-type/--f-body in src/styles.css).
 - (erledigt 2026-12-14, 41aa509) Gelände in Wahrzeichen am Hang geprüft; nur Fischerhafen Nebelinsel musste korrigiert werden. Am Tablet ansehen: Fischerhafen-Ufer und Übergang zum Hang.
 0. ZUERST „Runde 3“ im Plan beachten (Chat-Sitzung ab 14.12. 11:55 arbeitet daran – nur frei markierte Punkte übernehmen; letzter Chat-Commit 12:07 – wenn der Nutzer Runde 3 für geplante Aufträge freigibt, mit Punkt 5 Litfaßsäulen/Briefkästen weitermachen). Erledigt 14.12. nachmittags: Bootshäuser Klarsee (e2f7cde), Werft (0bde412), Klamm-Fußbrücken (2d18ed7), Uferbänke (b18aa4c), Straßencafés Uni-Viertel (96d3f17), Bahnhofsfahnen (0fa6d07), Studentenwohnheime (c203ce7), Schaufenster mit Markisen (8199e0e), Kaimauern an Kanälen und Fluss (2fde2a9, ec3b9a5). Außerhalb von Runde 3 ist kaum noch etwas offen (Idee 9 Schilder/Lichtfleck berührt die Spielanzeige – nur mit Nutzer; Leistung/Nachher-Bilder). Visuelle Ideen Runde 2: Stege Nebelinsel gab es schon (199cb70). Noch frei außerhalb von Runde 3: Kiosk am Blockrand (Achtung: ähnelt Runde-3-Straßenmöbeln der Chat-Sitzung, src/ui/streetFurniture3d.ts – lieber dort mit abstimmen), Bootshäuser an Villenküsten der Nebelinsel, Rost-/Ölflecken im Industrieviertel. Erledigt 14.12.: Sandbänke Nebelinsel (842580b), Vogel-Korrektur (8b6dd27), Wäsche flattert (60bfb2b), Fahrradständer Uni-Viertel (c859e67), Wiesen je Jahreszeit (aea8575), Tauben Uni/Kloster (d742b0b); Markisen erledigt (8199e0e).
