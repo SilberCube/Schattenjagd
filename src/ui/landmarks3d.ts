@@ -29,6 +29,8 @@ interface Placement {
   clear?: [number, number, number, number];
   /** Vergrößerung (Standard 1) */
   scale?: number;
+  /** Höher setzen als das Gelände in der Modellmitte (Modelle am Hang, deren Fundament in den Hang reicht) */
+  lift?: number;
   /** Schwimmt auf dem Wasser (schaukelt leicht) */
   float?: boolean;
   /** Rauch aus dieser Stelle (Modellkoordinaten, y nach oben) */
@@ -47,6 +49,9 @@ export const PARK_JETTY = { x: PARK_LAKE.cx, y: PARK_LAKE.cy - PARK_LAKE.ry };
 /** Riesenrad: Radius bis zur Gondelaufhängung, Zahl der Gondeln (wie im Blender-Skript) */
 const WHEEL_R = 22;
 const GONDOLAS = 12;
+
+/** So viel höher als das Gelände in der Zonenmitte steht das Bergkloster (Felsenburg) */
+export const KLOSTER_LIFT = 2;
 
 /** Wahrzeichen, die zu einer Zonenart gehören – auf jeder Karte, die so eine Zone hat. */
 function zonePlaces(z: Zone): Placement[] {
@@ -82,7 +87,8 @@ function zonePlaces(z: Zone): Placement[] {
     case 'ruine':
       return [{ model: 'ruine', x: cx, y: cy, rot: 0, clear: [cx - 36, cy - 26, cx + 36, cy + 26] }];
     case 'kloster':
-      return [{ model: 'kloster', x: cx, y: cy, rot: 0, clear: bounds }];
+      // am Hang: angehoben, damit der Berg nicht durch den Klostergarten ragt (Fundament im Modell)
+      return [{ model: 'kloster', x: cx, y: cy, rot: 0, clear: bounds, lift: KLOSTER_LIFT }];
     case 'strandbad':
       // wehende Fahne am Mast neben dem Badehaus (Blender: bx1 + 3, by0, 10,8)
       return [{ model: 'strandbad', x: cx, y: cy, rot: 0, clear: bounds, hide: 'fahne', flags: [{ at: [-28.5, 10.8, -16], size: 4, color: '#c8372c' }] }];
@@ -373,7 +379,7 @@ export async function buildLandmarks(map: GameMap, hf: HeightFn): Promise<Landma
     const src = loaded[i];
     if (!src) return;
     const obj = src.clone();
-    const y = p.float ? 0 : hf(p.x, p.y);
+    const y = p.float ? 0 : hf(p.x, p.y) + (p.lift ?? 0);
     obj.position.set(p.x, y, p.y);
     obj.rotation.y = p.rot;
     if (p.scale) obj.scale.setScalar(p.scale);

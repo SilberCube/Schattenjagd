@@ -32,6 +32,9 @@ CLOISTER = lambda: mat('klosterstein', '#e6dcc4')
 ROOF_BROWN = lambda: mat('klosterdach', '#8c5a3f')
 TOWER_ROOF = lambda: mat('turmdach', '#5d4637')
 HERBS = lambda: mat('kraeuter', '#6fae4a')
+HERBS_DARK = lambda: mat('kraeuter_dunkel', '#4e8a3a')
+LAVENDER = lambda: mat('lavendel', '#8e7bb4')
+SOIL = lambda: mat('beeterde', '#5e4632')
 PATH = lambda: mat('kiesweg', '#d8ccb0')
 PLANK = lambda: mat('planken', '#9a7048')
 PLANK_DARK = lambda: mat('planken_dunkel', '#6f4e30')
@@ -180,6 +183,9 @@ def ruine():
 def kloster():
     M = Model('kloster')
     x0, x1 = -41, 41
+    # Fundament reicht in den Hang (das Kloster steht 2 über dem Gelände der Mitte, landmarks3d KLOSTER_LIFT)
+    M.box(x0 - 0.3, x1 + 0.3, -24.3, 26.3, -14, 0, CLOISTER())
+    M.box(28.6, 39.4, 26.3, 32.4, -14, 0, CLOISTER())
     # Kirche (Karte y0 = -26, 10 tief → Modell-Y 16..26), Höhe 12
     M.box(x0 - 0.3, x1 + 0.3, 15.7, 26.3, 0, 0.9, CLOISTER())
     M.box(x0, x1 - 12, 16, 26, 0, 13, CLOISTER())
@@ -222,7 +228,14 @@ def kloster():
     mx, my = (gx0 + gx1) / 2, (gy0 + gy1) / 2
     for (a, b, c, d) in ((gx0 + 1.5, mx - 1.5, gy0 + 1.5, my - 1.5), (mx + 1.5, gx1 - 1.5, gy0 + 1.5, my - 1.5),
                          (gx0 + 1.5, mx - 1.5, my + 1.5, gy1 - 1.5), (mx + 1.5, gx1 - 1.5, my + 1.5, gy1 - 1.5)):
-        M.box(a, b, c, d, 0, 0.55, HERBS())
+        # Erdbeet mit Steinkante, darauf Pflanzreihen: zwei Grüntöne und eine Reihe Lavendel im Wechsel
+        M.box(a, b, c, d, 0, 0.3, CLOISTER())
+        M.box(a + 0.3, b - 0.3, c + 0.3, d - 0.3, 0.3, 0.34, SOIL())
+        rows = int((d - c - 0.6) // 1.3)
+        for r in range(rows):
+            y = c + 0.3 + 0.65 + r * 1.3
+            m = (HERBS, HERBS_DARK, LAVENDER)[r % 3]()
+            M.box(a + 0.8, b - 0.8, y - 0.36, y + 0.36, 0.34, 0.8 if r % 3 != 2 else 0.95, m)
     M.cyl(mx, my, 2.2, 0, 1.0, CLOISTER(), n=12)
     M.cyl(mx, my, 0.5, 1.0, 2.6, CLOISTER(), n=8)
     return M.finish()

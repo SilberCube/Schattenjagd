@@ -17,7 +17,7 @@ import { isFlat } from './terrain3d';
 import { beachOf, ferryRoute, resample } from './waterway';
 import { inVineyard } from './vineyards';
 import { lakeY } from '../game/city/felsenburg';
-import { floatingPlaces, landmarkClears, parkFountains } from './landmarks3d';
+import { KLOSTER_LIFT, floatingPlaces, landmarkClears, parkFountains } from './landmarks3d';
 import { cascadeMeshes } from './cascades3d';
 import { dryWalls } from './drywalls3d';
 import { CLOTHES, figureMaterial, personGeometry } from './people3d';
@@ -1157,7 +1157,7 @@ function plazaLife(map: GameMap, boxes: CityBox[], stallRects: Props['clears'], 
     }
     for (const [x, y] of spots) {
       if (birds.some((bd) => Math.hypot(bd.x - x, bd.y - y) < 0.7) || map.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 8)) continue;
-      birds.push({ x, y, yaw: hash(x, y, 93) * Math.PI * 2, ph: hash(x, y, 95) * 100, on: [cx, cy, z.kind === 'uni' ? 0.18 : 0.12] });
+      birds.push({ x, y, yaw: hash(x, y, 93) * Math.PI * 2, ph: hash(x, y, 95) * 100, on: [cx, cy, z.kind === 'uni' ? 0.18 : KLOSTER_LIFT + 0.12] });
     }
   }
   return { people, birds };
