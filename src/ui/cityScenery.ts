@@ -86,6 +86,36 @@ const steamer = (x: number, y: number) =>
 
 const COAST = islandCoast(0.025);
 
+/**
+ * Sandbänke im Meer um die Nebelinsel: [x, y, Länge, Breite, Drehung°]. Nur wo keine Fähre fährt
+ * (die umrundet die Insel fast ganz – frei sind der Südwesten und die Kartenecken), fern von Feldern.
+ * Liegen auf Wasserhöhe; im 3D-Boden zählt Sand nicht als Wasser, die Brandung säumt sie von selbst.
+ */
+export const SANDBANKS: [number, number, number, number, number][] = [
+  [160, 682, 36, 9, 44],
+  [236, 746, 26, 7, 30],
+  [110, 546, 24, 7, 72],
+  [1095, 94, 28, 8, -18],
+  [102, 112, 22, 6, 35],
+  [1112, 752, 26, 7, 158],
+];
+
+/** Heller Sand: das Meer liegt im Stadtbild unter einem dunklen Schleier, der Strand nicht – so wirkt
+ *  die Sandbank wie der Strand (und der 3D-Boden erkennt sie als Sand, nicht als Wiese). */
+const BANK_SAND = '#fff4c0';
+
+/** Sandbank: helles Flachwasser drumherum, Sand mit Nebenzunge */
+function sandbank([x, y, rx, ry, rot]: [number, number, number, number, number]): string {
+  return (
+    `<g transform="translate(${f(x)} ${f(y)}) rotate(${rot})">` +
+    `<ellipse rx="${f(rx + 16)}" ry="${f(ry + 12)}" fill="${SHALLOW}" opacity="0.5"/>` +
+    `<ellipse rx="${f(rx + 7)}" ry="${f(ry + 5)}" fill="${SHALLOW}"/>` +
+    `<ellipse rx="${f(rx)}" ry="${f(ry)}" fill="${BANK_SAND}"/>` +
+    `<ellipse cx="${f(rx * 0.55)}" cy="${f(ry * 0.5)}" rx="${f(rx * 0.42)}" ry="${f(ry * 0.6)}" fill="${BANK_SAND}"/>` +
+    `</g>`
+  );
+}
+
 export const NEBELINSEL_SCENERY: Scenery = {
   terrain: () => {
     const coast = smoothClosed(COAST);
@@ -134,6 +164,8 @@ export const NEBELINSEL_SCENERY: Scenery = {
       if (x > 330 || i % 3) return;
       under.push(`<path d="M${f(x - 18)} ${f(y - 6)} q4 6 0 12" fill="none" stroke="#f4fbff" stroke-width="1.2" opacity="0.8"/>`);
     });
+    // Sandbänke zuletzt (über den Wellen), ohne den Zufall zu berühren
+    under.push(...SANDBANKS.map(sandbank));
     return { under, tall };
   },
   over: () => [
