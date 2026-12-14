@@ -491,12 +491,14 @@ export class Scene3D {
       // Ob und wann es regnet, würfelt jede Partie selbst aus; etwa jede fünfte schneit es
       // statt zu regnen; auf der Felsenburg gibt es Gewitter
       const seed = this.props?.view.startedAt ?? Date.now();
-      // Entwicklungsserver: ?winter erzwingt eine Winterpartie mit Schnee (zum Ausprobieren)
-      const winter = Math.floor(seed / 1000) % 5 === 0 || (import.meta.env.DEV && location.search.includes('winter'));
+      // Jahreszeit je Partie per Zufall (Nutzerentscheidung 2026-12-14): je ein Fünftel Winter, Herbst, Frühling, Rest Sommer.
+      // Entwicklungsserver: ?winter / ?herbst / ?fruehling erzwingt die Jahreszeit (zum Ausprobieren)
+      const dev = (k: string) => import.meta.env.DEV && location.search.includes(k);
+      const season = Math.floor(seed / 1000) % 5;
+      const winter = dev('winter') || (season === 0 && !dev('herbst') && !dev('fruehling'));
       this.weather = new Weather(winter, geoOf(map).id === 'felsenburg', rainPlan(seed));
-      // Herbst: vorerst nur zum Ausprobieren (?herbst auf dem Entwicklungsserver) – wann er im Spiel kommt, entscheidet der Nutzer
-      this.autumn.value = !winter && import.meta.env.DEV && location.search.includes('herbst') ? 1 : 0;
-      this.spring.value = !winter && import.meta.env.DEV && location.search.includes('fruehling') ? 1 : 0;
+      this.autumn.value = !winter && (dev('herbst') || (season === 1 && !dev('fruehling'))) ? 1 : 0;
+      this.spring.value = !winter && !this.autumn.value && (dev('fruehling') || season === 2) ? 1 : 0;
       this.scene.add(this.weather.group);
       if (this.weather.winter) {
         snowifyCity(city.group, this.snowCover);
