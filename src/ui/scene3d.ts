@@ -24,6 +24,8 @@ import { heightOf } from './terrain3d';
 import { CityLife } from './life3d';
 import { accentColor, figureFor, figureGeometries, hatColor } from './figures3d';
 import { marketLights, snowifyCity } from './snow3d';
+import { cloudifyCity, tickClouds } from './clouds3d';
+import { windAt } from './life3d';
 import { cardSeason } from './treeCards';
 import { TiltShift } from './tiltshift3d';
 import { cityBell, setCityMix } from './sound';
@@ -363,6 +365,8 @@ export class Scene3D {
   private weather: Weather | null = null;
   /** Winterpartie: liegender Schnee (0–1, wächst während es schneit) und Lichterketten */
   private snowCover = { value: 0 };
+  /** Regen gerade (0–1), für die Wolkenschatten */
+  private rainNow = 0;
   /** Herbstfärbung der Laubkarten (0 = Sommer, 1 = Herbst) – auch für Bildschirmfotos per --eval erreichbar */
   readonly autumn = cardSeason.uAutumn;
   /** Frühlingsblüte der Laubkarten (0 = aus, 1 = voll) */
@@ -501,6 +505,8 @@ export class Scene3D {
       }
       this.city = city;
       this.scene.add(city.group);
+      // Wolkenschatten auf allem, was die Sonne trifft
+      cloudifyCity(city.group);
       this.traffic = new Traffic(map, this.routes, this.kit);
       this.scene.add(this.traffic.group);
       this.life = new CityLife(map, this.h, city.chimneys);
@@ -1051,6 +1057,7 @@ export class Scene3D {
     // Bei Regen etwas trüber
     const rain = this.weather?.rainAt(hour ?? 12) ?? 0;
     this.weather?.set(rain);
+    this.rainNow = rain;
     // tiefe Sonne: weniger Himmelslicht (mehr Kontrast, längere sichtbare Schatten)
     this.hemiBase = 1.25 * (1 - 0.55 * night) * (1 - 0.18 * rain) * (1 - 0.22 * sun.warm);
     this.hemi.intensity = this.hemiBase;
@@ -1470,6 +1477,7 @@ export class Scene3D {
       this.hemi.intensity = this.hemiBase + flash * 3.5;
     }
     this.city?.tick(now, this.camera.position);
+    tickClouds(now, windAt(now).a, this.rainNow);
 
     // Auftauchen des Schattens: erst wenn alle stehen und niemand gerade die Kamera hält
     if (this.pendingSpot && !walking && p && !p.paused && p.spotlight?.show && !this.userMoving && !this.showing) {
