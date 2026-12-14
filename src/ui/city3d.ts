@@ -463,7 +463,9 @@ export function storeys(H: number): { rows: number; cellH: number } {
 
 const BRICK = inkHex('#9a5440', 0.45);
 /** Oberflächenarten der Häuser – der Shader legt je Art ein feines Muster darüber */
-const SURF = { none: 0, plaster: 1, brick: 2, tiles: 3, flat: 4, stone: 5 } as const;
+const SURF = { none: 0, plaster: 1, brick: 2, tiles: 3, flat: 4, stone: 5, glass: 6 } as const;
+/** 0 = Tag … 1 = Nacht: Glas in den Häusern selbst (Eckerker) leuchtet wie die Wandfenster */
+const houseNight = { value: 0 };
 const BRICK_WALLS = new Set(['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72']);
 /** Putzfarben des Stadtplans (alle fast gleich hell-beige) … */
 const PLASTER_WALLS = new Set(['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0']);
@@ -489,6 +491,7 @@ const PLASTER_3D = ['#f1ebdf', '#efe4cc', '#ead7ac', '#e7cd96', '#ecd2bc', '#e4b
  */
 function houseDetail(mat: THREE.MeshLambertMaterial) {
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uHouseNight = houseNight;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vHousePos;\nvarying vec3 vHouseN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;\nvHousePos = transformed;\nvHouseN = objectNormal;');
@@ -499,6 +502,8 @@ function houseDetail(mat: THREE.MeshLambertMaterial) {
 varying float vSurf;
 varying vec3 vHousePos;
 varying vec3 vHouseN;
+uniform float uHouseNight;
+float hGlow = 0.0;
 float hRnd(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743); }
 // versetzte Steinreihen: x = Fuge (0 in der Fuge, 1 im Stein), y = Zufallston des Steins, z = Lage in der Reihe (0 unten … 1 oben)
 vec3 hCourse(vec2 uv, float seam) {
@@ -566,6 +571,13 @@ float hNoise(vec2 p) {
     float seg = fract((vHousePos.y - 0.8) / 4.2);
     float streak = smoothstep(0.62, 0.9, col) * seg * smoothstep(0.0, 0.15, seg) * (1.0 - smoothstep(0.5, 1.2, length(fwidth(vec2(along * 4.1, vHousePos.y)))));
     k *= 1.0 - streak * 0.1;
+  } else if (surf == 6) {
+    // Glas: nachts brennt in gut der Hälfte der Zimmer Licht (je Geschoss und Erker), warm in Tönen
+    vec2 cell = vec2(floor(vHousePos.y / 3.2), dot(floor(vHousePos.xz / 6.0), vec2(1.0, 7.0)));
+    float h1 = hRnd(cell + 3.1);
+    float h2 = hRnd(cell + 17.7);
+    hGlow = step(0.08 + h1 * 0.85, uHouseNight) * step(h2, 0.62);
+    diffuseColor.rgb *= 1.0 - hGlow;
   } else if (surf == 4) {
     // Kies auf dem Flachdach
     vec2 uv = vHousePos.xz * 3.0;
@@ -574,6 +586,11 @@ float hNoise(vec2 p) {
   }
   diffuseColor.rgb *= k;
 }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+totalEmissiveRadiance += mix(vec3(1.0, 0.85, 0.54), vec3(1.0, 0.7, 0.35), hRnd(vHousePos.xz)) * hGlow * 0.95;`,
       );
   };
   mat.customProgramCacheKey = () => 'houses';
@@ -992,7 +1009,9 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
             const pv = cv + sa * ap;
             const W = (t: number, y: number, o = 0) => P(pu + tu * t + ca * o, pv + tv * t + sa * o, y);
             b.quad(W(-fw - 0.14, yc - fh - 0.14), W(fw + 0.14, yc - fh - 0.14), W(fw + 0.14, yc + fh + 0.14), W(-fw - 0.14, yc + fh + 0.14), trim, dir(ca, sa));
+            b.kind = SURF.glass;
             b.quad(W(-fw, yc - fh, 0.02), W(fw, yc - fh, 0.02), W(fw, yc + fh, 0.02), W(-fw, yc + fh, 0.02), glass, dir(ca, sa));
+            b.kind = SURF.none;
           }
         }
         // Haube: geschweift (erst steil, dann eingezogen), oben Laterne mit Spitze
@@ -2169,6 +2188,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
       lamps.setLight(k, wet);
       tower?.setLight(k);
       kit?.setLight(k);
+      houseNight.value = k;
     },
     setDetail(q: number) {
       plants?.setDetail(q);

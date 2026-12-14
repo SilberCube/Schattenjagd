@@ -78,23 +78,37 @@ export interface HouseKit {
 }
 
 /** Teile mit Glas, das nachts wie die Fenster der Hauswände leuchtet */
-const GLOW_KINDS = new Set(['erker', 'tuer_laden', 'gaube_front', 'schaufenster_rot', 'schaufenster_gruen', 'schaufenster_blau']);
+const GLOW_KINDS = new Set(['erker', 'tuer_laden', 'gaube_front', 'schaufenster_rot', 'schaufenster_gruen', 'schaufenster_blau', 'tuer_klassik', 'tuer_vordach', 'tuer_gruen']);
+/**
+ * Haustüren: grüne Türblätter sind nach der Umfärbung so dunkel und kühl wie Glas. Dort zählt
+ * nur das Oberlicht, das in hauskit.py (tuer) auf fester Höhe sitzt: Sockel 1,1 + Tür 2,5,
+ * Glas von 0,45 bis 0,05 unter der Oberkante, 0,07 vor der Wand.
+ */
+const GLASS_BAND: Record<string, [number, number]> = {
+  tuer_klassik: [3.13, 3.57],
+  tuer_vordach: [3.13, 3.57],
+  tuer_gruen: [3.13, 3.57],
+};
 
 /**
  * Glasflächen erkennen: in diesen Teilen ist nur das Glas so dunkel und dabei kaum rötlich (nach der
  * Tusche-Umfärbung ≈ 0,047/0,038/0,032; dunkles Holz hat drei- bis viermal so viel Rot wie Blau,
  * Rahmen und Wand sind hell). Ergibt je Ecke 1 (Glas) oder 0.
  */
-function glassMask(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+function glassMask(geo: THREE.BufferGeometry, band?: [number, number]): THREE.BufferGeometry {
   const g = geo.clone();
   const col = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+  const pos = g.getAttribute('position');
   const mask = new Float32Array(g.getAttribute('position').count);
   if (col) {
     for (let i = 0; i < mask.length; i++) {
       const r = col.getX(i);
       const gg = col.getY(i);
       const b = col.getZ(i);
-      mask[i] = r < 0.055 && r < b * 1.7 && gg >= b ? 1 : 0;
+      const y = pos.getY(i);
+      // Glas liegt 0,07 vor dem Ursprung; der Riegel darunter steht weiter vor, das Türblatt dahinter
+      const inBand = !band || (y >= band[0] && y <= band[1] && Math.abs(Math.abs(pos.getZ(i)) - 0.07) < 0.006);
+      mask[i] = inBand && r < 0.055 && r < b * 1.7 && gg >= b ? 1 : 0;
     }
   }
   g.setAttribute('aGlass', new THREE.BufferAttribute(mask, 1));
@@ -348,7 +362,7 @@ export async function buildHouseKit(map: GameMap, boxes: CityBox[], info: HouseI
   const groups: { list: Item[]; mesh: THREE.InstancedMesh }[] = [];
   for (const [kind, list] of byKind) {
     const glow = GLOW_KINDS.has(kind);
-    const mesh = new THREE.InstancedMesh(glow ? glassMask(shapes.get(kind)!) : shapes.get(kind)!, glow ? glowMat : material, list.length);
+    const mesh = new THREE.InstancedMesh(glow ? glassMask(shapes.get(kind)!, GLASS_BAND[kind]) : shapes.get(kind)!, glow ? glowMat : material, list.length);
     mesh.name = `hauskit-${kind}`;
     mesh.count = 0;
     mesh.frustumCulled = false;
