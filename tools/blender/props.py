@@ -712,6 +712,50 @@ def bootshaus():
     return P.finish()
 
 
+def fussbruecke():
+    """Holzbrücke für Fußgänger über den Wildbach (Felsenburg): 32 lang längs X (Enden bei x = ±16 auf
+    z = 0), 1,9 breit, flach gewölbt (Mitte 1,1 höher), zwei Tragbalken, Querbohlen, Geländer mit
+    Pfosten; an den Enden je zwei Steinklötze als Widerlager."""
+    P = Part('fussbruecke')
+    L, hw, rise = 16.0, 0.95, 1.1
+    planks = ['#a07a4c', '#936f45', '#aa8453']
+    beam = '#5e4630'
+    rail = '#6e5234'
+    stone = '#8e8a80'
+
+    def z(x):
+        return rise * (1 - (x / L) ** 2)
+
+    n = 40
+    for k in range(n):
+        x0 = -L + 2 * L * k / n
+        x1 = -L + 2 * L * (k + 1) / n - 0.07
+        zm = z((x0 + x1) / 2)
+        P.box(x0, x1, -hw, hw, zm - 0.12, zm, planks[k % 3], skip_back=False)
+    # Tragbalken in 8 Stücken entlang des Bogens
+    m = 8
+    for side in (-1, 1):
+        y = side * (hw - 0.25)
+        for k in range(m):
+            xa = -L + 2 * L * k / m
+            xb = -L + 2 * L * (k + 1) / m
+            P.beam((xa, y, z(xa) - 0.3), (xb, y, z(xb) - 0.3), 0.3, 0.35, beam)
+    # Geländer: Pfosten und Handlauf
+    posts = 9
+    for side in (-1, 1):
+        y = side * (hw - 0.05)
+        xs = [-L + 0.3 + (2 * L - 0.6) * k / (posts - 1) for k in range(posts)]
+        for x in xs:
+            P.box(x - 0.07, x + 0.07, y - 0.07, y + 0.07, z(x) - 0.1, z(x) + 1.05, rail, skip_back=False)
+        for a, b in zip(xs, xs[1:]):
+            P.beam((a, y, z(a) + 1.0), (b, y, z(b) + 1.0), 0.1, 0.1, rail)
+            P.beam((a, y, z(a) + 0.5), (b, y, z(b) + 0.5), 0.06, 0.06, rail)
+    # Widerlager aus Bruchstein
+    for x in (-L, L):
+        P.box(x - 1.0, x + 1.0, -hw - 0.3, hw + 0.3, -1.6, -0.1, stone, skip_back=False)
+    return P.finish()
+
+
 def fischersteg():
     """Verwitterter Fischersteg (Nebelinsel): vom Ufer (y = 0) 15 weit ins Wasser (-Y), 2,2 breit,
     Belag auf z = 0,8; graue, ungleich lange Bohlen mit Lücken, schiefe Pfähle, am Ende zwei hohe
@@ -978,6 +1022,7 @@ BUILDERS = [
     lambda: ruderboot_kai('ruderboot_kai_rot', '#a8443a'),
     badesteg,
     bootshaus,
+    fussbruecke,
     fischersteg,
     lambda: garage('garage_hell', '#eeeae2'),
     lambda: garage('garage_holz', '#8a6240'),
