@@ -5,7 +5,7 @@
  * Wasser liegt immer auf Höhe 0.
  */
 import { felsenHeight } from '../game/city/felsenburg';
-import { geoOf } from '../game';
+import { geoOf, shapeBounds } from '../game';
 import type { GameMap } from '../game';
 
 export type HeightFn = (x: number, y: number) => number;
@@ -39,11 +39,26 @@ function nebelinselHeight(x: number, y: number): number {
   return Math.max(0, 1.6 * h * inland);
 }
 
+/** Geländehöhe in der Fischerhafen-Zone der Nebelinsel und Breite des Übergangs ringsum */
+const HARBOR_LEVEL = 1.2;
+const HARBOR_RAMP = 55;
+
 /** Höhenfunktion der Karte; Wasser (Meer, See, Fluss) bleibt auf 0. */
 export function heightOf(map: GameMap): HeightFn {
   const geo = geoOf(map);
   if (geo.id === 'nebelinsel') {
-    return (x, y) => (geo.inSea([x, y]) ? 0 : nebelinselHeight(x, y));
+    // Der Fischerhafen liegt am Wasser: Gelände dort auf Kaihöhe absenken, nach außen sanft auslaufen
+    // (sonst stand das ganze Hafenmodell samt Stegen ~15 über dem Wasser an einer Steilkante)
+    const harbor = geo.zones.find((z) => z.kind === 'fischerhafen');
+    const hb = harbor ? shapeBounds(harbor.shape) : null;
+    return (x, y) => {
+      if (geo.inSea([x, y])) return 0;
+      const h = nebelinselHeight(x, y);
+      if (!hb) return h;
+      const d = Math.hypot(Math.max(hb.minX - x, 0, x - hb.maxX), Math.max(hb.minY - y, 0, y - hb.maxY));
+      const w = 1 - smooth(d / HARBOR_RAMP);
+      return w > 0 ? h + (Math.min(h, HARBOR_LEVEL) - h) * w : h;
+    };
   }
   if (geo.id === 'felsenburg') {
     const base = felsenHeight([760, 905]) * FELSEN_SCALE;

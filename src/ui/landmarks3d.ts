@@ -27,6 +27,8 @@ interface Placement {
   rot: number;
   /** Rechteck [x0, y0, x1, y1]: Häuser und Bäume des Generators, deren Mitte hier liegt, entfallen */
   clear?: [number, number, number, number];
+  /** Weitere vom Modell belegte Flächen (z. B. Stege ins Wasser): räumen nichts, halten aber Kulissen fern */
+  taken?: [number, number, number, number][];
   /** Vergrößerung (Standard 1) */
   scale?: number;
   /** Höher setzen als das Gelände in der Modellmitte (Modelle am Hang, deren Fundament in den Hang reicht) */
@@ -52,6 +54,9 @@ const GONDOLAS = 12;
 
 /** So viel höher als das Gelände in der Zonenmitte steht das Bergkloster (Felsenburg) */
 export const KLOSTER_LIFT = 2;
+
+/** Lage der Holzstege des Fischerhafens (Modell-x, wie in tools/blender/wahrzeichen3.py) */
+const FISCHER_STEGE = [-53, 6, 51];
 
 /** Wahrzeichen, die zu einer Zonenart gehören – auf jeder Karte, die so eine Zone hat. */
 function zonePlaces(z: Zone): Placement[] {
@@ -94,7 +99,15 @@ function zonePlaces(z: Zone): Placement[] {
       return [{ model: 'strandbad', x: cx, y: cy, rot: 0, clear: bounds, hide: 'fahne', flags: [{ at: [-28.5, 10.8, -16], size: 4, color: '#c8372c' }] }];
     case 'fischerhafen':
       return [
-        { model: 'fischerhafen', x: cx, y: cy, rot: 0, clear: bounds },
+        {
+          model: 'fischerhafen',
+          x: cx,
+          y: cy,
+          rot: 0,
+          clear: bounds,
+          // drei Holzstege (6 breit, bis 28 über die Kaimauer hinaus)
+          taken: FISCHER_STEGE.map((sx): [number, number, number, number] => [cx + sx - 4, b.maxY - 3, cx + sx + 4, b.maxY + 31]),
+        },
         { model: 'kutter_blau', x: cx + 30, y: b.maxY + 16, rot: Math.PI / 2 + 0.1, float: true },
       ];
     case 'friedhof':
@@ -155,7 +168,7 @@ export function floatingPlaces(map: GameMap): Placement[] {
 
 /** Flächen, die Wahrzeichen belegen (für Kulisse, die dort nicht stehen darf). */
 export function landmarkClears(map: GameMap): [number, number, number, number][] {
-  return placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
+  return placesFor(map).flatMap((p) => [...(p.clear ? [p.clear] : []), ...(p.taken ?? [])]);
 }
 
 /**
