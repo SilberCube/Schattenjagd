@@ -175,6 +175,8 @@ interface GroundUniforms {
   uTexel: { value: THREE.Vector2 };
   /** Kontaktschatten (contactShade.ts), weiß = unverdeckt */
   uAo: { value: THREE.Texture };
+  /** Kartengröße (für Bildkoordinaten aus Weltkoordinaten) */
+  uWorld: { value: THREE.Vector2 };
 }
 
 /**
@@ -204,6 +206,9 @@ uniform float uAutumn;
 uniform float uSpring;
 uniform vec2 uTexel;
 uniform sampler2D uAo;
+uniform vec2 uWorld;
+// Spiegelbild der Ufer (im Farbteil gesetzt, beim Himmelsglanz gebraucht)
+float gRefl = 0.0;
 // weiches Wertrauschen (für Gras, ohne sichtbares Raster)
 float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gNoise(vec2 p) {
@@ -318,6 +323,20 @@ diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - nb) * 0.7 * shar
   float fb = gNoise(vCityXZ * 1.05 + vec2(-uTime * 0.21, uTime * 0.17));
   float foamK = shore * smoothstep(0.5, 0.78, fa * 0.55 + fb * 0.45 + (0.72 - wetBlur) * 0.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, gLin(vec3(0.86, 0.88, 0.85)), foamK * 0.55 * (1.0 - ink) * (1.0 - smoothstep(0.3, 0.9, px)));
+  // Spiegelbild der Ufer: Häuser und Bäume am Wasser (aus dem Kontaktschatten-Bild) spiegeln sich als
+  // dunkle, leicht grünliche Säume – vom Betrachter weg gesucht, von der Dünung verwackelt
+  vec2 rDir = normalize(vCityXZ - cameraPosition.xz + vec2(0.0001));
+  float rWob = (gNoise(vCityXZ * vec2(0.09, 0.45) + vec2(uTime * 0.35, 0.0)) - 0.5) * 3.0;
+  float refl = 0.0;
+  for (int k = 1; k <= 6; k++) {
+    vec2 q = vCityXZ + rDir * (float(k) * 3.5 + rWob) + vec2(rWob * 0.4, 0.0);
+    float a = texture2D(uAo, vec2(q.x / uWorld.x, 1.0 - q.y / uWorld.y)).r;
+    refl = max(refl, (1.0 - a) * (1.0 - float(k) * 0.11));
+  }
+  refl = clamp(refl * 2.0, 0.0, 1.0) * gMask.r * (1.0 - ink);
+  // gespiegeltes Grün/Mauerwerk statt Himmel: olivgrün, der Himmelsglanz fällt dort weg
+  diffuseColor.rgb = mix(diffuseColor.rgb, gLin(vec3(0.22, 0.30, 0.17)), refl * 0.7);
+  gRefl = refl;
 }
 // Kontaktschatten: am Fuß der Häuser, in Gassen und unter Bäumen etwas dunkler (nicht auf dem Wasser)
 diffuseColor.rgb *= mix(1.0, texture2D(uAo, vMapUv).r, 1.0 - gMask.r);
@@ -342,7 +361,7 @@ diffuseColor.rgb *= 1.0 + gMask.r * (0.09 * swell + 0.05 * ripple);`,
 float facing = abs(dot(normalize(vViewPosition), normal));
 float fres = pow(1.0 - facing, 3.0);
 // (nur ein kühler Hauch, das Wasser muss als Wasser erkennbar bleiben)
-outgoingLight += gMask.r * fres * 0.24 * vec3(0.7, 0.82, 0.95) * (0.2 + 0.8 * uDay);
+outgoingLight += gMask.r * fres * (1.0 - gRefl) * 0.24 * vec3(0.7, 0.82, 0.95) * (0.2 + 0.8 * uDay);
 // Glitzern auf dem Wasser: kleine helle Funken, tagsüber kräftig, nachts nur ein Schimmer
 float g1 = sin(dot(vCityXZ, vec2(0.93, 0.27)) + uTime * 2.6) * sin(dot(vCityXZ, vec2(-0.33, 1.02)) - uTime * 2.1);
 float g2 = sin(dot(vCityXZ, vec2(0.58, -0.72)) - uTime * 1.6 + swell);
@@ -1961,6 +1980,7 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
     uGroundMask: { value: maskTex },
     uTexel: { value: new THREE.Vector2(1 / canvas.width, 1 / canvas.height) },
     uAo: { value: noShade() },
+    uWorld: { value: new THREE.Vector2(map.width, map.height) },
   };
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
