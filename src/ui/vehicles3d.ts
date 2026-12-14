@@ -12,6 +12,7 @@ import type { HeightFn } from './terrain3d';
 import { buildCableways, cableLayout } from './cableway3d';
 import { loadShapes } from './glbShapes';
 import { railHeight } from './props3d';
+import { softTexture, windAt } from './life3d';
 import type { CableLayout } from './cableway3d';
 
 /** Wie eine Figur unterwegs ist: zu Fuß/Rad oder in einem Fahrzeug. */
@@ -690,6 +691,11 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 export class Traffic {
   readonly group = new THREE.Group();
   private shuttles: Shuttle[] = [];
+  /** Rauchfahne der Fähren: Wölkchen steigen dort auf, wo der Schornstein beim Ausstoßen war (Spur hinter dem Schiff) */
+  private smoke: { s: Shuttle; sprite: THREE.Sprite; phase: number; from: THREE.Vector3; lastK: number }[] = [];
+  private smokeTex: THREE.Texture | null = null;
+  /** Bei niedriger Grafikstufe nur jedes zweite Rauchwölkchen */
+  smokeFull = true;
 
   constructor(map: GameMap, routes: Routes, kit: VehicleKit) {
     // Seilbahn: jede Verbindung ist eine eigene Pendelbahn mit einer Gondel (die Linien der Karte
@@ -735,7 +741,17 @@ export class Traffic {
       const obj = kit.make(kind);
       this.group.add(obj);
       const look = kind === 'metro' ? 12 : kind === 'faehre' ? 10 : kind === 'tram' ? 9 : 4;
-      this.shuttles.push({ obj, pts, cum, legs, cycle: t, offset: (t * c) / count + phase, hang: kind === 'seilbahn', yaw: NaN, look, tram: kind === 'tram', metro: kind === 'metro', dwelling: true });
+      const s: Shuttle = { obj, pts, cum, legs, cycle: t, offset: (t * c) / count + phase, hang: kind === 'seilbahn', yaw: NaN, look, tram: kind === 'tram', metro: kind === 'metro', dwelling: true };
+      this.shuttles.push(s);
+      if (kind === 'faehre') {
+        this.smokeTex ??= softTexture(true);
+        for (let k = 0; k < 5; k++) {
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false, color: 0x9a968f }));
+          sprite.visible = false;
+          this.group.add(sprite);
+          this.smoke.push({ s, sprite, phase: k / 5, from: new THREE.Vector3(), lastK: 1 });
+        }
+      }
     }
   }
 
@@ -786,6 +802,27 @@ export class Traffic {
       // im Stand gemächlich wenden, in der Fahrt die Kurve weich nachziehen
       s.yaw = dampAngle(s.yaw, target, dt, k >= 1 ? 480 : 240);
       s.obj.rotation.y = s.yaw;
+    }
+    if (!this.smoke.length) return;
+    // Rauch der Fähren: jedes Wölkchen startet am Schornstein (Modell: x −6, Oberkante 11,3),
+    // steigt auf, wird vom Wind abgetrieben und verblasst – das Schiff fährt ihm davon
+    const { a: windA, s: windS } = windAt(now);
+    const wx = Math.cos(windA);
+    const wz = -Math.sin(windA);
+    for (let i = 0; i < this.smoke.length; i++) {
+      const p = this.smoke[i];
+      const k = (now / 4200 + p.phase) % 1;
+      if (k < p.lastK) {
+        p.s.obj.updateMatrixWorld();
+        p.from.set(-6, 11.6, 0).applyMatrix4(p.s.obj.matrixWorld);
+      }
+      p.lastK = k;
+      p.sprite.visible = this.smokeFull || i % 2 === 0;
+      const drift = Math.pow(k, 1.4) * 18 * windS;
+      p.sprite.position.set(p.from.x + wx * drift, p.from.y + k * 14 * (1 - 0.4 * windS * k), p.from.z + wz * drift);
+      const size = 2.5 + k * 11;
+      p.sprite.scale.set(size, size, 1);
+      (p.sprite.material as THREE.SpriteMaterial).opacity = 0.75 * Math.sin(Math.PI * Math.sqrt(k));
     }
   }
 }

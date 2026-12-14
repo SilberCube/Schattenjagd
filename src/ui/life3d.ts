@@ -49,7 +49,7 @@ export function windAt(now: number): { a: number; s: number } {
 }
 
 
-function softTexture(dense = false): THREE.CanvasTexture {
+export function softTexture(dense = false): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;

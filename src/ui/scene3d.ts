@@ -1677,6 +1677,7 @@ export class Scene3D {
     this.city?.setDetail(q);
     this.kit.setDetail(q);
     if (this.life) this.life.density = q === 2 ? 1 : q === 1 ? 0.5 : 0.25;
+    if (this.traffic) this.traffic.smokeFull = q > 0;
   }
 
   /** Ein Bild zeichnen – mit Miniatur-Look nur in der Schrägansicht (von oben soll alles lesbar sein). */
