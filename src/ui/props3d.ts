@@ -277,6 +277,58 @@ export function lakeJetties(map: GameMap, boxes: CityBox[], hf: HeightFn, trees:
 }
 
 /**
+ * Bootshäuser am Klarsee vor der Seepromenade (Felsenburg, Villenviertel am Wasser): auf Pfählen
+ * 8 weit übers Wasser, weit auseinander; nicht an Badestegen, Feldern, Straßen, Häusern,
+ * Bäumen, Fährweg, Booten, Strandbad und Bach.
+ */
+export function lakeBoathouses(map: GameMap, boxes: CityBox[], hf: HeightFn, trees: CityTree[], jetties: Spot[]): Spot[] {
+  const geo = geoOf(map);
+  if (geo.id !== 'felsenburg') return [];
+  const ferry: [number, number][] = [];
+  for (const e of map.edges) if (e.transport === 'faehre') for (const p of resample(ferryRoute(map, e).water, 4)) ferry.push([p.x, p.y]);
+  const road: [number, number][] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const n = Math.max(4, Math.ceil((Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15) / 3));
+    for (let k = 0; k <= n; k++) {
+      const p = at(cv, k / n);
+      road.push([p.x, p.y]);
+    }
+  }
+  const boats: [number, number][] = floatingPlaces(map).map((p) => [p.x, p.y]);
+  const near = (pts: [number, number][], x: number, y: number, r: number) =>
+    pts.some(([px, py]) => Math.abs(px - x) < r && Math.abs(py - y) < r && Math.hypot(px - x, py - y) < r);
+  const nodes: [number, number][] = map.nodes.map((n) => [n.x, n.y]);
+  const busy = geo.zones.filter((z) => ['strandbad', 'fischerhafen', 'hafen'].includes(z.kind));
+  const out: Spot[] = [];
+  const placed: number[] = jetties.map((j) => j.x);
+  for (let x = 330; x < 830; x += 6) {
+    if (placed.some((px) => Math.abs(px - x) < 70) || hash(x, 0, 83) > 0.45) continue;
+    const y0 = lakeY(x);
+    const s = (lakeY(x + 2) - lakeY(x - 2)) / 4;
+    const l = Math.hypot(s, 1);
+    const nx = -s / l;
+    const ny = 1 / l;
+    // Das Stadtbild zeichnet den Sand gut 8 über die Uferlinie: Rückwand dort, Haus über dem Wasser
+    const rx = x + nx * 9;
+    const ry = y0 + ny * 9;
+    if (geo.inRiver([rx, ry], 25) || hf(rx - nx * 2, ry - ny * 2) > 1.6) continue;
+    let ok = !boxes.some((b) => Math.hypot(b.cx - rx, b.cy - ry) < Math.max(b.w, b.d) / 2 + 6);
+    ok &&= !trees.some((t) => Math.hypot(t.x - rx, t.y - ry) < t.r + 4);
+    for (let k = -4; ok && k <= 8; k += 2) {
+      const px = rx + nx * k;
+      const py = ry + ny * k;
+      if (near(nodes, px, py, 18) || near(road, px, py, 10) || near(ferry, px, py, 11) || near(boats, px, py, 14)) ok = false;
+      else if (busy.some((z) => inShape([px, py], z.shape, 20))) ok = false;
+    }
+    if (!ok) continue;
+    placed.push(x);
+    out.push({ kind: 'bootshaus', x: rx, y: ry, rot: Math.atan2(nx, ny), lift: -hf(rx, ry) });
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+/**
  * Verwitterte Fischerstege an der Küste der Nebelinsel: am natürlichen Ufer 15 weit senkrecht ins
  * Wasser (Richtung aus dem Mittel der nassen Punkte ringsum), weit auseinander; nicht an Häfen,
  * Strandbad, Leuchtturm, Feldern, Straßen, Häusern, Bäumen, Wahrzeichen, Fährwegen und Booten. An
@@ -1506,7 +1558,9 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   spots.push(...cat.spots);
   spots.push(...buoys(map));
   spots.push(...quayside(map, boxes, hf, trees));
-  spots.push(...lakeJetties(map, boxes, hf, trees));
+  const jetties = lakeJetties(map, boxes, hf, trees);
+  spots.push(...jetties);
+  spots.push(...lakeBoathouses(map, boxes, hf, trees, jetties));
   spots.push(...coastJetties(map, boxes, hf, trees));
   const uniCafes = studentCafes(map, boxes, spots, lawns);
   spots.push(...uniCafes);

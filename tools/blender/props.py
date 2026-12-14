@@ -633,6 +633,85 @@ def badesteg():
     return P.finish()
 
 
+def bootshaus():
+    """Bootshaus am Seeufer (Felsenburg, Seepromenade): Holzhaus auf Pfählen, schwedenrot mit weißen
+    Eckbrettern, Satteldach längs zum Wasser. Ursprung = Uferpunkt (y = 0, z = 0 = Wasserspiegel),
+    das Haus reicht von y = +1 (Land) bis y = -8 (Wasser, -Y = Vorderseite). Vorn offenes Bootstor mit
+    Ruderboot im Dunkeln, rechts ein schmaler Laufsteg."""
+    P = Part('bootshaus')
+    hw, yb, yf = 2.6, 1.0, -8.0
+    zs, ze, zr = 0.6, 2.8, 4.75
+    reds = ['#b5503b', '#a84834']
+    white = '#ece6da'
+    pile = '#4e3c2a'
+    dark = '#1c2226'
+    # Pfähle unter dem Haus und dem Laufsteg
+    for y in (yb, -2.0, -5.0, yf):
+        for x in (-hw, hw, hw + 1.25):
+            P.box(x - 0.17, x + 0.17, y - 0.17, y + 0.17, -2.0, zs, pile, skip_back=False)
+    # Schwelle rundum
+    for x in (-hw, hw):
+        P.box(x - 0.14, x + 0.14, yf, yb, zs - 0.3, zs, '#5a4330', skip_back=False)
+    # Seitenwände aus Brettfeldern (leicht wechselnde Farbe), innen dunkel
+    n = 9
+    for k in range(n):
+        y0 = yf + (yb - yf) * k / n
+        y1 = yf + (yb - yf) * (k + 1) / n
+        c = reds[k % 2]
+        P.box(-hw, -hw + 0.12, y0, y1, zs, ze, c, skip_back=False)
+        P.box(hw - 0.12, hw, y0, y1, zs, ze, c, skip_back=False)
+    P.face([(-hw + 0.13, yb - 0.13, zs), (-hw + 0.13, yf, zs), (-hw + 0.13, yf, ze), (-hw + 0.13, yb - 0.13, ze)], dark)
+    P.face([(hw - 0.13, yf, zs), (hw - 0.13, yb - 0.13, zs), (hw - 0.13, yb - 0.13, ze), (hw - 0.13, yf, ze)], dark)
+    # Rückwand (Land) mit Tür
+    P.box(-hw, hw, yb - 0.12, yb, zs, ze, reds[0], skip_back=False)
+    P.face([(hw - 0.13, yb - 0.13, zs), (-hw + 0.13, yb - 0.13, zs), (-hw + 0.13, yb - 0.13, zr), (hw - 0.13, yb - 0.13, zr)], dark)
+    P.box(-0.55, 0.55, yb, yb + 0.06, zs, zs + 1.9, '#5b6a5a', skip_back=False)
+    P.box(-0.7, 0.7, yb + 0.06, yb + 0.1, zs + 1.9, zs + 2.05, white, skip_back=False)
+    # Wasser im Haus dunkel, Ruderboot darin
+    P.face([(-hw + 0.13, yf, 0.03), (hw - 0.13, yf, 0.03), (hw - 0.13, yb - 0.13, 0.03), (-hw + 0.13, yb - 0.13, 0.03)], '#22312f')
+    P.box(-0.75, 0.75, -6.6, -1.0, 0.05, 0.55, '#e6dfcf', skip_back=False)
+    P.box(-0.6, 0.6, -6.4, -1.2, 0.5, 0.56, '#7a5132', skip_back=False)
+    P.box(-0.4, 0.4, -7.3, -6.6, 0.1, 0.5, '#e6dfcf', skip_back=False)
+    # Giebel vorn (über dem Tor) und hinten
+    P.face([(-hw, yf, ze), (hw, yf, ze), (0.0, yf, zr - 0.15)], reds[1])
+    P.face([(hw, yf + 0.12, ze), (-hw, yf + 0.12, ze), (0.0, yf + 0.12, zr - 0.15)], dark)
+    P.face([(hw, yb, ze), (-hw, yb, ze), (0.0, yb, zr - 0.15)], reds[0])
+    # Torsturz, Eckbretter, Windbretter in Weiß
+    P.box(-hw, hw, yf - 0.06, yf + 0.12, ze - 0.25, ze, white, skip_back=False)
+    for x in (-hw, hw):
+        for y in (yf, yb):
+            P.box(x - 0.1, x + 0.1, y - 0.1, y + 0.1, zs, ze, white, skip_back=False)
+    for y in (yf - 0.38, yb + 0.38):
+        P.beam((-hw - 0.35, y, ze - 0.2), (0.0, y, zr + 0.05), 0.12, 0.22, white)
+        P.beam((hw + 0.35, y, ze - 0.2), (0.0, y, zr + 0.05), 0.12, 0.22, white)
+    # Je Seite ein kleines Fenster
+    for s in (-1, 1):
+        x = s * (hw + 0.02)
+        P.box(x - 0.06, x + 0.06, -4.2, -2.8, 1.5, 2.35, white, skip_back=False)
+        P.box(x - 0.08 * s - 0.03, x - 0.08 * s + 0.03, -4.05, -2.95, 1.62, 2.23, '#2b3236', skip_back=False)
+    # Satteldach mit Überstand, oben Pappschindeln, unten dunkel
+    ov, yf2, yb2 = 0.35, yf - 0.4, yb + 0.4
+    roof = '#5f5954'
+    l0, l1 = (-hw - ov, ze - 0.25), (0.0, zr)
+    r0 = (hw + ov, ze - 0.25)
+    P.face([(l0[0], yf2, l0[1]), (l1[0], yf2, l1[1]), (l1[0], yb2, l1[1]), (l0[0], yb2, l0[1])], roof)
+    P.face([(r0[0], yf2, r0[1]), (r0[0], yb2, r0[1]), (l1[0], yb2, l1[1]), (l1[0], yf2, l1[1])], roof)
+    P.face([(l0[0], yb2, l0[1] - 0.12), (l1[0], yb2, l1[1] - 0.12), (l1[0], yf2, l1[1] - 0.12), (l0[0], yf2, l0[1] - 0.12)], '#2e2a28')
+    P.face([(r0[0], yf2, r0[1] - 0.12), (l1[0], yf2, l1[1] - 0.12), (l1[0], yb2, l1[1] - 0.12), (r0[0], yb2, r0[1] - 0.12)], '#2e2a28')
+    P.box(-0.12, 0.12, yf2, yb2, zr - 0.02, zr + 0.12, '#3a3532', skip_back=False)
+    # Laufsteg rechts längs der Wand
+    planks = ['#a98657', '#9b7a4d', '#b08d5e']
+    m = 12
+    for k in range(m):
+        y0 = yf - 0.3 + (yb + 0.8 - yf + 0.3) * k / m
+        y1 = yf - 0.3 + (yb + 0.8 - yf + 0.3) * (k + 1) / m - 0.07
+        P.box(hw + 0.05, hw + 1.4, y0, y1, 0.78, 0.9, planks[k % 3], skip_back=False)
+    # Rettungsring an der Wand
+    P.box(hw + 0.01, hw + 0.08, -6.6, -6.0, 1.4, 2.0, '#e8e2d8', skip_back=False)
+    P.box(hw + 0.02, hw + 0.09, -6.45, -6.15, 1.55, 1.85, '#d0473a', skip_back=False)
+    return P.finish()
+
+
 def fischersteg():
     """Verwitterter Fischersteg (Nebelinsel): vom Ufer (y = 0) 15 weit ins Wasser (-Y), 2,2 breit,
     Belag auf z = 0,8; graue, ungleich lange Bohlen mit Lücken, schiefe Pfähle, am Ende zwei hohe
@@ -898,6 +977,7 @@ BUILDERS = [
     lambda: ruderboot_kai('ruderboot_kai_blau', '#3a6a9a'),
     lambda: ruderboot_kai('ruderboot_kai_rot', '#a8443a'),
     badesteg,
+    bootshaus,
     fischersteg,
     lambda: garage('garage_hell', '#eeeae2'),
     lambda: garage('garage_holz', '#8a6240'),
