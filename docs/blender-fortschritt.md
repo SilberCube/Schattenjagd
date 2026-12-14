@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 21:16
+Zuletzt aktiv: 2026-12-14 21:25
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
@@ -121,6 +121,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 Ausgelagert nach `docs/blender-protokoll.md` (nur gezielt per grep durchsuchen). Neue Einträge dort unten anhängen, je höchstens 3 Zeilen.
 
 ## Nächster Schritt
+- (geplanter Auftrag 14.12. 21:25) Kleine Reste erledigt: Öl-/Rostflecken Industrie (ee207fe), Bootshäuser Villenküste Nebelinsel (42d994f). Außerhalb von Punkt 15 ist nichts Freies mehr offen. Als Nächstes: Punkt 15 / GANZ ZULETZT – 2D-Stadtplan an 3D angleichen (großer Block, Felder/Kanten/Logik nicht ändern). Am Tablet ansehen: Flecken am Werft-Gleis, Bootshäuser Moorrand/Südstrand.
 - (geplanter Auftrag 14.12. 21:15) Punkt 11 abgeschlossen (081c04c). Runde 3 bis auf 15 fertig. Als Nächstes: Punkt 15 / GANZ ZULETZT – 2D-Stadtplan an 3D angleichen (Felder/Kanten/Logik nicht ändern). Kleine freie Reste: Bootshäuser an Villenküsten Nebelinsel, Rost-/Ölflecken Industrie. Hinweis: Stufe 0 zeichnet in der Übersicht ~1,2 Mio. Dreiecke – falls das Tablet ruckelt, dort ansetzen.
 - (geplanter Auftrag 14.12. ~20 Uhr) Punkt 12 Ladezeit fertig (Modelle gzip beim Build, Ladebalken). Am Tablet nach dem nächsten Deploy prüfen: Modelle erscheinen, Ladebalken unten. Weiter mit 14, dann 11, zuletzt 15.
 - (geplanter Auftrag 14.12. ab 19:33) Punkte 6, 10, 13 fertig (0672ca6 Laternen in Pfützen, c7e68e1 Gaubenformen, 6ab1189 Bildvergleich). Als Nächstes frei: 12 Ladezeit (Modelle/Bilder komprimieren, Ladebalken), dann 14 Wiederholung der Schattenroute, 11 Leistung (niedrig), zuletzt 15. Vor sichtbaren Änderungen `node tools/bildvergleich.mjs <karte> --neu`, danach ohne Option vergleichen. Am Tablet ansehen: Laternenstreifen bei Regen nachts, neue Gauben.
