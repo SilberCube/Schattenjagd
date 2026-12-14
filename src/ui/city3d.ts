@@ -477,6 +477,16 @@ const INFILL = ['#f2ead9', '#efe3c8', '#f4ecdc', '#eadbb8', '#f0e0c4', '#e9d9bf'
 const OLD_ROOFS = ['#8f4a36', '#9a5540', '#7f4636', '#8a5a44', '#744538', '#94503a'];
 /** Speicher: Schieferdächer, Ladeluken aus Holz */
 const SLATE = ['#4d5257', '#565b60', '#474a4f', '#5b5a58'];
+/** Gründächer (Sedum, moosig) */
+const GREEN_ROOFS = ['#5f7440', '#6b7a45', '#566a3a', '#77804a'];
+/** Holzdecks der Dachterrassen */
+const DECK = ['#9a7552', '#8a6a4b', '#a88560', '#7d6550'];
+/** Geländer der Dachterrassen (Metall dunkel bis hell) */
+const RAILS = ['#3c4146', '#5a5f63', '#7d8488'];
+/** Sonnenschirme */
+const PARASOLS = ['#c8553d', '#e8dcc0', '#3d6f8c', '#d9a441', '#5d7d4a'];
+/** Andere Ziegeltöne für einen Teil der neueren Satteldächer: engobiert dunkelbraun, hellrot, anthrazit, braun */
+const TILE_ALT = ['#5e3a2e', '#a65a3c', '#45484b', '#7d5a44', '#94452f'];
 const LUKE = ['#5d6e4f', '#6e5139', '#506170'];
 /** Gründerzeit: Sandstein, Ocker, Graugrün, Altrosa, Steingrau, Creme – Stuck jeweils heller */
 const GZ_WALLS = ['#dcc7a0', '#d6bb88', '#c9ccb6', '#dcbfab', '#cfc8ba', '#e4d6ba', '#cdb58f', '#c6c0b0'];
@@ -621,6 +631,8 @@ function houseWall(box: CityBox, i: number, old: boolean): string {
 function houseRoof(box: CityBox, i: number, old: boolean): string {
   if (box.look === 'speicher' || (box.look === 'villa' && hash(i + 47) < 0.45)) return shadeHex(SLATE[Math.floor(hash(i + 43) * SLATE.length)], 0.92 + hash(i + 17) * 0.14);
   if (old) return shadeHex(OLD_ROOFS[Math.floor(hash(i + 41) * OLD_ROOFS.length)], 0.9 + hash(i + 17) * 0.16);
+  // ein Teil der Dächer mit anderer Eindeckung, damit die Dachlandschaft gewachsen wirkt
+  if (box.roof.kind === 'pitched' && hash(i + 191) < 0.22) return shadeHex(TILE_ALT[Math.floor(hash(i + 193) * TILE_ALT.length)], 0.92 + hash(i + 17) * 0.14);
   return shadeHex(inkHex(box.roof.color, 0.45), 0.94 + hash(i + 17) * 0.12);
 }
 /** Firsthöhe über der Traufe (Altstadt: steile Giebel in leicht verschiedenen Höhen) */
@@ -674,6 +686,71 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
   };
   boxes.forEach((box, i) => {
     const H = box.H * HOUSE_SCALE;
+    /**
+     * Dachterrasse auf einem Flachdach: Holzdeck auf einer Hälfte, Geländer rundum,
+     * Pflanzkübel mit Grün und ein Sonnenschirm. Alles im Häuserkörper (kein eigener Zeichenaufruf).
+     */
+    const roofTerrace = (i: number, hw: number, hd: number, y: number) => {
+      const side = hash(i + 161) < 0.5 ? -1 : 1;
+      const alongU = hw >= hd;
+      // Deck: halbe Dachfläche auf der längeren Achse
+      const du = alongU ? hw * 0.5 - 0.4 : hw - 0.6;
+      const dv = alongU ? hd - 0.6 : hd * 0.5 - 0.4;
+      const cu = alongU ? side * (hw - du - 0.3) : 0;
+      const cv = alongU ? 0 : side * (hd - dv - 0.3);
+      lid(0, y + 0.06, DECK[Math.floor(hash(i + 163) * DECK.length)], du, dv, cu, cv);
+      // Geländer rundum an der Dachkante, innen und außen sichtbar
+      const rail = RAILS[Math.floor(hash(i + 167) * RAILS.length)];
+      const e = -0.15;
+      const cs: [number, number][] = [[-hw - e, -hd - e], [hw + e, -hd - e], [hw + e, hd + e], [-hw - e, hd + e]];
+      for (let k = 0; k < 4; k++) {
+        const [u0, v0] = cs[k];
+        const [u1, v1] = cs[(k + 1) % 4];
+        const n = dir((u0 + u1) / 2, (v0 + v1) / 2);
+        // Handlauf und Mittelstab (schmal, von beiden Seiten sichtbar), dazwischen Pfosten
+        for (const [y0, y1] of [[0.95, 1.07], [0.5, 0.56]]) {
+          const a = P(u0, v0, y + y0), bb = P(u1, v1, y + y0), c = P(u1, v1, y + y1), d = P(u0, v0, y + y1);
+          b.quad(a, bb, c, d, rail, n);
+          b.quad(a, bb, c, d, shadeHex(rail, 0.85), [-n[0], 0, -n[2]]);
+        }
+        const len = Math.hypot(u1 - u0, v1 - v0);
+        const posts = Math.max(1, Math.round(len / 1.8));
+        for (let p = 0; p < posts; p++) {
+          const t = p / posts;
+          ring(0, y + 0.06, y + 1.07, rail, rail, 0.05, 0.05, u0 + (u1 - u0) * t, v0 + (v1 - v0) * t);
+        }
+      }
+      // Pflanzkübel entlang der Deckkante mit buschigem Grün
+      const pots = 2 + Math.floor(hash(i + 169) * 3);
+      for (let k = 0; k < pots; k++) {
+        const t = (k + 0.5) / pots * 2 - 1;
+        const pu = alongU ? cu + side * (du - 0.6) * -1 : cu + t * (du - 0.6);
+        const pv = alongU ? cv + t * (dv - 0.6) : cv + side * (dv - 0.6) * -1;
+        const s = 0.35 + hash(i + 171 + k) * 0.15;
+        ring(0, y + 0.06, y + 0.6, '#7d6a58', '#8a7664', s, s, pu, pv);
+        ring(0.12, y + 0.6, y + 1.2 + hash(i + 173 + k) * 0.5, '#4e6d34', '#5f8040', s, s, pu, pv);
+        lid(0.12, y + 1.2 + hash(i + 173 + k) * 0.5, '#638643', s, s, pu, pv);
+      }
+      // Sonnenschirm über der Deckmitte
+      if (hash(i + 179) < 0.7) {
+        const top = y + 2.6;
+        const pole = 0.06;
+        ring(0, y + 0.06, top, '#d8d4cc', '#d8d4cc', pole, pole, cu, cv);
+        const col = PARASOLS[Math.floor(hash(i + 181) * PARASOLS.length)];
+        const R = Math.min(1.7, du, dv);
+        const apex = P(cu, cv, top + 0.45);
+        for (let k = 0; k < 8; k++) {
+          const a0 = (k / 8) * Math.PI * 2;
+          const a1 = ((k + 1) / 8) * Math.PI * 2;
+          const p0 = P(cu + Math.cos(a0) * R, cv + Math.sin(a0) * R, top);
+          const p1 = P(cu + Math.cos(a1) * R, cv + Math.sin(a1) * R, top);
+          const am = (a0 + a1) / 2;
+          const o = dir(Math.cos(am) * 0.3, Math.sin(am) * 0.3);
+          b.tri(p0, p1, apex, shadeHex(col, k % 2 ? 0.94 : 1.04), [o[0], 1, o[2]]);
+          b.tri(p0, p1, apex, shadeHex(col, 0.7), DOWN);
+        }
+      }
+    };
     const cos = Math.cos(box.ang);
     const sin = Math.sin(box.ang);
     const { top, low } = footing(box, hf);
@@ -1246,6 +1323,15 @@ function buildingsMesh(boxes: CityBox[], hf: HeightFn, oldTown: (i: number) => b
         const ah = 2.2 + hash(i + 23) * 1.6;
         ring(0, roofTop + 0.5, roofTop + 0.55 + ah, shadeHex(wall, 0.88), shadeHex(wall, 0.95), aw, ad, au, av);
         lid(0, roofTop + 0.55 + ah, shadeHex(roof, 0.85), aw, ad, au, av);
+      } else if (!brickHouse && rows >= 2 && box.w * box.d > 50) {
+        const r = hash(i + 151);
+        if (r < 0.3) roofTerrace(i, hw, hd, roofTop + 0.55);
+        else if (r < 0.52) {
+          // Gründach: Sedum-Matte mit Kiesrand
+          b.kind = SURF.flat;
+          lid(-0.9, roofTop + 0.58, shadeHex(GREEN_ROOFS[Math.floor(hash(i + 153) * GREEN_ROOFS.length)], 0.92 + hash(i + 157) * 0.14));
+          b.kind = SURF.none;
+        }
       }
     }
   });
