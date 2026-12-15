@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildGameMap } from '../game';
 import type { GameMap, MapData } from '../game';
 import { isRoomCode } from './protocol';
+import { WS_PROTOCOL, tokenProtocol } from './limits';
 import type { ClientMessage, CreateRoomRequest, RoomView, ServerMessage } from './protocol';
 
 const TOKEN_KEY = 'schattenjagd.geraet';
@@ -128,7 +129,8 @@ export function useRoom(code: string): RoomConnection {
       if (!alive) return;
       setRetryAt(null);
       setStatus((s) => (s === 'verbunden' ? 'getrennt' : s));
-      const ws = new WebSocket(`${SERVER_BASE.replace(/^http/, 'ws')}/api/raum/${code}/ws?token=${token}`);
+      // Kennung als Unterprotokoll statt in der Adresse (Adressen landen in Protokollen und Verläufen)
+      const ws = new WebSocket(`${SERVER_BASE.replace(/^http/, 'ws')}/api/raum/${code}/ws`, [WS_PROTOCOL, tokenProtocol(token)]);
       wsRef.current = ws;
       let opened = false;
       ws.onopen = () => {
