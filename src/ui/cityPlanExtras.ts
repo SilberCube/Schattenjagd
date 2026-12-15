@@ -7,7 +7,11 @@ import { gardenFurniture, vegetableBeds } from './gardenSpots';
 import { buoys, coastJetties, lakeBenches, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
 import { benches, containers, garages, marketCafes, quayside, stalls, type Rect, type Spot } from './propSpots';
 import { bikeRacks, catenary, metroEntrances, studentBikeRacks, studentCafes, tramShelters, uniBikeRacks } from './streetSpots';
-import { grazing } from './lifeSpots';
+import { grazing, grazingClears } from './lifeSpots';
+import { avenueTrees } from './avenues3d';
+import { placeFurniture, type Piece } from './furnitureSpots';
+import { boxTouches } from './propSpots';
+import type { CityTree } from './cityTypes';
 import { heightOf } from './terrain3d';
 import { COLORS, type CityParts } from './cityTypes';
 
@@ -103,6 +107,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
   if (!parts) return { items: out, hide: [], hideTouch: [] };
   const scene = modelSpots(map, parts);
   out.push(...shoreExtras(scene.spots), ...gardenExtras(scene.spots), ...streetExtras(scene.spots), ...scene.cows.map(cowSvg));
+  out.push(...scene.avenue.map(avenueTreeSvg), ...scene.furniture.map(furnitureSvg));
   return { items: out, hide: scene.hide, hideTouch: scene.hideTouch };
 }
 
@@ -112,7 +117,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
  * hide: Flächen, in denen die Modellstadt Häuser wegräumt (Mitte darin: Marktstände, Cafés); hideTouch: schon
  * eine berührte Ecke genügt (Metro-Abgänge, Wartehäuschen, Parkbrunnen – treeClears in props3d.ts).
  */
-function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing> } {
+function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[] } {
   const geo = geoOf(map);
   const marks = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
   const free = (x: number, y: number) => !marks.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
@@ -132,8 +137,10 @@ function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect
   const metro = metroEntrances(map);
   spots.push(...metro.spots);
   spots.push(...bikeRacks(map, metro.spots));
-  spots.push(...uniBikeRacks(map));
-  spots.push(...studentBikeRacks(map, boxes, spots));
+  const uniRacks = uniBikeRacks(map);
+  spots.push(...uniRacks);
+  const studentRacks = studentBikeRacks(map, boxes, spots);
+  spots.push(...studentRacks);
   const shelters = tramShelters(map, metro.spots, boxes);
   spots.push(...shelters.spots);
   spots.push(...catenary(map, hf).spots);
@@ -146,16 +153,19 @@ function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect
   spots.push(...lakeBenches(map, boxes, trees, [...jetties, ...boathouses]));
   spots.push(...streamFootbridges(map, boxes, hf, trees));
   spots.push(...coastJetties(map, boxes, hf, trees));
-  spots.push(...studentCafes(map, boxes, spots, lawns));
+  const uniCafes = studentCafes(map, boxes, spots, lawns);
+  spots.push(...uniCafes);
   for (const z of geo.zones) {
     if (z.kind === 'park') spots.push(...benches(z, trees));
     else if (z.kind === 'markt') clears.push(...stalls(z).clears);
   }
   const gone = [...clears, ...metro.clears, ...shelters.clears];
-  spots.push(...garages(map, boxes.filter((b) => !gone.some(([x0, y0, x1, y1]) => b.cx >= x0 && b.cx <= x1 && b.cy >= y0 && b.cy <= y1)), hf, trees).spots);
+  const garage = garages(map, boxes.filter((b) => !gone.some(([x0, y0, x1, y1]) => b.cx >= x0 && b.cx <= x1 && b.cy >= y0 && b.cy <= y1)), hf, trees);
+  spots.push(...garage.spots);
   const beds = vegetableBeds(map, lawns, boxes, hf);
   spots.push(...beds.spots);
-  spots.push(...gardenFurniture(map, lawns, boxes, hf, beds.spots).spots);
+  const garden = gardenFurniture(map, lawns, boxes, hf, beds.spots);
+  spots.push(...garden.spots);
   const fountains = geo.zones.filter((z) => z.kind === 'markt').map((z) => {
     const b = shapeBounds(z.shape);
     return { x: b.maxX - 14, y: b.maxY - 12 };
@@ -168,7 +178,28 @@ function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect
     clears.push(...cafe.clears);
   }
   const touch: Rect[] = [...metro.clears, ...shelters.clears, ...parkFountains(map).map((w): Rect => [w.x - 9, w.y - 9, w.x + 9, w.y + 9])];
-  return { spots, hide: [...clears, ...touch], hideTouch: touch, cows: grazing(map, trees, boxes) };
+  const herd = grazing(map, trees, boxes);
+  // Weiter wie city3d.ts nach buildProps: Häuser und Pflanzen räumen, dann Alleebäume und Straßenmöbel
+  const propClears = [...clears, ...touch];
+  const replaced = containers(map, boxes).replaced;
+  const inRect = (rs: Rect[], x: number, y: number) => rs.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+  const left = boxes.filter((b) => !inRect(propClears, b.cx, b.cy) && !replaced.has(b) && !boxTouches(touch, b));
+  const plantClears: Rect[] = [
+    ...touch,
+    ...grazingClears(herd),
+    ...garage.clears,
+    ...beds.clears,
+    ...garden.clears,
+    ...uniRacks.map((r): Rect => [r.x - 7, r.y - 4, r.x + 7, r.y + 4]),
+    ...studentRacks.map((r): Rect => [r.x - 4.5, r.y - 4.5, r.x + 4.5, r.y + 4.5]),
+    ...uniCafes.map((c): Rect => [c.x - 6.5, c.y - 6.5, c.x + 6.5, c.y + 6.5]),
+    ...parkPlaygrounds(map).map((p): Rect => [p.x - 19, p.y - 19, p.x + 19, p.y + 19]),
+  ];
+  const plants = trees.filter((t) => !inRect(plantClears, t.x, t.y));
+  const avenue = avenueTrees(map, left, plants, plantClears);
+  plants.push(...avenue);
+  const furniture = placeFurniture(map, left, plants, [...plantClears, ...propClears, ...touch]);
+  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture };
 }
 
 /**
@@ -407,4 +438,43 @@ function cowSvg(c: { x: number; y: number; rot: number; color: string }): { y: n
       '<path d="M2.3 -0.45l-0.2 -0.35M2.3 0.45l-0.2 0.35" stroke="#d8d8e0" stroke-width="0.2"/>' +
       '<path d="M-2.3 0Q-2.7 0.1 -2.8 0.5" fill="none" stroke="#3a302a" stroke-width="0.15"/></g>',
   };
+}
+
+/** Alleebaum (nur in Villen- und Gründerzeitstraßen der Modellstadt, avenues3d.ts) – wie die Generator-Bäume */
+function avenueTreeSvg(t: CityTree): { y: number; svg: string } {
+  const f = (n: number) => n.toFixed(1);
+  const r = t.r;
+  return {
+    y: t.y,
+    svg:
+      `<circle cx="${f(t.x + r * 0.35)}" cy="${f(t.y + r * 0.45)}" r="${f(r)}" fill="rgba(20,50,10,0.22)"/>` +
+      `<circle cx="${f(t.x)}" cy="${f(t.y)}" r="${f(r)}" fill="${COLORS.treeDark}"/>` +
+      `<circle cx="${f(t.x - r * 0.28)}" cy="${f(t.y - r * 0.3)}" r="${f(r * 0.6)}" fill="${COLORS.treeLight}"/>`,
+  };
+}
+
+/** Litfaßsäule, Briefkasten, Telefonzelle, Handkarren in der Aufsicht (Maße aus streetFurniture3d.ts, +y zur Straße) */
+function furnitureSvg(p: Piece): { y: number; svg: string } {
+  const f = (n: number) => n.toFixed(2);
+  let body = '';
+  if (p.kind === 'litfass') {
+    body =
+      '<circle cx="0.5" cy="0.6" r="1.3" fill="rgba(40,35,25,0.25)"/>' +
+      '<circle r="1.28" fill="#3f5a48" stroke="#2c4033" stroke-width="0.15"/>' +
+      '<circle r="1.12" fill="none" stroke="#d8c9a0" stroke-width="0.12" stroke-dasharray="0.5 0.35"/>' +
+      '<circle r="0.4" fill="#4c6b56"/><circle r="0.2" fill="#b8963e"/>';
+  } else if (p.kind === 'briefkasten') {
+    body = '<rect x="-0.35" y="-0.1" width="1" height="0.7" fill="rgba(40,35,25,0.25)"/><rect x="-0.45" y="-0.16" width="0.9" height="0.56" rx="0.15" fill="#e5b62c" stroke="#9a7a1c" stroke-width="0.08"/><rect x="-0.28" y="0.36" width="0.55" height="0.06" fill="#2b2a27"/>';
+  } else if (p.kind === 'telefon') {
+    body = '<rect x="-0.4" y="-0.4" width="1.6" height="1.6" fill="rgba(40,35,25,0.25)"/><rect x="-0.8" y="-0.8" width="1.6" height="1.6" fill="#4a4a46"/><rect x="-0.72" y="-0.72" width="1.44" height="1.44" fill="none" stroke="#e2b437" stroke-width="0.16"/><rect x="-0.5" y="0.74" width="1" height="0.08" fill="#f4f0e2"/>';
+  } else {
+    body =
+      '<rect x="-1.1" y="-0.9" width="2.2" height="1.8" fill="rgba(40,35,25,0.2)" transform="translate(0.4 0.5)"/>' +
+      '<rect x="-0.3" y="-0.83" width="1" height="0.12" fill="#5b4430"/><rect x="-0.3" y="0.71" width="1" height="0.12" fill="#5b4430"/>' +
+      '<rect x="-1.1" y="-0.7" width="2.2" height="1.4" fill="#8c6a45" stroke="#5b4430" stroke-width="0.12"/>' +
+      '<path d="M1.05 -0.45H2.62V0.45H1.05" fill="none" stroke="#5b4430" stroke-width="0.1"/>' +
+      '<rect x="-0.85" y="-0.05" width="0.7" height="0.6" fill="#b08a5a"/><rect x="0" y="-0.53" width="0.6" height="0.55" fill="#a07b4c"/>' +
+      '<circle cx="0.55" cy="0.3" r="0.38" fill="#cdbb8f"/><circle cx="-0.5" cy="0.25" r="0.26" fill="#b5452f"/>';
+  }
+  return { y: p.y, svg: `<g transform="translate(${f(p.x)} ${f(p.y)}) rotate(${f((-p.rot * 180) / Math.PI)})">${body}</g>` };
 }

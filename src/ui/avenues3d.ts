@@ -1,5 +1,5 @@
 /**
- * Alleebäume (nur 3D): In Villen- und Gründerzeitvierteln stehen gleich hinter dem Gehweg Bäume in
+ * Alleebäume (Modellstadt und Stadtplan): In Villen- und Gründerzeitvierteln stehen gleich hinter dem Gehweg Bäume in
  * regelmäßigem Abstand, gleich groß gepflanzt – das gibt den Straßen ihren Viertelcharakter.
  * Frei bleiben Kreuzungen und Feldmarken (samt Haltestellen daneben), Laternen, Häuser, Wasser,
  * besondere Flächen (Parks, Märkte …) und Stellen, an denen schon ein Baum steht.
