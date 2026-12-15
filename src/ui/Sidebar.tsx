@@ -79,7 +79,17 @@ function BookIcon() {
   );
 }
 
-/** Drei Striche: Menü mit Regeln, Klängen und „Partie beenden“ */
+/** Tür mit Pfeil: Partie verlassen */
+function QuitIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M11 3H5.5A1.5 1.5 0 0 0 4 4.5v11A1.5 1.5 0 0 0 5.5 17H11" />
+      <path d="M9 10h8M14 7l3 3-3 3" />
+    </svg>
+  );
+}
+
+/** Drei Striche: Menü mit Regeln und Klängen */
 function MenuIcon() {
   return (
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
@@ -146,16 +156,6 @@ export function Sidebar({
           ? Spielregeln
         </button>
         <SoundToggles />
-        <button
-          className="ghost-btn quit"
-          role="menuitem"
-          onClick={() => {
-            setMenuOpen(false);
-            onNewGame();
-          }}
-        >
-          {quitLabel}
-        </button>
       </div>
     </>
   );
@@ -283,6 +283,9 @@ export function Sidebar({
             {menuButton}
             {menu}
           </div>
+          <button className="akte-btn strip-quit" aria-label={quitLabel} title={quitLabel} onClick={onNewGame}>
+            <QuitIcon />
+          </button>
         </div>
       )}
       {open && (
@@ -412,6 +415,9 @@ export function Sidebar({
       </section>
       </div>
       </div>
+      <button className="ghost-btn quit akte-quit" onClick={onNewGame}>
+        <QuitIcon /> {quitLabel}
+      </button>
       </>
       )}
       {rulesOpen && <RulesSheet view={view} city={city} onClose={() => setRulesOpen(false)} />}

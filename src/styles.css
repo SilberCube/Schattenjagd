@@ -999,3 +999,14 @@ button:disabled { opacity: 0.45; cursor: default; }
 .players.compact .tk { font-size: 13px; min-width: 22px; }
 .akte-head .round-now { white-space: nowrap; font-size: 24px; }
 .akte-head .round-clock { display: block; margin: 3px 0 0; }
+/* „Partie beenden“ fest unten in der Akte, auch zugeklappt erreichbar (Nutzerwunsch 15.12.) */
+.akte-quit {
+  margin-top: auto; position: sticky; bottom: 0; z-index: 2; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--paper-bg);
+}
+.sidebar.akte.closed { display: flex; }
+.akte-strip { flex: 1; }
+.strip-quit { margin-top: auto; }
+@media (orientation: portrait), (max-width: 760px) {
+  .strip-quit { margin: 0; }
+}
