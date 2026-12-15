@@ -59,26 +59,6 @@ function ChevronIcon({ dir }: { dir: 1 | -1 }) {
   );
 }
 
-function PeopleIcon() {
-  return (
-    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <circle cx="7" cy="7" r="3" />
-      <path d="M2 17c0-3 2.2-5 5-5s5 2 5 5" />
-      <circle cx="14" cy="6" r="2.4" />
-      <path d="M13 11.2c2.6 0 5 1.6 5 4.8" />
-    </svg>
-  );
-}
-
-function BookIcon() {
-  return (
-    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <path d="M4 3h10a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2z" />
-      <path d="M4 15a2 2 0 0 1 2-2h10M8 7h5M8 10h5" />
-    </svg>
-  );
-}
-
 /** Tür mit Pfeil: Partie verlassen */
 function QuitIcon() {
   return (
@@ -122,7 +102,6 @@ export function Sidebar({
 }: SidebarProps) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [tab, setTab] = useState<'spieler' | 'fahrten'>('spieler');
   const [legendOpen, setLegendOpen] = useState(false);
   const [open, setOpen] = useState(akteOpen);
   const toggle = (on: boolean) => {
@@ -272,13 +251,19 @@ export function Sidebar({
             <span className="num">{roundShown}</span>
             <small>/{view.rules.maxRounds}</small>
           </div>
-          {running && <span className="dot" style={{ background: playerColor(view.turn, names), borderColor: isSchatten ? 'var(--blut)' : undefined }} />}
-          <button className="akte-btn strip-tab" aria-label="Spieler" title="Spieler" onClick={() => { setTab('spieler'); toggle(true); }}>
-            <PeopleIcon />
-          </button>
-          <button className="akte-btn strip-tab" aria-label="Fahrtenbuch" title="Fahrtenbuch" onClick={() => { setTab('fahrten'); toggle(true); }}>
-            <BookIcon />
-          </button>
+          <div className="strip-players" aria-label="Spieler">
+            {view.players.map((p, i) => (
+              <button
+                key={p.id}
+                className={i === view.turn && running ? 'strip-player on' : 'strip-player'}
+                title={i === view.turn && running ? `${p.name} – am Zug` : p.name}
+                aria-label={p.name}
+                onClick={() => toggle(true)}
+              >
+                <span className="dot" style={{ background: playerColor(i, names), borderColor: i === 0 ? 'var(--blut)' : undefined }} />
+              </button>
+            ))}
+          </div>
           <div className="strip-menu">
             {menuButton}
             {menu}
@@ -311,30 +296,23 @@ export function Sidebar({
       </div>
 
 
-      <div className="akte-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'spieler'} className={tab === 'spieler' ? 'akte-tab on' : 'akte-tab'} onClick={() => setTab('spieler')}>
-          Spieler
-        </button>
-        <button role="tab" aria-selected={tab === 'fahrten'} className={tab === 'fahrten' ? 'akte-tab on' : 'akte-tab'} onClick={() => setTab('fahrten')}>
-          Fahrtenbuch
-        </button>
-      </div>
-
-      <div className="akte-panels">
-      <div className={tab === 'spieler' ? 'akte-panel on' : 'akte-panel'} role="tabpanel" inert={tab !== 'spieler'}>
+      <div className="akte-body">
+      <div className="akte-part">
       <section>
+        <h3>Spieler</h3>
         <ul className="players compact">
           {view.players.map((p, i) => {
             const shown: TicketType[] =
               i === 0 && !secret ? ['schatten', 'doppel'] : i === 0 ? [...moveTickets, 'doppel'] : moveTickets.filter((t) => t !== 'schatten');
             return (
-              <li key={p.id} className={i === view.turn && running ? 'active' : ''}>
+              <li key={p.id} className={i === view.turn && running ? 'active' : ''} style={{ ['--pc' as string]: playerColor(i, names) }}>
                 <span className="dot" style={{ background: playerColor(i, names), borderColor: i === 0 ? 'var(--blut)' : undefined }} />
                 <span className="pname">
                   {p.name}
                   {i > 0 && p.position !== UNKNOWN && <span className="type">Feld {p.position}</span>}
                   {i === 0 && secret && <span className="type">Feld {p.position}</span>}
                   {offline.includes(i) && <span className="offline"> · offline</span>}
+                  {i === view.turn && running && <span className="am-zug">am Zug</span>}
                   <RoleTag view={view} index={i} />
                 </span>
                 <span className="tickets">
@@ -355,8 +333,9 @@ export function Sidebar({
       </Collapse>
       </div>
 
-      <div className={tab === 'fahrten' ? 'akte-panel on' : 'akte-panel'} role="tabpanel" inert={tab !== 'fahrten'}>
+      <div className="akte-part fahrten">
       <section>
+        <h3>Fahrtenbuch</h3>
         <div className="logboard compact">
           {Array.from({ length: view.rules.maxRounds }, (_, i) => i + 1).map((round) => {
             const entry = view.log[round - 1];
