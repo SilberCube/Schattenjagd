@@ -77,3 +77,5 @@ Ausgelagert aus docs/blender-fortschritt.md (2026-12-14), damit Sitzungen nicht 
   shot.mjs: --eval läuft jetzt auch mit --plan (z. B. viewBox auf Ausschnitt setzen: document.querySelector('g.transit').ownerSVGElement.setAttribute('viewBox', …)).
 - 2026-12-15 Wünsche 14.12.: Kühe 5→19 (ed0849c), Felsenburg-Rampen an Felswand-Stufen + keine Felsstücke auf Straßen (652a89c),
   Zugwechsel ruhiger (a969b67), Kartenrand neu (Grasnarbe, Bänke, Sockelleiste). Offen: Oberfläche (Vorschläge an Nutzer).
+- 2026-12-15 Punkt 15 (Nebensitzung): Stadtplan mit allen 3D-Kleinteilen gleicher Lage, Viertelcharakter der Häuser, Laternen, Gräber, Trockenmauern
+  (e56d4a0 … 301fe32); Lagen three-frei: furnitureSpots, industrySpots, houseLooks, dryWallSpots. CITY_VERSION v5-1. Offen: Wahrzeichen im Einzelnen.
