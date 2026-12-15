@@ -44,7 +44,7 @@ export function signTexture(id: number, types: Set<string>): { tex: THREE.Canvas
     g.roundRect(0, 0, w, h, r);
   };
   plate();
-  g.fillStyle = '#fbf2dc';
+  g.fillStyle = '#eee2c6'; // Elfenbein wie die Akte
   g.fill();
   g.save();
   plate();

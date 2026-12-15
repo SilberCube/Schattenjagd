@@ -1,6 +1,6 @@
 /* Schattenjagd – Gestaltung „Ermittlungsakte“: Papier auf dunklem Schreibtisch, Schreibmaschine, Stempel. */
 
-/* Schrift D: Abril Fatface (Titel), Barlow Semi Condensed (Bedienung), Special Elite (Fahrtenbuch), Literata (Text) – lokal über @fontsource.
+/* Schrift D: Abril Fatface (Titel, Startseite; im Spiel Cormorant Garamond), Space Grotesk (Zahlen im Spiel), Barlow Semi Condensed (Bedienung), Special Elite (Fahrtenbuch), Literata (Text) – lokal über @fontsource.
    Der frühere Ziffern-Trick („Akte-Ziffern“) entfällt: Abril Fatface hat eindeutige Versalziffern. */
 
 :root {
@@ -39,6 +39,7 @@
   --accent: var(--blut);
 
   --f-head: 'Abril Fatface', Georgia, 'Times New Roman', serif;
+  --f-num: 'Space Grotesk', 'Segoe UI', sans-serif;
   --f-type: 'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif;
   --f-log: 'Special Elite', 'Courier New', Courier, monospace;
   --f-body: 'Literata', Georgia, 'Iowan Old Style', 'Times New Roman', serif;
@@ -1151,16 +1152,15 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .map-tile-name { line-height: 1.3; padding-bottom: 1px; }
 
-/* Textur: Papierkorn, Flecken und Fasern als Vektor-Rauschen (rechnet in Geräteauflösung, bleibt scharf) */
+/* Textur-Platzhalter: --grain ist leer (Körnung entfernt), die Ebenen bleiben unschädlich */
 :root {
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .12 1.15 0 0 0 -.52'/%3E%3C/filter%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .35' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .26 0 0 0 0 .15 0 .8 0 0 -.5'/%3E%3C/filter%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .4 0 0 0 0 .2 0 0 .9 0 -.36'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-  --paper-bg: var(--grain), radial-gradient(circle at 15% 8%, #fffaf0aa, transparent 45%), radial-gradient(circle at 90% 95%, #c8b08055, transparent 55%), var(--paper);
+  --grain: none; /* Papierkörnung auf Wunsch wieder entfernt (Stand 1ba8e32) */
+  --paper-bg-grain: var(--grain), radial-gradient(circle at 15% 8%, #fffaf0aa, transparent 45%), radial-gradient(circle at 90% 95%, #c8b08055, transparent 55%), var(--paper);
 }
 .turn-card, .turn-dock > .turn-card { background: var(--grain), radial-gradient(circle at 20% 0%, #fffdf6, transparent 60%), var(--paper-3); }
 .ticket-btn, .turn-dock .ticket-btn { background: var(--grain), color-mix(in srgb, var(--tk) 9%, var(--paper-3)); }
 .slot { background-image: var(--grain); }
 .players li.active { background-image: var(--grain); }
-.map-tile.active, .dossier .view-choice .chip.active { background-image: var(--grain); }
 /* Wachs: feine Körnung über dem Siegel */
 .round-seal::before, .strip-round::before {
   background:
@@ -1169,3 +1169,113 @@ button:disabled { opacity: 0.45; cursor: default; }
     radial-gradient(circle at 50% 50%, #b3262b 0 52%, #8e1519 64%, #6a0c10 78%, #b02a2f 86%, #7a1013 100%);
   background-size: 160px 160px, auto, auto;
 }
+
+/* ===== Stil „Kartografie & Stadtplan“: feine Doppelrahmen, Eckzier, Stempel-Tickets, Kupfersiegel ===== */
+:root {
+  --rule-2: #8c7a5c;
+  --kupfer: #8e4a26;
+  --corner: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z' fill='%238c7a5c'/%3E%3Ccircle cx='10' cy='10' r='2.2' fill='%23eee2c6'/%3E%3C/svg%3E");
+}
+/* Überschriften und Namen: Cormorant Garamond kräftig */
+.game { --f-head: 'Cormorant Garamond', 'Libre Baskerville', Georgia, serif; --paper-bg: var(--paper-bg-grain); font-variant-numeric: lining-nums; }
+.game h1, .game h2, .game .turn-title { font-weight: 700; }
+.game .seal-svg text, .game .pname, .game .strip-round { font-variant-numeric: lining-nums; }
+.pname, .players.compact .pname { font-family: var(--f-head); font-weight: 700; font-size: 18px; letter-spacing: 0.01em; }
+.turn-dock .turn-title { font-family: var(--f-head); font-weight: 700; font-size: 24px; }
+.turn-hint, .turn-dock .turn-hint { font-family: var(--f-head); font-weight: 600; font-size: 19px; font-style: normal; color: var(--ink-soft); }
+.sidebar h3 { font-family: var(--f-head); font-weight: 700; font-size: 17px; letter-spacing: 0.08em; border-bottom: 3px double var(--rule-2); }
+/* Zahlen technisch: Space Grotesk */
+.num, .tk, .tk-count, .slot-pos, .slot-round, .pname .type, .round-clock, .strip-round, .ticket-choice strong, .casefile-table td { font-family: var(--f-num); }
+.pname .type, .players.compact .pname .type { font-weight: 400; font-size: 12px; letter-spacing: 0; }
+.akte-head .round-clock { font-family: var(--f-head); font-weight: 700; font-size: 21px; }
+.akte-head .round-next { font-family: var(--f-head); font-weight: 600; font-size: 15px; }
+
+/* Akte: weniger rund, feiner Doppelrahmen mit Sternen in den Ecken */
+.game > .sidebar.akte { border-radius: 8px 0 0 8px; }
+.game > .sidebar.akte::before {
+  inset: 7px; border: 3px double var(--rule-2); border-radius: 3px;
+  background: var(--corner) left -9px top -9px / 16px no-repeat, var(--corner) right -9px top -9px / 16px no-repeat,
+    var(--corner) left -9px bottom -9px / 16px no-repeat, var(--corner) right -9px bottom -9px / 16px no-repeat;
+}
+.sidebar.akte.open { padding: 22px 20px 18px; }
+
+/* Knöpfe in Akte und links neben der Karte: eckig mit Innenrahmen */
+.akte-btn, .zoom-controls button {
+  border-radius: 4px; border: 1.5px solid var(--rule-2); box-shadow: inset 0 0 0 2.5px var(--paper-3), inset 0 0 0 3.5px var(--rule-2), 0 2px 4px #2a201826;
+  background: var(--grain), var(--paper-3);
+}
+.akte-btn { width: 42px; height: 42px; }
+.board3d .zoom-controls button.on { background: var(--ink); color: var(--paper-3); box-shadow: inset 0 0 0 2.5px var(--ink), inset 0 0 0 3.5px var(--paper-3); }
+
+/* Ticketbestände als kleine Stempelmarken: Farbrand + gestrichelte Innenlinie */
+.tk, .players.compact .tk {
+  min-width: 26px; padding: 2px 4px; text-align: center; font-size: 14px; font-weight: 500; color: var(--ink);
+  background: var(--grain), #f8f0dd; border: 1.5px solid var(--tk); border-radius: 3px;
+  outline: 1px dashed color-mix(in srgb, var(--tk) 80%, var(--ink)); outline-offset: -4px;
+}
+.tickets { gap: 4px; }
+
+/* Fahrtenbuch: Felder mit Doppelrahmen, große Rundenzahl in der Mitte */
+.slot { border: 1.5px solid var(--rule-2); border-radius: 3px; outline: 1px solid var(--rule-2); outline-offset: -4px; }
+.slot:not(.used) .slot-round { position: static; font-size: 17px; font-weight: 400; color: var(--ink-soft); }
+.slot.reveal { border-color: var(--blut); outline-color: var(--blut); box-shadow: none; }
+.slot.reveal:not(.used) .slot-round { display: none; }
+.slot.reveal .slot-pos { color: var(--blut); }
+.slot.used { outline-color: var(--tk); }
+.slot.used::after { content: none; }
+.logboard.compact { gap: 5px; }
+
+/* Partie beenden: breiter Knopf mit Innenrahmen */
+.akte-quit, .ghost-btn.quit.akte-quit {
+  border-radius: 4px; border: 1.5px solid var(--rule-2); outline: 1px solid var(--rule-2); outline-offset: -6px;
+  font-family: var(--f-head); font-weight: 700; font-size: 20px; padding: 12px;
+}
+
+/* Zugkarte: Spielerfarbe bleibt als kräftiger Rand, dazu feine Innenlinie, weniger rund */
+.turn-dock > .turn-card { border-radius: 8px; box-shadow: inset 0 0 0 3px var(--paper-3), inset 0 0 0 4px var(--rule-2), 0 8px 22px #0007; }
+/* Doppelzug: Fahrkarte mit ausgestanzten Kerben */
+.double-btn, .turn-dock .double-btn {
+  border: 3px double var(--blut); border-radius: 3px; padding: 9px 22px;
+  font-family: var(--f-head); font-weight: 700; font-size: 19px; letter-spacing: 0.06em;
+  background: var(--grain), #f6e6d2;
+  -webkit-mask: radial-gradient(circle 8px at left center, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 8px at right center, #0000 97%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 8px at left center, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 8px at right center, #0000 97%, #000) right / 51% 100% no-repeat;
+}
+.ticket-btn .tk-name { font-family: var(--f-head); font-weight: 700; font-size: 14px; letter-spacing: 0.06em; }
+
+/* Siegel: kupferbraunes Wachs, Schrift im Bogen, Sterne */
+.round-seal { width: 84px; height: 84px; }
+.round-seal::before, .strip-round::before {
+  background:
+    var(--grain),
+    radial-gradient(circle at 32% 26%, #ffffff40 0 6%, transparent 24%),
+    radial-gradient(circle at 50% 50%, #a65a30 0 50%, #8a4422 62%, #6b3115 76%, #9c5329 86%, #6a2f13 100%);
+  background-size: 160px 160px, auto, auto;
+}
+.round-seal::after { content: none; }
+.seal-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.seal-ring { fill: none; stroke: #f3dcc066; stroke-width: 1.2; }
+.seal-ring.thin { stroke: #f3dcc040; stroke-width: 0.8; }
+.seal-arc { fill: #f6e2c6; font-family: var(--f-head); font-weight: 700; font-size: 12.5px; letter-spacing: 1.5px; }
+.seal-star { fill: #f6e2c6aa; font-size: 9px; }
+.seal-num { fill: #fff1dc; font-family: var(--f-head); font-weight: 700; font-size: 34px; }
+.round-seal .seal-svg text { paint-order: stroke; stroke: #4a1f0c66; stroke-width: 0.6px; }
+.strip-round { color: #fff1dc; font-family: var(--f-head); font-weight: 700; }
+/* Akte schmal halten: Namen, Marken und Bestände passen in 300 px */
+.game .pname, .game .players.compact .pname { font-size: 17px; }
+.game .players.compact .tk { min-width: 22px; padding: 1px 3px; font-size: 13px; outline-offset: -3px; }
+.game .players.compact li, .game .players.compact li.active { gap: 6px; }
+.game .tickets { gap: 3px; }
+.akte-head .round-clock { white-space: nowrap; }
+.sidebar.akte.open { overflow-x: hidden; }
+.game .players.compact li.active .tk { min-width: 20px; padding: 1px 2px; }
+.game .players li.active .tickets { gap: 2px; }
+.round-seal { width: 88px; height: 88px; }
+.seal-num { font-size: 50px; }
+.seal-arc { font-size: 14px; letter-spacing: 1.2px; }
+.seal-svg .seal-num { transform: translateY(4px); }
+.game .akte-btn { width: 38px; height: 38px; }
+.game .akte-head { gap: 6px; }
+.game .akte-head .round-clock { font-size: 19px; }
+.game .slot, .game .logboard.compact .slot { border-radius: 3px; }
+.game .ticket-btn .tk-name { font-size: 12.5px; letter-spacing: 0.03em; }

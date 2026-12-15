@@ -280,9 +280,19 @@ export function Sidebar({
       <>
       <div className="akte-head">
       <div className="round-seal" title={`Runde ${roundShown} von ${view.rules.maxRounds}`}>
-        <small>Runde</small>
-        <b className="num">{roundShown}</b>
-        <small>von {view.rules.maxRounds}</small>
+        <svg className="seal-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <path id="seal-top" d="M 20 52 A 30 30 0 0 1 80 52" />
+            <path id="seal-bot" d="M 17 50 A 33 33 0 0 0 83 50" />
+          </defs>
+          <circle cx="50" cy="50" r="38" className="seal-ring" />
+          <circle cx="50" cy="50" r="25" className="seal-ring thin" />
+          <text className="seal-arc"><textPath href="#seal-top" startOffset="50%" textAnchor="middle">RUNDE</textPath></text>
+          <text className="seal-arc"><textPath href="#seal-bot" startOffset="50%" textAnchor="middle">VON {view.rules.maxRounds}</textPath></text>
+          <text className="seal-star" x="13" y="54" textAnchor="middle">✦</text>
+          <text className="seal-star" x="87" y="54" textAnchor="middle">✦</text>
+          <text className="seal-num" x="50" y="61" textAnchor="middle">{roundShown}</text>
+        </svg>
       </div>
       <div className="round-info">
         {running && hour !== undefined && <div className="round-clock">{clockLabel(hour)} Uhr</div>}
