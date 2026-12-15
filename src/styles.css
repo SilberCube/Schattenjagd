@@ -408,16 +408,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 .move-transition .glyph {
   width: min(52%, 320px); overflow: visible;
   fill: none; stroke-linecap: round; stroke-linejoin: round;
-  animation: glyph-ride 3.4s ease-in-out both;
+  animation: glyph-ride 4s ease-in-out both;
 }
 .move-transition .ink { stroke: var(--ink); stroke-width: 3.4; }
 .move-transition .halo { stroke: var(--paper); stroke-width: 11; opacity: 0.9; }
 .move-transition .ink *, .move-transition .halo * {
   stroke-dasharray: 1; stroke-dashoffset: 1;
-  animation: glyph-draw 1.5s cubic-bezier(0.45, 0.05, 0.4, 1) 0.15s forwards;
+  animation: glyph-draw 1.8s cubic-bezier(0.45, 0.05, 0.4, 1) 0.15s forwards;
 }
 .move-transition .halo * { animation-delay: 0.05s; }
-.move-transition .wash { transform-origin: 60px 42px; animation: glyph-wash 3.4s ease-out both; }
+.move-transition .wash { transform-origin: 60px 42px; animation: glyph-wash 4s ease-out both; }
 .glyph-rad { color: var(--rad); }
 .glyph-tram { color: var(--tram); }
 .glyph-metro { color: var(--metro); }

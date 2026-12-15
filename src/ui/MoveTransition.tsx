@@ -97,7 +97,7 @@ interface Shown {
 }
 
 /** Dauer eines Übergangs in ms – muss zur CSS-Animation passen. */
-const DURATION = 3400;
+const DURATION = 4000;
 
 /**
  * Durchsichtige Einblendung mitten über der Karte, wenn jemand gezogen hat: das Symbol des

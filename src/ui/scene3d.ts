@@ -95,6 +95,10 @@ interface Spot {
 }
 /** Dauer der Auftauch-Szene (ms) nach der Kamerafahrt */
 const SPOT_MS = 3600;
+/** Zugwechsel: kurze Pause, nachdem alle Figuren stehen, dann ruhige Kamerafahrt zur nächsten Figur (ms) */
+const TURN_PAUSE = 400;
+const TURN_FLY = 1900;
+const TURN_FLY_TOP = 1600;
 
 
 
@@ -174,6 +178,8 @@ export class Scene3D {
   private flight: Flight | null = null;
   private pendingFocus: string | null = null;
   private lastFocus: string | null = null;
+  /** Zeitpunkt, an dem zuletzt eine Figur lief (für die Pause vor dem Zugwechsel) */
+  private calmSince = 0;
   /** Figur, der die Kamera gerade folgt (Spieler-ID) */
   private following: string | null = null;
   private userMoving = false;
@@ -902,7 +908,7 @@ export class Scene3D {
   }
 
   /** Hinter die Figur am Zug, Blick auf ihre möglichen Ziele. */
-  focusActive(instant = false) {
+  focusActive(instant = false, turn = false) {
     const p = this.props;
     if (!p || p.activeIndex === null) return;
     const pl = p.view.players[p.activeIndex];
@@ -929,7 +935,7 @@ export class Scene3D {
       const visible = Math.max(320, size.z * 1.5 + 140, (size.x * 1.5 + 140) / this.camera.aspect);
       const center = box.getCenter(new THREE.Vector3());
       this.following = null;
-      this.fly(center, this.above(center, visible), instant ? 0 : 1100);
+      this.fly(center, this.above(center, visible), instant ? 0 : turn ? TURN_FLY_TOP : 1100);
       return;
     }
     if (dir.length() < 20) dir.subVectors(this.controls.target, this.camera.position).setY(0);
@@ -942,7 +948,7 @@ export class Scene3D {
     // am Berg nie in den Hang fliegen
     pos.y = Math.max(look.y + dist * 0.62, this.h(pos.x, pos.z) + 60);
     this.following = null;
-    this.fly(look, pos, instant ? 0 : 1300);
+    this.fly(look, pos, instant ? 0 : turn ? TURN_FLY : 1300);
   }
 
   /** Kameraposition senkrecht über `t`, so dass `visible` Karteneinheiten (Höhe) ins Bild passen. */
@@ -1119,11 +1125,12 @@ export class Scene3D {
       return true;
     });
 
-    // Neuer Zug: erst wenn alle Figuren stehen
-    if (this.pendingFocus && !walking && !this.showing && !(this.pendingSpot && p?.spotlight?.show) && p && !p.paused && !this.userMoving) {
+    // Neuer Zug: erst wenn alle Figuren stehen, nach einer kurzen Pause
+    if (walking) this.calmSince = now;
+    if (this.pendingFocus && !walking && now - this.calmSince > TURN_PAUSE && !this.showing && !(this.pendingSpot && p?.spotlight?.show) && p && !p.paused && !this.userMoving) {
       this.lastFocus = this.pendingFocus;
       this.pendingFocus = null;
-      this.focusActive();
+      this.focusActive(false, true);
     }
 
     if (this.flight) {
