@@ -1,12 +1,7 @@
 /* Schattenjagd – Gestaltung „Ermittlungsakte“: Papier auf dunklem Schreibtisch, Schreibmaschine, Stempel. */
 
-/* Ziffern in Überschriften mit der Schreibmaschine (die alte Druckschrift schreibt die 1 wie ein I) */
-@font-face {
-  font-family: 'Akte-Ziffern';
-  src: url('../node_modules/@fontsource/special-elite/files/special-elite-latin-400-normal.woff2') format('woff2');
-  unicode-range: U+0030-0039;
-  font-display: swap;
-}
+/* Schrift D: Abril Fatface (Titel), IBM Plex Mono (Bedienung, Zahlen), Literata (Text) – lokal über @fontsource.
+   Der frühere Ziffern-Trick („Akte-Ziffern“) entfällt: Abril Fatface hat eindeutige Versalziffern. */
 
 :root {
   /* Schreibtisch und Papier */
@@ -43,9 +38,9 @@
   --muted: var(--ink-soft);
   --accent: var(--blut);
 
-  --f-head: 'Akte-Ziffern', 'IM Fell English', Georgia, 'Times New Roman', serif;
-  --f-type: 'Special Elite', 'Courier New', Courier, monospace;
-  --f-body: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  --f-head: 'Abril Fatface', Georgia, 'Times New Roman', serif;
+  --f-type: 'IBM Plex Mono', 'Courier New', Courier, monospace;
+  --f-body: 'Literata', Georgia, 'Iowan Old Style', 'Times New Roman', serif;
 
   /* Schreibtisch im Licht einer Lampe: warm in der Mitte, dunkel zu den Rändern */
   --desk-bg: radial-gradient(ellipse 75% 65% at 50% 55%, #6b4a30 0%, #3d2a1c 48%, #1a110b 85%, #120b07 100%);
@@ -173,7 +168,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .round-info { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; border-bottom: 1.5px solid var(--ink); padding-bottom: 6px; }
 .round-now { font-family: var(--f-head); font-size: 30px; line-height: 1; white-space: nowrap; }
 .round-now .muted { font-size: 18px; }
-.num { font-size: 0.85em; }
+.num { font-size: 1em; }
 .round-next { font-family: var(--f-type); font-size: 12px; color: var(--ink-soft); text-align: right; }
 .round-next.now { color: var(--blut); }
 .turn-card { background: var(--paper-3); border: 1px solid var(--rule); border-left: 6px solid var(--ink); padding: 14px; box-shadow: 0 2px 6px #0001; }
