@@ -14,6 +14,7 @@ import { avenueTrees } from './avenues3d';
 import { placeFurniture, type Piece } from './furnitureSpots';
 import { yardPlan, type Stain, type YardQuad } from './industrySpots';
 import { assignLooks } from './houseLooks';
+import { wallRuns, type WallPt } from './dryWallSpots';
 import { houseOverlay } from './cityPlanHouses';
 import type { CityBox } from './cityTypes';
 import { boxTouches } from './propSpots';
@@ -114,6 +115,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
   const scene = modelSpots(map, parts);
   out.push(...shoreExtras(scene.spots), ...gardenExtras(scene.spots), ...streetExtras(scene.spots), ...scene.cows.map(cowSvg));
   for (const z of geoOf(map).zones) if (z.kind === 'friedhof') out.push(...graves(z).map(graveSvg));
+  out.push(...scene.walls.map(dryWallSvg));
   out.push(...scene.avenue.map(avenueTreeSvg), ...scene.furniture.map(furnitureSvg), ...yardSvg(scene.yards.quads, scene.yards.stains));
   // Straßenlaternen wie lamps3d.ts: am Straßenrand, um die Musikpavillons und an den Brückenenden
   for (const [x, y] of [...streetLampXY(map), ...pavilionLamps(map), ...bridgeLampXY(map)]) out.push(lampSvg(x, y));
@@ -126,7 +128,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
  * hide: Flächen, in denen die Modellstadt Häuser wegräumt (Mitte darin: Marktstände, Cafés); hideTouch: schon
  * eine berührte Ecke genügt (Metro-Abgänge, Wartehäuschen, Parkbrunnen – treeClears in props3d.ts).
  */
-function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[]; yards: ReturnType<typeof yardPlan>; restyle: Map<CityBox, string> } {
+function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[]; yards: ReturnType<typeof yardPlan>; restyle: Map<CityBox, string>; walls: WallPt[][] } {
   const geo = geoOf(map);
   const marks = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
   const free = (x: number, y: number) => !marks.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
@@ -218,7 +220,7 @@ function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect
     const svg = houseOverlay(b, i, oldTown);
     if (svg) restyle.set(b, svg);
   });
-  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture, yards, restyle };
+  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture, yards, restyle, walls: wallRuns(map, hf, boxes) };
 }
 
 /**
@@ -565,4 +567,18 @@ function graveSvg(s: Spot): { y: number; svg: string } {
     body = `<rect x="-0.95" y="-0.45" width="1.9" height="0.9" fill="#77736b"/><path d="M-0.75 0.3V-1.2Q0 -1.75 0.75 -1.2V0.3Z" fill="${c}" stroke="rgba(60,55,45,0.5)" stroke-width="0.12"/>`;
   }
   return { y: s.y, svg: `<g transform="translate(${f(s.x)} ${f(s.y)}) rotate(${f((-s.rot * 180) / Math.PI)}) scale(${f(s.scale ?? 1)})"><ellipse cx="0.4" cy="0.6" rx="1" ry="0.7" fill="rgba(40,35,25,0.18)"/>${body}</g>` };
+}
+
+/** Trockenmauer auf der Talseite einer steilen Bergstraße: Steinband mit Fugen, Schatten hangabwärts */
+function dryWallSvg(run: WallPt[]): { y: number; svg: string } {
+  const f = (n: number) => n.toFixed(1);
+  const d = 'M' + run.map((p) => `${f(p.x)} ${f(p.z)}`).join('L');
+  const sh = 'M' + run.map((p) => `${f(p.x + p.nx * 0.9)} ${f(p.z + p.nz * 0.9 + 0.5)}`).join('L');
+  return {
+    y: Math.max(...run.map((p) => p.z)),
+    svg:
+      `<path d="${sh}" fill="none" stroke="rgba(40,35,25,0.28)" stroke-width="1.6" stroke-linejoin="round"/>` +
+      `<path d="${d}" fill="none" stroke="#9c9484" stroke-width="1.3" stroke-linejoin="round"/>` +
+      `<path d="${d}" fill="none" stroke="#6f685c" stroke-width="1.3" stroke-dasharray="0.2 1.1"/>`,
+  };
 }
