@@ -7,3 +7,4 @@ dist
 __pycache__/
 .claude/settings.local.json
 tools/.bildvergleich/
+docs/blender-bilder/
