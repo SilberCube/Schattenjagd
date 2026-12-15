@@ -171,7 +171,7 @@ export default function Board3D(props: Board3DProps) {
       </div>
       <div className="zoom-controls compact">
         <button onClick={() => scene.current?.focusActive()} aria-label="Zur Figur am Zug" title="Zur Figur am Zug">
-          <Icon d="M10 2v3 M10 15v3 M2 10h3 M15 10h3 M10 6.5a3.5 3.5 0 1 0 0.01 0" />
+          <Icon d="M10 18.5 C6 13.5 4 10.6 4 7.8 a6 6 0 0 1 12 0 c0 2.8 -2 5.7 -6 10.7 Z M10 5.6 a2.2 2.2 0 1 0 0.01 0 M6.5 18.5 h7" />
         </button>
         <button
           className={top ? 'on' : undefined}
@@ -180,7 +180,7 @@ export default function Board3D(props: Board3DProps) {
           aria-label="Draufsicht"
           title={top ? 'Zurück zur 3D-Ansicht' : 'Draufsicht (von oben wie der Stadtplan)'}
         >
-          <Icon d={top ? 'M3 15 L10 11 L17 15 L10 19 Z M3 9 L10 5 L17 9 L10 13 Z' : 'M3 3 H17 V17 H3 Z M3 10 H17 M10 3 V17'} />
+          <Icon d={top ? 'M3 15 L10 11 L17 15 L10 19 Z M3 9 L10 5 L17 9 L10 13 Z' : 'M3 3 H17 V17 H3 Z M3 7.7 H17 M3 12.3 H17 M7.7 3 V17 M12.3 3 V17 M5 5 h0.6 M14.4 14.4 h0.6'} />
         </button>
         <button
           className={mini ? 'on' : undefined}
@@ -189,10 +189,10 @@ export default function Board3D(props: Board3DProps) {
           aria-label="Miniatur-Look"
           title={mini ? 'Miniatur-Look (an) – Ränder weich wie bei einer Modellbahn' : 'Miniatur-Look (aus)'}
         >
-          <Icon d="M2 5 H18 M2 15 H18 M10 7 a3 3 0 1 0 0.01 0" />
+          <Icon d="M8.5 2.5 a6 6 0 1 0 0.01 0 M12.8 12.8 L18 18 M5.8 10.2 V7.6 L8.5 5.6 L11.2 7.6 V10.2 Z" />
         </button>
         <button onClick={() => scene.current?.overview()} aria-label="Ganze Stadt" title="Ganze Stadt">
-          <Icon d="M2 15 L7 11 L11 13 L18 6 M2 18 H18" />
+          <Icon fill d="M10 1.5 L11.7 8.3 L18.5 10 L11.7 11.7 L10 18.5 L8.3 11.7 L1.5 10 L8.3 8.3 Z" extra="M10 4.2 a5.8 5.8 0 1 0 0.01 0 M4.7 4.7 L6.3 6.3 M15.3 4.7 L13.7 6.3 M4.7 15.3 L6.3 13.7 M15.3 15.3 L13.7 13.7" />
         </button>
         <button
           className={comfort.follow ? 'on' : undefined}
@@ -201,7 +201,7 @@ export default function Board3D(props: Board3DProps) {
           aria-label="Kamera folgt der Figur"
           title={comfort.follow ? 'Kamera folgt der Figur (an)' : 'Kamera folgt der Figur (aus)'}
         >
-          <Icon d="M3 10 C6 4 14 4 17 10 C14 16 6 16 3 10 Z M10 8 a2 2 0 1 0 0.01 0" />
+          <Icon d="M2 10 C5.5 4.5 14.5 4.5 18 10 C14.5 15.5 5.5 15.5 2 10 Z M10 7 a3 3 0 1 0 0.01 0 M10 3 V4.6 M5.2 4.4 L6 5.8 M14.8 4.4 L14 5.8" />
         </button>
         {canFullscreen && (
           <button
@@ -209,7 +209,7 @@ export default function Board3D(props: Board3DProps) {
             aria-label={fullscreen ? 'Vollbild verlassen' : 'Vollbild'}
             title={fullscreen ? 'Vollbild verlassen' : 'Vollbild'}
           >
-            <Icon d={fullscreen ? 'M7 2v5H2 M13 2v5h5 M7 18v-5H2 M13 18v-5h5' : 'M2 7V2h5 M18 7V2h-5 M2 13v5h5 M18 13v5h-5'} />
+            <Icon d={fullscreen ? 'M2 2 L7.5 7.5 M7.5 3.5 V7.5 H3.5 M18 2 L12.5 7.5 M12.5 3.5 V7.5 H16.5 M2 18 L7.5 12.5 M7.5 16.5 V12.5 H3.5 M18 18 L12.5 12.5 M12.5 16.5 V12.5 H16.5' : 'M7.5 7.5 L2 2 M2 6 V2 H6 M12.5 7.5 L18 2 M18 6 V2 H14 M7.5 12.5 L2 18 M2 14 V18 H6 M12.5 12.5 L18 18 M18 14 V18 H14'} />
           </button>
         )}
       </div>
@@ -218,10 +218,12 @@ export default function Board3D(props: Board3DProps) {
   );
 }
 
-function Icon({ d }: { d: string }) {
+/** Gestochene Strichsymbole (Stadtplan-Stil); fill: Fläche halb getönt, extra: zusätzliche feine Linien */
+function Icon({ d, fill, extra }: { d: string; fill?: boolean; extra?: string }) {
   return (
-    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" style={{ display: 'block', margin: 'auto' }}>
-      <path d={d} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 20 20" width="24" height="24" aria-hidden="true" style={{ display: 'block', margin: 'auto' }}>
+      {extra && <path d={extra} fill="none" stroke="currentColor" strokeWidth={1.1} strokeLinecap="round" opacity={0.75} />}
+      <path d={d} fill={fill ? 'currentColor' : 'none'} fillOpacity={fill ? 0.28 : undefined} stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

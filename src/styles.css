@@ -1279,3 +1279,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .game .akte-head .round-clock { font-size: 19px; }
 .game .slot, .game .logboard.compact .slot { border-radius: 3px; }
 .game .ticket-btn .tk-name { font-size: 12.5px; letter-spacing: 0.03em; }
+/* Werkzeugknöpfe links (3D): größer, gestochene Symbole, Doppelrahmen */
+.board3d .zoom-controls button { width: 46px; height: 46px; color: var(--ink); }
+.board3d .zoom-controls.compact { gap: 8px; }
