@@ -19,6 +19,8 @@ export interface ZoneCtx {
   box: (x: number, y: number, w: number, h: number, H: number, roof: Roof, ox?: number, oy?: number) => string;
   tall: { y: number; svg: string }[];
   flat: string[];
+  /** Stadtplan (nicht 3D-Boden): Kleinteile, die cityPlanExtras.ts wie die Modellstadt setzt, hier weglassen */
+  plan?: boolean;
 }
 
 /** Wahrzeichen und besondere Zonen (Parks, Plätze, Häfen, Friedhöfe …) in den Stadtplan zeichnen. */
@@ -137,7 +139,8 @@ export function drawZone(c: ZoneCtx, z: Zone) {
       flat.push(shapeSvg('#8fc06c', ' stroke="#5e9a42" stroke-width="1.4"'));
       for (let y = b.minY + 7; y < b.maxY - 5; y += 5) {
         for (let x = b.minX + 7; x < b.maxX - 5; x += 4) {
-          if (inShape([x, y], z.shape) && rng() < 0.75 && Math.hypot(x - cx, y - cy) > 14) flat.push(rect(x, y, 1.6, 2.4, '#b9b7ad'));
+          // im Stadtplan zeichnet cityPlanExtras.ts die Gräber der Modellstadt (Zufall läuft gleich weiter)
+          if (inShape([x, y], z.shape) && rng() < 0.75 && Math.hypot(x - cx, y - cy) > 14 && !c.plan) flat.push(rect(x, y, 1.6, 2.4, '#b9b7ad'));
         }
       }
       if (z.shape.type === 'poly') {

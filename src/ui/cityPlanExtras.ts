@@ -7,7 +7,7 @@ import { bridgeLampXY } from './bridgeRuns';
 import { landmarkClears, placesFor } from './landmarkPlaces';
 import { gardenFurniture, vegetableBeds } from './gardenSpots';
 import { buoys, coastJetties, lakeBenches, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
-import { benches, containers, garages, marketCafes, quayside, stalls, type Rect, type Spot } from './propSpots';
+import { benches, containers, garages, graves, marketCafes, quayside, stalls, type Rect, type Spot } from './propSpots';
 import { bikeRacks, catenary, metroEntrances, studentBikeRacks, studentCafes, tramShelters, uniBikeRacks } from './streetSpots';
 import { grazing, grazingClears } from './lifeSpots';
 import { avenueTrees } from './avenues3d';
@@ -113,6 +113,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
   if (!parts) return { items: out, hide: [], hideTouch: [], restyle: new Map() };
   const scene = modelSpots(map, parts);
   out.push(...shoreExtras(scene.spots), ...gardenExtras(scene.spots), ...streetExtras(scene.spots), ...scene.cows.map(cowSvg));
+  for (const z of geoOf(map).zones) if (z.kind === 'friedhof') out.push(...graves(z).map(graveSvg));
   out.push(...scene.avenue.map(avenueTreeSvg), ...scene.furniture.map(furnitureSvg), ...yardSvg(scene.yards.quads, scene.yards.stains));
   // Straßenlaternen wie lamps3d.ts: am Straßenrand, um die Musikpavillons und an den Brückenenden
   for (const [x, y] of [...streetLampXY(map), ...pavilionLamps(map), ...bridgeLampXY(map)]) out.push(lampSvg(x, y));
@@ -546,4 +547,22 @@ function lampSvg(x: number, y: number): { y: number; svg: string } {
       `<rect x="${f(x - 0.7)}" y="${f(y - 0.7)}" width="1.4" height="1.4" rx="0.25" fill="#2f3335"/>` +
       `<rect x="${f(x - 0.35)}" y="${f(y - 0.35)}" width="0.7" height="0.7" fill="#e9dca6"/>`,
   };
+}
+
+const GRAVE_STONE: Record<string, string> = { grabstein_grau: '#9a968c', grabstein_hell: '#d6d2c8', grabstein_sand: '#c9bea5' };
+
+/** Grab wie in der Modellstadt (Blender-Maße): Stein mit Sockel, Eisenkreuz oder Grabplatte mit Moosbeet */
+function graveSvg(s: Spot): { y: number; svg: string } {
+  const f = (n: number) => n.toFixed(2);
+  let body: string;
+  if (s.kind === 'grabplatte') {
+    body = '<rect x="-0.9" y="-1.6" width="1.8" height="3.2" fill="#77736b"/><rect x="-0.7" y="-1.4" width="1.4" height="2.8" fill="#7d8f5c"/><rect x="-0.7" y="-1.4" width="1.4" height="0.5" fill="#9a968c"/><rect x="-0.7" y="-0.9" width="1.4" height="0.9" fill="#8c887f"/>';
+  } else if (s.kind === 'grabkreuz') {
+    body = '<rect x="-0.6" y="-0.5" width="1.2" height="1" fill="#c9bea5"/><rect x="-0.15" y="-1.9" width="0.3" height="2.1" fill="#3a3d40"/><rect x="-0.65" y="-1.35" width="1.3" height="0.25" fill="#3a3d40"/>';
+  } else {
+    // stehender Stein: Oberkante und Schauseite (nach Süden, in der Schrägansicht darunter)
+    const c = GRAVE_STONE[s.kind] ?? '#9a968c';
+    body = `<rect x="-0.95" y="-0.45" width="1.9" height="0.9" fill="#77736b"/><path d="M-0.75 0.3V-1.2Q0 -1.75 0.75 -1.2V0.3Z" fill="${c}" stroke="rgba(60,55,45,0.5)" stroke-width="0.12"/>`;
+  }
+  return { y: s.y, svg: `<g transform="translate(${f(s.x)} ${f(s.y)}) rotate(${f((-s.rot * 180) / Math.PI)}) scale(${f(s.scale ?? 1)})"><ellipse cx="0.4" cy="0.6" rx="1" ry="0.7" fill="rgba(40,35,25,0.18)"/>${body}</g>` };
 }

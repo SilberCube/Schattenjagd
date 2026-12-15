@@ -447,7 +447,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
 
   // ---------- Wahrzeichen ----------
   const flat: string[] = [];
-  const zctx: ZoneCtx = { geo, rng, rand, pick, f, rect, polygon, ellipse, lighthouse, tree, box, tall, flat };
+  const zctx: ZoneCtx = { geo, rng, rand, pick, f, rect, polygon, ellipse, lighthouse, tree, box, tall, flat, plan: !opts.ground };
   for (const z of geo.zones) drawZone(zctx, z);
 
 
