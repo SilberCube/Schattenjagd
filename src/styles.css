@@ -1363,3 +1363,19 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (orientation: landscape) and (min-width: 761px) {
   .akte-foot .akte-menu { bottom: calc(var(--dock-h) + 28px); }
 }
+
+/* Rolle unter dem Detektivnamen als kleine Dienstmarke: Stern, Abteilung, Fähigkeit, Pfeil zum Ändern */
+.det-role {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; margin: 3px 0 4px 54px; padding: 0 9px 0 7px; width: auto; max-width: calc(100% - 54px);
+  border: 1px solid color-mix(in srgb, var(--blut) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--blut) 6%, transparent);
+  font-family: var(--f-type); font-size: 12px; line-height: 1; color: var(--blut); text-decoration: none; cursor: pointer;
+  transition: opacity 0.25s ease, background 0.15s ease;
+}
+.det-role::before { content: '✦'; font-size: 10px; }
+.det-role::after { content: '▾'; font-size: 10px; color: var(--ink-soft); margin-left: 1px; }
+.det-role b { font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; white-space: nowrap; }
+.det-role span { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.det-role span::before { content: '· '; }
+.det-role:hover { background: color-mix(in srgb, var(--blut) 12%, transparent); }
+.det-role.random { border-style: dashed; border-color: var(--rule); color: var(--ink-soft); background: transparent; }
+.det-role.random b { font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 12px; }

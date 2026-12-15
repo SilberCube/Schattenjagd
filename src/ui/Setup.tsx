@@ -162,14 +162,21 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
             </label>
             {/* Rolle als kleine Zeile unter dem Namen – Platz ist immer reserviert, damit nichts springt */}
             <button
-              className={abilityMode === 'wahl' && i < count ? 'det-role' : 'det-role hidden'}
+              className={`det-role${roles[i] ? '' : ' random'}${abilityMode === 'wahl' && i < count ? '' : ' hidden'}`}
               tabIndex={abilityMode === 'wahl' && i < count ? 0 : -1}
               onClick={() => {
                 setRoleFor(i);
                 setRolesOpen(true);
               }}
             >
-              {roles[i] ? ABILITY_INFO[roles[i]!].role : 'Rolle wird ausgelost'}
+              {roles[i] ? (
+                <>
+                  <b>{ABILITY_INFO[roles[i]!].role}</b>
+                  {ABILITY_INFO[roles[i]!].role.length <= 13 && <span>{ABILITY_INFO[roles[i]!].name}</span>}
+                </>
+              ) : (
+                <b>Rolle wird ausgelost</b>
+              )}
             </button>
           </div>
         ))}

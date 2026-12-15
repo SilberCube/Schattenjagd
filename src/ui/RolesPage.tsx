@@ -1,4 +1,5 @@
 import { ABILITY_INFO, DETECTIVE_ABILITIES } from '../game';
+import { softRole } from './theme';
 import type { DetectiveAbility } from '../game';
 
 /** Ein Detektiv auf der Rollenseite. */
@@ -98,7 +99,7 @@ export function RolesPage({
                   disabled={owner >= 0 || !me?.editable}
                   onClick={() => assign(r)}
                 >
-                  <span className="role-card-role">{ABILITY_INFO[r].role}</span>
+                  <span className="role-card-role">{softRole(ABILITY_INFO[r].role)}</span>
                   <span className="role-card-skill">{ABILITY_INFO[r].name}</span>
                   <span className="role-card-text">{ABILITY_INFO[r].text}</span>
                   {owner >= 0 && <span className="role-card-owner">bei {members[owner].name}</span>}

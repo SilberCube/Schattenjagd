@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Collapse } from './Collapse';
 import { ABILITY_INFO, DETECTIVE_ABILITIES, abilityOf, canUseAbility, nextReveal, zeugenTargets } from '../game';
+import { softRole } from './theme';
 import type { AbilityAction, DetectiveAbility, GameState } from '../game';
 
 export type AbilityMode = 'aus' | 'zufall' | 'wahl';
@@ -88,7 +89,7 @@ export function RoleSelect({
                 disabled={owner >= 0}
                 onClick={() => pick(a)}
               >
-                <span className="role-card-role">{ABILITY_INFO[a].role}</span>
+                <span className="role-card-role">{softRole(ABILITY_INFO[a].role)}</span>
                 <span className="role-card-skill">{ABILITY_INFO[a].name}</span>
                 <span className="role-card-text">{ABILITY_INFO[a].text}</span>
                 {owner >= 0 && <span className="role-card-owner">bei {owners[owner] || `Detektiv ${owner + 1}`}</span>}

@@ -72,3 +72,6 @@ export function playerColor(index: number, names: readonly string[]): string {
   const all = playerColors(names.length > index ? names : [...names, ...Array<string>(index + 1 - names.length).fill('')]);
   return all[index];
 }
+
+/** Weiche Trennstellen in langen Rollennamen (nur Anzeige), z. B. „Fahrkarten­kontrolle“. */
+export const softRole = (s: string): string => s.replace(/(karten|satz|funk|hunde|hafen)(?=\p{Ll})/giu, '$1\u00ad');
