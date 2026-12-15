@@ -6,7 +6,6 @@
  * die möglichen Ziele; fährt eine Figur, folgt sie ihr. Ziehen, Drehen und Zoomen geht jederzeit.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sunAt } from './sunPath3d';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -17,13 +16,13 @@ import { buildCity3D } from './city3d';
 import { setGroundDetail } from './ground3d';
 import type { City3D } from './city3d';
 import { skyAt } from './daytime';
-import { TRANSPORT_HEX, playerColor } from './theme';
+import {  playerColor } from './theme';
 import { Mist } from './mist3d';
 import { METRO_HALF, Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt, poseTrain, poseTram } from './vehicles3d';
 import type { RideKind } from './vehicles3d';
 import { heightOf } from './terrain3d';
 import { CityLife } from './life3d';
-import { accentColor, figureFor, figureGeometries, hatColor } from './figures3d';
+import {  figureGeometries } from './figures3d';
 import { marketLights, snowifyCity } from './snow3d';
 import { cloudifyCity, setCloudDetail, tickClouds } from './clouds3d';
 import { Birds } from './birds3d';
@@ -35,6 +34,9 @@ import { QualityGovernor } from './quality3d';
 import type { Quality } from './quality3d';
 import { Weather, rainPlan } from './weather3d';
 import type { HeightFn } from './terrain3d';
+import { glowTexture, haloTexture, labelTexture, mistTexture, stripeTexture } from './sceneTextures3d';
+import { SCHATTEN_RED, createPiece, pieceNight, type Piece, type Walk } from './pieces3d';
+import { createStations, layoutSigns, tiltAt, type NodeObj } from './stations3d';
 
 export interface SceneProps {
   view: GameState;
@@ -56,17 +58,6 @@ export interface SceneProps {
   spotlight?: { node: number; key: string; show: boolean } | null;
 }
 
-/** Höhe des kurzen Haltestellenmasts (Figur ≈ 33): das Schild sitzt obendrauf. */
-const POLE_H = 14;
-/** Mast steht etwas neben der Feldmitte, damit die Figur frei steht. */
-const POLE_DX = -10;
-const POLE_DZ = -6;
-/** Schildhöhe auf dem Bildschirm (CSS-Pixel) – von weit weg wächst das Schild bis dahin mit. */
-const SIGN_PX = 21;
-/** Grenzen für den Maßstab (Welteinheiten je Texturpunkt): nah klein, weit weg nicht riesig. */
-const SIGN_MIN = 0.3;
-const SIGN_MAX = 3;
-const SCHATTEN_RED = '#ff2e4d';
 
 interface Flight {
   fromT: THREE.Vector3;
@@ -96,18 +87,6 @@ const FOV_3D = 42;
 const FOV_TOP = 10;
 const TAN_TOP = Math.tan(((FOV_TOP / 2) * Math.PI) / 180);
 
-interface Walk {
-  pts: THREE.Vector3[];
-  cum: number[];
-  start: number;
-  dur: number;
-  kind: RideKind;
-  /** Fähre: Wegstrecke (von, bis), auf der das Boot fährt – davor und danach geht die Figur zu Fuß */
-  board?: [number, number];
-  /** Blickrichtung des Fahrzeugs (gedämpft) und Zeit des letzten Bildes */
-  yaw: number;
-  last: number;
-}
 
 /** Auftauchen des Schattens: Scheinwerfer auf das Feld, die Gestalt wächst aus dem Boden. */
 interface Spot {
@@ -117,222 +96,10 @@ interface Spot {
 /** Dauer der Auftauch-Szene (ms) nach der Kamerafahrt */
 const SPOT_MS = 3600;
 
-interface Piece {
-  group: THREE.Group;
-  body: THREE.Group;
-  solid: THREE.Material[];
-  ghost: THREE.Material;
-  ring: THREE.Mesh;
-  label: THREE.Sprite;
-  labelText: string;
-  key: string | null;
-  walk: Walk | null;
-  isGhost: boolean;
-  /** Fahrzeuge, in denen die Figur mitfährt (bei Bedarf gebaut) */
-  rides: Partial<Record<RideKind, THREE.Group>>;
-  /** Nebelschleier unter dem Schemen des Schattens */
-  mist: THREE.Sprite | null;
-  /** Lichthof in Spielerfarbe – nachts sieht man die Figur so von Weitem */
-  halo: THREE.Sprite;
-  /** Grundfarbe für das Leuchten bei Nacht */
-  glowColor: THREE.Color;
-}
 
-interface NodeObj {
-  node: MapNode;
-  sign: THREE.Sprite;
-  /** Schildgröße in Texturpunkten (wird je Bild auf die Entfernung umgerechnet) */
-  signW: number;
-  signH: number;
-  /** Vergrößerung als Ziel bzw. Auswahl */
-  signK: number;
-  /** Steht eine sichtbare Figur auf dem Feld? (Draufsicht: Schild rückt nach Norden) */
-  occupied: boolean;
-  target: THREE.Mesh;
-  glow: THREE.Sprite;
-}
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-/** Leinwand → Textur (sRGB, mit Mipmaps) */
-function canvasTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-/**
- * Textur für Schrift (Schilder, Plaketten): hoch aufgelöst, damit sie nah dran scharf bleibt.
- * Verkleinert nimmt die Grafikkarte die jeweils passende Mipmap-Stufe statt zwei Stufen zu
- * mischen – das Mischen macht kleine Schrift weich.
- */
-function textTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
-  const t = canvasTexture(c);
-  t.minFilter = THREE.LinearMipmapNearestFilter;
-  return t;
-}
-
-/** Haltestellenschild wie im Stadtplan: emailliertes Nummernschild mit Linienbändern. */
-function signTexture(id: number, types: Set<string>): { tex: THREE.CanvasTexture; w: number; h: number } {
-  const digits = String(id).length;
-  const w = digits === 1 ? 22 : digits === 2 ? 27 : 33;
-  const tram = types.has('tram');
-  const metro = types.has('metro');
-  const band = tram || metro ? 6 : 0;
-  const h = 19 + band;
-  const k = 8;
-  const pad = 2;
-  const c = document.createElement('canvas');
-  c.width = (w + pad * 2) * k;
-  c.height = (h + pad * 2) * k;
-  const g = c.getContext('2d')!;
-  g.scale(k, k);
-  g.translate(pad, pad);
-  const r = 4.5;
-  const plate = () => {
-    g.beginPath();
-    g.roundRect(0, 0, w, h, r);
-  };
-  plate();
-  g.fillStyle = '#fbf2dc';
-  g.fill();
-  g.save();
-  plate();
-  g.clip();
-  if (tram) {
-    g.fillStyle = TRANSPORT_HEX.tram;
-    g.fillRect(0, h - band, metro ? w / 2 : w, band);
-  }
-  if (metro) {
-    g.fillStyle = TRANSPORT_HEX.metro;
-    g.fillRect(tram ? w / 2 : 0, h - band, tram ? w / 2 : w, band);
-  }
-  g.restore();
-  plate();
-  g.strokeStyle = '#2d2a26';
-  g.lineWidth = 1.6;
-  g.stroke();
-  g.fillStyle = '#1d1b18';
-  g.font = "800 13.5px 'Trebuchet MS', 'Segoe UI', sans-serif";
-  g.textAlign = 'center';
-  // feiner Rand in Schriftfarbe: Ziffern etwas kräftiger als der fette Schnitt allein
-  g.strokeStyle = '#1d1b18';
-  g.lineWidth = 0.7;
-  g.lineJoin = 'round';
-  g.strokeText(String(id), w / 2, 14);
-  g.fillText(String(id), w / 2, 14);
-  if (types.has('faehre')) {
-    g.beginPath();
-    g.arc(1, 1, 4.8, 0, Math.PI * 2);
-    g.fillStyle = TRANSPORT_HEX.faehre;
-    g.fill();
-    g.strokeStyle = '#fff';
-    g.lineWidth = 1.2;
-    g.stroke();
-  }
-  return { tex: textTexture(c), w: w + pad * 2, h: h + pad * 2 };
-}
-
-/** Runde Plakette mit Nummer (über dem Kopf der Figur). */
-function labelTexture(text: string, fill: string, ink: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  // 256 statt 64 Pixel: nah an der Figur ist die Plakette groß auf dem Bildschirm
-  c.width = c.height = 256;
-  const g = c.getContext('2d')!;
-  g.scale(4, 4);
-  g.beginPath();
-  g.arc(32, 32, 27, 0, Math.PI * 2);
-  g.fillStyle = fill;
-  g.fill();
-  g.lineWidth = 5;
-  g.strokeStyle = '#14161c';
-  g.stroke();
-  g.fillStyle = ink;
-  g.font = "900 34px 'Trebuchet MS', 'Segoe UI', sans-serif";
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, 32, 34);
-  return textTexture(c);
-}
-
-/**
- * Lichtfleck eines erreichbaren Feldes: weiß (wird mit der Spielerfarbe getönt), innen zart, zum Rand
- * hin ein heller Saum, der weich ausläuft – liest sich wie ein Lichtkegel auf dem Pflaster.
- */
-function spotTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,0.62)');
-  grad.addColorStop(0.45, 'rgba(255,255,255,0.7)');
-  grad.addColorStop(0.72, 'rgba(255,255,255,0.95)');
-  grad.addColorStop(0.86, 'rgba(255,255,255,0.75)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  return canvasTexture(c);
-}
-
-function glowTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,214,122,1)');
-  grad.addColorStop(0.35, 'rgba(255,179,71,0.45)');
-  grad.addColorStop(1, 'rgba(255,154,46,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return canvasTexture(c);
-}
-
-/** Weicher Nebelfleck (Schemen des Schattens). */
-function mistTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(70,60,72,0.55)');
-  grad.addColorStop(0.5, 'rgba(90,80,92,0.25)');
-  grad.addColorStop(1, 'rgba(110,100,110,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return canvasTexture(c);
-}
-
-/** Weißer Lichthof (wird in Spielerfarbe eingefärbt). */
-function haloTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
-  grad.addColorStop(0.4, 'rgba(255,255,255,0.35)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return canvasTexture(c);
-}
-
-/** Rot-weißes Absperrband (Straßensperre). */
-function stripeTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 16;
-  const g = c.getContext('2d')!;
-  for (let i = 0; i < 8; i++) {
-    g.fillStyle = i % 2 ? '#ffffff' : '#c0262f';
-    g.fillRect(i * 16, 0, 16, 16);
-  }
-  const t = canvasTexture(c);
-  t.wrapS = THREE.RepeatWrapping;
-  t.repeat.set(4, 1);
-  return t;
-}
-
-/** Spielfigur: gedrechselter Pöppel (Fuß bei y = 0, gut 30 Einheiten hoch). */
 export class Scene3D {
   readonly ready: Promise<void>;
   private renderer: THREE.WebGLRenderer;
@@ -546,81 +313,8 @@ export class Scene3D {
   // ---------- Aufbau ----------
 
   /** Neigung des Geländes an einer Stelle (Normale), für Scheiben und Ringe am Hang. */
-  private normalAt(x: number, z: number): THREE.Vector3 {
-    const e = 4;
-    const dx = this.h(x + e, z) - this.h(x - e, z);
-    const dz = this.h(x, z + e) - this.h(x, z - e);
-    return new THREE.Vector3(-dx, 2 * e, -dz).normalize();
-  }
 
-  /** Drehung, die „oben" auf die Geländenormale legt. */
-  private tilt(x: number, z: number): THREE.Quaternion {
-    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.normalAt(x, z));
-  }
 
-  private buildStations() {
-    // Feld: flache Steinplatte mit einem Kreis aus dunkleren Randsteinen (statt eines hohen Zylinders)
-    const discGeo = mergeGeometries([
-      new THREE.CylinderGeometry(8, 8.3, 0.9, 32).translate(0, -0.25, 0),
-      new THREE.CylinderGeometry(7.4, 7.4, 0.1, 32).translate(0, 0.25, 0),
-    ]);
-    const rimGeo = new THREE.RingGeometry(6.6, 7.7, 32).rotateX(-Math.PI / 2).translate(0, 0.31, 0);
-    // Haltestellenmast: Fuß, schlanker Mast, Kappe unter dem Schild
-    const poleGeo = mergeGeometries([
-      new THREE.CylinderGeometry(0.9, 1.1, 0.8, 8).translate(0, -POLE_H / 2 + 0.4, 0),
-      new THREE.CylinderGeometry(0.4, 0.45, POLE_H, 8),
-      new THREE.CylinderGeometry(0.6, 0.6, 0.5, 8).translate(0, POLE_H / 2 - 0.6, 0),
-    ]);
-    const discMat = new THREE.MeshLambertMaterial({ color: '#ebe1c9' });
-    const rimMat = new THREE.MeshLambertMaterial({ color: '#8f8575' });
-    const poleMat = new THREE.MeshLambertMaterial({ color: '#3f4542' });
-    const discs = new THREE.InstancedMesh(discGeo, discMat, this.map.nodes.length);
-    const rims = new THREE.InstancedMesh(rimGeo, rimMat, this.map.nodes.length);
-    const poles = new THREE.InstancedMesh(poleGeo, poleMat, this.map.nodes.length);
-    discs.receiveShadow = rims.receiveShadow = poles.castShadow = true;
-    const m = new THREE.Matrix4();
-    const ringGeo = new THREE.CircleGeometry(19, 48);
-    ringGeo.rotateX(-Math.PI / 2);
-    const spotTex = spotTexture();
-    const hitGeo = new THREE.CylinderGeometry(15, 15, POLE_H + 22, 10);
-    hitGeo.translate(0, (POLE_H + 22) / 2, 0);
-    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
-
-    this.map.nodes.forEach((n, i) => {
-      const gy = this.h(n.x, n.y);
-      // Scheibe liegt am Hang schräg auf (sonst steckt sie halb im Berg)
-      discs.setMatrixAt(i, m.compose(new THREE.Vector3(n.x, gy + 0.9, n.y), this.tilt(n.x, n.y), new THREE.Vector3(1, 1, 1)));
-      rims.setMatrixAt(i, m);
-      // Mast etwas neben der Feldmitte, damit die Figur frei steht
-      poles.setMatrixAt(i, m.makeTranslation(n.x + POLE_DX, this.h(n.x + POLE_DX, n.y + POLE_DZ) + POLE_H / 2, n.y + POLE_DZ));
-      const types = new Set(this.map.adjacency[n.id].map((c) => c.transport));
-      const { tex, w, h } = signTexture(n.id, types);
-      const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
-      const signW = w;
-      const signH = h;
-      sign.scale.set(signW * SIGN_MIN, signH * SIGN_MIN, 1);
-      sign.position.set(n.x + POLE_DX, gy + POLE_H, n.y + POLE_DZ);
-      sign.userData.node = n.id;
-      const target = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#fff', map: spotTex, transparent: true, depthWrite: false }));
-      target.position.set(n.x, gy + 1.6, n.y);
-      target.quaternion.copy(this.tilt(n.x, n.y));
-      target.visible = false;
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-      glow.scale.set(80, 80, 1);
-      glow.position.set(n.x, gy + 8, n.y);
-      glow.visible = false;
-      const hit = new THREE.Mesh(hitGeo, hitMat);
-      hit.position.set(n.x, gy, n.y);
-      hit.userData.node = n.id;
-      // Nur zum Antippen da: unsichtbar spart je Feld einen Zeichenaufruf, der Raycaster trifft sie trotzdem
-      hit.visible = false;
-      this.scene.add(sign, target, glow, hit);
-      this.hits.push(hit, sign);
-      this.nodes.set(n.id, { node: n, sign, signW, signH, signK: 1, occupied: false, target, glow });
-    });
-    this.poles = poles;
-    this.scene.add(discs, rims, poles);
-  }
 
   /** Weiches Studiolicht für die Spiegelungen im Lack der Figuren (einmal gebaut, geteilt) */
   private envTex: THREE.Texture | null = null;
@@ -633,63 +327,13 @@ export class Scene3D {
     return this.envTex;
   }
 
+
   private makePiece(index: number, color: string): Piece {
-    const schatten = index === 0;
-    const base = schatten ? '#2a2d36' : color;
-    // Holzfigur: matt lackiert; Hut (und Gürtel) in dunklerem Ton
-    // Lackschicht: klare Glanzlichter über der Farbe, gespiegelt wird ein weiches Studiolicht
-    const env = this.figureEnv();
-    const mat = new THREE.MeshPhysicalMaterial({
-      color: base, roughness: 0.5, metalness: 0.04, clearcoat: 0.7, clearcoatRoughness: 0.18, envMap: env, envMapIntensity: 0.09, side: THREE.DoubleSide,
-    });
-    if (schatten) mat.emissive.set('#3a0710');
-    // Hut wie Filz: matt, mit weichem Schimmer an den Rändern
-    const hatMat = new THREE.MeshPhysicalMaterial({
-      color: hatColor(color, schatten), roughness: 0.78, metalness: 0, sheen: 1, sheenRoughness: 0.45, sheenColor: hatColor(color, schatten).clone().lerp(new THREE.Color('#ffffff'), 0.25), envMap: env, envMapIntensity: 0.05, side: THREE.DoubleSide,
-    });
-    const accentMat = new THREE.MeshPhysicalMaterial({
-      color: accentColor(color, schatten), roughness: 0.45, metalness: 0.02, clearcoat: 0.4, clearcoatRoughness: 0.3, envMap: env, envMapIntensity: 0.08, side: THREE.DoubleSide,
-    });
-    const ghost = new THREE.MeshStandardMaterial({ color: SCHATTEN_RED, transparent: true, opacity: 0.35, roughness: 0.6, depthWrite: false });
-    const body = new THREE.Group();
-    for (const part of figureFor(this.figures, index)) {
-      const m = new THREE.Mesh(part.geo, part.part === 'hat' ? hatMat : part.part === 'accent' ? accentMat : mat);
-      m.userData.solid = m.material;
-      m.castShadow = true;
-      body.add(m);
-    }
-    body.scale.setScalar(1.08);
-    const ringGeo = new THREE.RingGeometry(12, 15.5, 40);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: schatten ? SCHATTEN_RED : color, transparent: true, depthWrite: false }));
-    ring.position.y = 1.8;
-    const label = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false }));
-    label.scale.set(11, 11, 1);
-    label.position.y = 44;
-    label.renderOrder = 10;
-    const group = new THREE.Group();
-    group.add(body, ring, label);
-    let mist: THREE.Sprite | null = null;
-    if (schatten) {
-      mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mistTex, transparent: true, depthWrite: false }));
-      mist.scale.set(54, 30, 1);
-      mist.position.y = 9;
-      mist.visible = false;
-      group.add(mist);
-    }
-    const glowColor = new THREE.Color(schatten ? SCHATTEN_RED : color);
-    const halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: this.haloTex, color: glowColor, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-    );
-    halo.scale.set(70, 70, 1);
-    halo.position.y = 16;
-    halo.visible = false;
-    group.add(halo);
-    group.visible = false;
-    this.scene.add(group);
-    const piece: Piece = { group, body, solid: [mat], ghost, ring, label, labelText: '', key: null, walk: null, isGhost: false, rides: {}, mist, halo, glowColor };
-    this.nightPiece(piece);
-    return piece;
+    return createPiece(index, color, this.figureEnv(), this.figures, this.mistTex, this.haloTex, this.scene, this.dark);
+  }
+
+  private nightPiece(piece: Piece) {
+    pieceNight(piece, this.dark);
   }
 
   // ---------- Spielstand übernehmen ----------
@@ -1096,17 +740,17 @@ export class Scene3D {
   }
 
   /** Nachts leuchtet die Figur von innen in ihrer Farbe und hat einen Lichthof. */
-  private nightPiece(piece: Piece) {
-    const k = this.dark;
-    const mat = piece.solid[0] as THREE.MeshStandardMaterial;
-    const schatten = piece.mist !== null;
-    // Schatten: tagsüber dunkelrotes Glimmen, nachts dunkler – eine dunkle Gestalt vor rotem Lichthof;
-    // Detektive leuchten nachts in ihrer eigenen Farbe
-    if (schatten) mat.emissive.set('#3a0710').lerp(new THREE.Color('#0c0204'), k);
-    else mat.emissive.set('#000000').lerp(piece.glowColor, k * 0.55);
-    (piece.ghost as THREE.MeshStandardMaterial).emissive.copy(piece.glowColor).multiplyScalar(0.25 + 0.4 * k);
-    piece.halo.visible = k > 0.05;
-    (piece.halo.material as THREE.SpriteMaterial).opacity = Math.min(1, k) * (schatten ? 0.55 : 0.75);
+
+  private placeSigns() {
+    layoutSigns(this.nodes, this.poles, this.renderer, this.camera, this.top, this.h);
+  }
+
+  private buildStations() {
+    this.poles = createStations(this.map, this.h, this.glowTex, this.scene, this.hits, this.nodes);
+  }
+
+  private tilt(x: number, z: number): THREE.Quaternion {
+    return tiltAt(this.h, x, z);
   }
 
   // ---------- Finale ----------
@@ -1313,48 +957,6 @@ export class Scene3D {
    * einer festen Bildschirmgröße mit. In der Draufsicht liegen sie mittig auf der Station
    * (ohne Mast); steht dort eine Figur, rücken sie nach Norden über sie hinaus.
    */
-  private placeSigns() {
-    const px = this.renderer.domElement.clientHeight || 1;
-    const tanHalf = Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
-    const cam = this.camera.position;
-    if (this.poles) this.poles.visible = !this.top;
-    // Draufsicht: Solange ein Feld gewählt werden soll, treten die übrigen Schilder zurück
-    let choosing = false;
-    for (const n of this.nodes.values()) if (n.target.visible) choosing = true;
-    for (const n of this.nodes.values()) {
-      const { x, y } = n.node;
-      const sx = this.top ? x : x + POLE_DX;
-      const sz = this.top ? y : y + POLE_DZ;
-      const gy = this.h(sx, sz);
-      const dist = Math.hypot(cam.x - sx, cam.y - gy - POLE_H, cam.z - sz);
-      // Welteinheiten je Bildschirmpixel in dieser Entfernung
-      const perPx = (2 * dist * tanHalf) / px;
-      const s = Math.min(SIGN_MAX, Math.max(SIGN_MIN, (SIGN_PX * perPx) / n.signH)) * n.signK;
-      const w = n.signW * s;
-      const h = n.signH * s;
-      n.sign.scale.set(w, h, 1);
-      if (this.top) {
-        // flach über der Station; mit Figur darauf ein Stück nach Norden (oben)
-        n.sign.position.set(x, gy + 36, n.occupied ? y - 9 - h / 2 : y);
-      } else {
-        n.sign.position.set(sx, gy + POLE_H + h / 2 - 0.5, sz);
-      }
-      (n.sign.material as THREE.SpriteMaterial).opacity = this.top && choosing && !n.target.visible ? 0.45 : 1;
-      // Zielring: von oben läge er unter dem Schild – dann wächst er, bis er gut sichtbar
-      // darum herum leuchtet, und Dächer verdecken ihn nicht
-      const ring = n.target.material as THREE.MeshBasicMaterial;
-      ring.depthTest = !this.top;
-      n.target.renderOrder = this.top ? 5 : 0;
-      let f = 1;
-      if (this.top && n.target.visible) {
-        const reach = n.occupied ? Math.hypot(w / 2, 9 + h) : Math.hypot(w, h) / 2;
-        f = Math.max(1, (reach + 5 * perPx) / 13);
-      }
-      n.target.scale.set(f, 1, f);
-      // Lichtfleck atmet sanft (alle im Gleichtakt), damit er auch auf hellem Pflaster auffällt
-      ring.opacity = n.target.visible ? 0.86 + 0.14 * Math.sin(performance.now() / 380) : 1;
-    }
-  }
 
   /** Draufsicht an/aus: Kamera fährt senkrecht nach oben bzw. zurück hinter die Figur. */
   setTopView(on: boolean) {
