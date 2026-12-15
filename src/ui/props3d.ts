@@ -12,7 +12,7 @@ import type { GameMap } from '../game';
 import type { CityBox, CityLawn, CityTree } from './cityGenerator';
 import { STALLS, benches, cliffs, containers, graves, hash, garages, marketCafes, moorWalk, quayside, stalls, type Spot } from './propSpots';
 import { bikeRacks, catenary, metroEntrances, studentBikeRacks, studentCafes, tramShelters, uniBikeRacks } from './streetSpots';
-import { grazing, plazaLife } from './lifeSpots';
+import { grazing, grazingClears, plazaLife } from './lifeSpots';
 
 
 
@@ -373,6 +373,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
     treeClears: free,
     // Garagen räumen nur Pflanzen (ihr Hüllrechteck kann Ecken von Nachbarhäusern streifen)
     plantClears: [
+      ...grazingClears(herd),
       ...(byKind.has('garage_hell') ? garage.clears : []),
       ...(byKind.has('gemuesebeet') ? beds.clears : []),
       ...(byKind.has('gartengarnitur_gruen') ? garden.clears : []),

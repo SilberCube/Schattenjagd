@@ -28,7 +28,10 @@ export function grazing(map: GameMap, trees: CityTree[], boxes: CityBox[]): { x:
     }
   }
   const near = (x: number, y: number, list: [number, number][], r: number) => list.some(([a, b]) => Math.abs(a - x) < r && Math.abs(b - y) < r && Math.hypot(a - x, b - y) < r);
-  const treePts = trees.map((t) => [t.x, t.y] as [number, number]);
+  // Felsen bleiben tabu; Bäume nur zählen (die Herde bekommt eine Lichtung, siehe grazingClears)
+  const rockPts = trees.filter((t) => t.kind === 'rock').map((t) => [t.x, t.y] as [number, number]);
+  const treePts = trees.filter((t) => t.kind !== 'rock').map((t) => [t.x, t.y] as [number, number]);
+  const dense = (x: number, y: number) => treePts.filter(([a, b]) => Math.abs(a - x) < 22 && Math.abs(b - y) < 22).length;
   const free = (x: number, y: number) =>
     x > 20 && y > 20 && x < map.width - 20 && y < map.height - 20 &&
     !inWaterOf(geo, [x, y], 8) &&
@@ -36,7 +39,7 @@ export function grazing(map: GameMap, trees: CityTree[], boxes: CityBox[]): { x:
     // keine Kuh zwischen den Rebzeilen (Fläche samt Rand von 10)
     ![[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10]].some(([dx, dy]) => inVineyard(geo.id, [x + dx, y + dy])) &&
     !near(x, y, road, 15) &&
-    !near(x, y, treePts, 9.5) &&
+    !near(x, y, rockPts, 9.5) &&
     !boxes.some((b) => Math.abs(b.cx - x) < 30 && Math.abs(b.cy - y) < 30 && Math.hypot(b.cx - x, b.cy - y) < Math.max(b.w, b.d) / 2 + 9);
   // Almkühe (Braunvieh): graubraun bis rehbraun, ab und zu eine helle oder dunkle
   const COATS = ['#8b7763', '#9c8468', '#7a6552', '#a88d6c', '#8f7a66', '#c9b79c', '#5f4e42'];
@@ -48,7 +51,8 @@ export function grazing(map: GameMap, trees: CityTree[], boxes: CityBox[]): { x:
     const r = Math.sqrt(hash(i, 7, 53)) * ar;
     const x = ax + Math.cos(a) * r;
     const y = ay + Math.sin(a) * r;
-    if (herds.some(([hx, hy]) => Math.hypot(hx - x, hy - y) < 70) || !free(x, y)) continue;
+    // Herde nicht mitten im dichten Wald (höchstens ein lichter Waldrand)
+    if (herds.some(([hx, hy]) => Math.hypot(hx - x, hy - y) < 70) || !free(x, y) || dense(x, y) > 9) continue;
     herds.push([x, y]);
     const n = 3 + Math.floor(hash(x, y, 55) * 4);
     const mine: [number, number][] = [];
@@ -63,6 +67,11 @@ export function grazing(map: GameMap, trees: CityTree[], boxes: CityBox[]): { x:
     }
   }
   return out;
+}
+
+/** Weidelichtung: um jede Kuh entfallen Bäume und Büsche (nur Pflanzen) */
+export function grazingClears(cows: { x: number; y: number }[]): [number, number, number, number][] {
+  return cows.map((c): [number, number, number, number] => [c.x - 6.5, c.y - 6.5, c.x + 6.5, c.y + 6.5]);
 }
 
 /**
