@@ -8,6 +8,7 @@ import { EyeIcon } from './Paper';
 import { SoundToggles } from './SoundToggles';
 import { RulesSheet } from './RulesSheet';
 import { TICKET_COLOR, TICKET_LABEL, moveTicketsOf, playerColor } from './theme';
+import { TicketIcon } from './TicketIcon';
 import { clockLabel } from './daytime';
 
 interface SidebarProps {
@@ -190,7 +191,9 @@ export function Sidebar({
                     style={{ ['--tk' as string]: TICKET_COLOR[m.ticket] }}
                     onClick={() => onTicket(m.ticket)}
                   >
-                    {m.ticket === 'schatten' && view.turn !== 0 ? 'Fähre' : TICKET_LABEL[m.ticket]}
+                    <span className="tk-name">{m.ticket === 'schatten' && view.turn !== 0 ? 'Fähre' : TICKET_LABEL[m.ticket]}</span>
+                    <TicketIcon type={m.ticket === 'schatten' && view.turn !== 0 ? 'faehre' : m.ticket} />
+                    {!(m.ticket === 'schatten' && view.turn !== 0) && <span className="tk-count">{current.tickets[m.ticket]}</span>}
                   </button>
                 ))}
                 <button className="ghost-btn" onClick={onCancel}>
@@ -312,9 +315,9 @@ export function Sidebar({
                   {i > 0 && p.position !== UNKNOWN && <span className="type">Feld {p.position}</span>}
                   {i === 0 && secret && <span className="type">Feld {p.position}</span>}
                   {offline.includes(i) && <span className="offline"> · offline</span>}
-                  {i === view.turn && running && <span className="am-zug">am Zug</span>}
                   <RoleTag view={view} index={i} />
                 </span>
+                {i === view.turn && running && <span className="am-zug">am Zug</span>}
                 <span className="tickets">
                   {shown.map((t) => (
                     <span key={t} className="tk" style={{ ['--tk' as string]: TICKET_COLOR[t] }} title={TICKET_LABEL[t]}>

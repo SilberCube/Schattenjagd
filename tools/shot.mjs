@@ -7,7 +7,8 @@
  *
  * karte: nebelhafen | nebelinsel | felsenburg. Optionen: --hour=13 (Tageszeit), --size=640x400 (Standard; für Bilder an den Nutzer 1280x800),
  * --quality=2 (Grafikstufe), --season=sommer|winter|herbst|fruehling (Jahreszeit erzwingen, sonst Zufall je Partie), --eval="JS" (vor jedem Foto im Spiel ausführen; ein Ergebnis außer true wird
- * ausgegeben), --plan (Stadtplan statt Modellstadt: ein Foto, Name aus dem ersten Fotoeintrag).
+ * ausgegeben), --plan (Stadtplan statt Modellstadt: ein Foto, Name aus dem ersten Fotoeintrag),
+ * --ui (3D mit sichtbarer Spieloberfläche: Umschlag geöffnet, Zugkarte nicht ausgeblendet).
  * x, z und abstand dürfen auch als Anteil der Karte stehen („50%“ = Kartenmitte).
  * Beispiel: node tools/shot.mjs felsenburg C:/tmp/bilder "900,300,160,25,-30,uebersicht"
  * Gibt je Foto Dateiname, Dreiecke, Zeichenaufrufe und Bilder/s aus.
@@ -146,9 +147,11 @@ try {
   await click('Spiel starten');
   await until(`!!window.__szene && !!window.__szene.city`, 120000, 'Modellstadt');
   await sleep(4000);
+  // --ui: Oberfläche wie beim Spielen (Umschlag öffnen, Zugkarte und Einblendungen sichtbar lassen)
+  if ('ui' in opt) { await click('Umschlag'); await sleep(1500); }
   await js(`window.__shotSetup = () => {
     const s = window.__szene;
-    document.querySelectorAll('body *').forEach(el => { const cs = getComputedStyle(el); if ((cs.position==='fixed'||cs.position==='absolute') && !el.closest('.board3d-host') && !el.querySelector('.board3d-host') && el.tagName!=='CANVAS') el.style.visibility='hidden'; });
+    if (!${'ui' in opt}) document.querySelectorAll('body *').forEach(el => { const cs = getComputedStyle(el); if ((cs.position==='fixed'||cs.position==='absolute') && !el.closest('.board3d-host') && !el.querySelector('.board3d-host') && el.tagName!=='CANVAS') el.style.visibility='hidden'; });
     s.follow = false; s.following = false; s.flight = null; s.pendingFocus = null;
     if (s.quality.level !== ${quality}) { s.quality.level = ${quality}; s.applyQuality(${quality}); }
   }; true`);
