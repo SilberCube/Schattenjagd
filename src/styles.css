@@ -899,3 +899,39 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (orientation: portrait), (max-width: 900px) {
   .lobby-code { left: 10px; top: 10px; }
 }
+
+/* ---------- Akte während der Partie: Kopf mit Menü, Reiter Spieler/Fahrtenbuch, kompakte Listen ---------- */
+.sidebar { gap: 12px; }
+.akte-head { position: relative; display: flex; align-items: flex-start; gap: 8px; }
+.akte-head .round-info { flex: 1; min-width: 0; }
+.akte-btn {
+  flex-shrink: 0; width: 36px; height: 36px; padding: 0; display: grid; place-items: center;
+  background: var(--paper-3); color: var(--ink); border: 1.5px solid var(--ink); box-shadow: 0 2px 0 var(--ink);
+}
+.akte-btn.on, .akte-btn:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ink); }
+.akte-menu-shade { position: fixed; inset: 0; z-index: 20; }
+.akte-menu {
+  position: absolute; right: 0; top: 44px; z-index: 21; width: 240px; display: flex; flex-direction: column; gap: 12px;
+  background: var(--paper-3); border: 1.5px solid var(--ink); padding: 14px; box-shadow: 0 10px 28px #0006;
+  animation: akte-menu-in 0.16s ease-out;
+}
+.akte-menu .quit { margin-top: 0; }
+@keyframes akte-menu-in { from { opacity: 0; transform: translateY(-4px); } }
+.akte-tabs { display: flex; border-bottom: 1.5px solid var(--ink); margin-top: 2px; }
+.akte-tab {
+  flex: 1; padding: 8px 6px; background: transparent; border: 1.5px solid transparent; border-bottom: none; margin-bottom: -1.5px;
+  border-radius: 4px 4px 0 0; font-family: var(--f-type); font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft);
+}
+.akte-tab.on { background: var(--paper-3); border-color: var(--ink); color: var(--ink); }
+/* beide Reiter übereinander: die Akte behält ihre Höhe, nichts springt */
+.akte-panels { display: grid; }
+.akte-panel { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity 0.18s, visibility 0s 0.18s; min-width: 0; }
+.akte-panel.on { opacity: 1; visibility: visible; transition: opacity 0.18s; }
+.players.compact li { gap: 8px; padding: 5px 4px 5px 8px; }
+.players.compact .pname { font-size: 14px; }
+.players.compact .pname .type { display: inline; margin-left: 6px; font-size: 11px; }
+.players.compact .tk { min-width: 20px; font-size: 12px; }
+.logboard.compact { grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.logboard.compact .slot-pos { font-size: 13px; }
+.logboard.compact .slot-round { font-size: 9px; }
+.legend-toggle { margin-top: 8px; padding: 2px 0; font-size: 13px; }

@@ -41,6 +41,15 @@ interface SidebarProps {
   ability?: AbilityControls;
 }
 
+/** Drei Striche: Menü mit Regeln, Klängen und „Partie beenden“ */
+function MenuIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+      <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function Sidebar({
   view,
   city,
@@ -64,6 +73,9 @@ export function Sidebar({
   ability,
 }: SidebarProps) {
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tab, setTab] = useState<'spieler' | 'fahrten'>('spieler');
+  const [legendOpen, setLegendOpen] = useState(false);
   const moveTickets = moveTicketsOf(view.rules);
   const running = view.status === 'running';
   const current = view.players[view.turn];
@@ -73,6 +85,7 @@ export function Sidebar({
 
   return (
     <aside className="sidebar">
+      <div className="akte-head">
       <div className="round-info">
         <div className="round-now">
           Runde <span className="num">{Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds)}</span>
@@ -83,6 +96,44 @@ export function Sidebar({
           <div className={nextReveal === view.round + 1 && isSchatten ? 'round-next now' : 'round-next'}>
             {nextReveal === view.round + 1 && isSchatten ? 'Auftauchen – jetzt!' : `Auftauchen in Runde ${nextReveal}`}
           </div>
+        )}
+      </div>
+        <button
+          className={menuOpen ? 'akte-btn menu-btn on' : 'akte-btn menu-btn'}
+          aria-label="Menü"
+          aria-expanded={menuOpen}
+          title="Menü"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          <MenuIcon />
+        </button>
+        {menuOpen && (
+          <>
+            <div className="akte-menu-shade" onClick={() => setMenuOpen(false)} />
+            <div className="akte-menu" role="menu">
+              <button
+                className="link-btn rules-link"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setRulesOpen(true);
+                }}
+              >
+                ? Spielregeln
+              </button>
+              <SoundToggles />
+              <button
+                className="ghost-btn quit"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onNewGame();
+                }}
+              >
+                {quitLabel}
+              </button>
+            </div>
+          </>
         )}
       </div>
 
@@ -169,9 +220,19 @@ export function Sidebar({
         </section>
       )}
 
+      <div className="akte-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'spieler'} className={tab === 'spieler' ? 'akte-tab on' : 'akte-tab'} onClick={() => setTab('spieler')}>
+          Spieler
+        </button>
+        <button role="tab" aria-selected={tab === 'fahrten'} className={tab === 'fahrten' ? 'akte-tab on' : 'akte-tab'} onClick={() => setTab('fahrten')}>
+          Fahrtenbuch
+        </button>
+      </div>
+
+      <div className="akte-panels">
+      <div className={tab === 'spieler' ? 'akte-panel on' : 'akte-panel'} role="tabpanel" inert={tab !== 'spieler'}>
       <section>
-        <h3>Spieler</h3>
-        <ul className="players">
+        <ul className="players compact">
           {view.players.map((p, i) => {
             const shown: TicketType[] =
               i === 0 && !secret ? ['schatten', 'doppel'] : i === 0 ? [...moveTickets, 'doppel'] : moveTickets.filter((t) => t !== 'schatten');
@@ -201,10 +262,11 @@ export function Sidebar({
       <Collapse open={!!view.abilities?.notes.length}>
         <AbilityNotes view={view} />
       </Collapse>
+      </div>
 
+      <div className={tab === 'fahrten' ? 'akte-panel on' : 'akte-panel'} role="tabpanel" inert={tab !== 'fahrten'}>
       <section>
-        <h3>Fahrtenbuch des Schattens</h3>
-        <div className="logboard">
+        <div className="logboard compact">
           {Array.from({ length: view.rules.maxRounds }, (_, i) => i + 1).map((round) => {
             const entry = view.log[round - 1];
             const reveal = view.rules.revealRounds.includes(round);
@@ -222,6 +284,10 @@ export function Sidebar({
             );
           })}
         </div>
+        <button className="link-btn legend-toggle" aria-expanded={legendOpen} onClick={() => setLegendOpen(!legendOpen)}>
+          {legendOpen ? '▾' : '▸'} Legende
+        </button>
+        <Collapse open={legendOpen}>
         <div className="legend small">
           <span>
             <i className="sign" /> Rad: alle Straßen
@@ -254,15 +320,10 @@ export function Sidebar({
           Die Tram fährt die Straße entlang und hält nur an Schildern mit orangem Band. Halten Rad und Tram am selben
           Ziel, wählst du das Ticket.
         </p>
+        </Collapse>
       </section>
-
-      <button className="link-btn rules-link" onClick={() => setRulesOpen(true)}>
-        ? Spielregeln
-      </button>
-      <SoundToggles />
-      <button className="ghost-btn quit" onClick={onNewGame}>
-        {quitLabel}
-      </button>
+      </div>
+      </div>
       {rulesOpen && <RulesSheet view={view} city={city} onClose={() => setRulesOpen(false)} />}
     </aside>
   );
