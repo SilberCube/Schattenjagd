@@ -1093,3 +1093,26 @@ button:disabled { opacity: 0.45; cursor: default; }
 .ticket-btn:active { transform: translateY(1px); box-shadow: inset 0 0 0 2px var(--paper-3), inset 0 0 0 3px color-mix(in srgb, var(--tk) 55%, transparent); }
 .ticket-btn, .turn-dock .ticket-btn { width: auto; min-width: 74px; padding: 6px 8px; }
 .ticket-btn, .turn-dock .ticket-btn { width: 86px; min-width: 0; }
+
+/* Feinschliff: Runde als Siegel, Akte mit feiner Innenlinie */
+.akte-head { align-items: center; }
+.round-seal, .strip-round {
+  flex-shrink: 0; display: grid; place-content: center; justify-items: center; text-align: center;
+  border-radius: 50%; background: var(--paper-3); border: 2px solid var(--ink);
+  box-shadow: inset 0 0 0 3px var(--paper-3), inset 0 0 0 4.5px var(--ink-soft), 0 2px 5px #2a201833;
+}
+.round-seal { width: 68px; height: 68px; }
+.round-seal small, .strip-round small { display: block; font-family: var(--f-type); font-weight: 500; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); line-height: 1.1; }
+.round-seal b { font-family: var(--f-head); font-weight: 400; font-size: 26px; line-height: 1; }
+.akte-head .round-info { justify-content: center; gap: 3px; }
+.akte-head .round-clock { margin: 0; font-size: 15px; color: var(--ink); }
+.strip-round { width: 46px; height: 46px; font-size: 20px; }
+.strip-round small { font-size: 9px; letter-spacing: 0.02em; }
+.game > .sidebar.akte::before {
+  content: ''; position: absolute; inset: 6px; border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+  border-radius: calc(var(--r) - 5px); pointer-events: none;
+}
+@media (orientation: portrait), (max-width: 760px) {
+  .strip-round { width: 40px; height: 40px; display: grid; }
+}
+.akte-head .round-next { text-wrap: balance; line-height: 1.2; }

@@ -279,12 +279,13 @@ export function Sidebar({
       {open && (
       <>
       <div className="akte-head">
+      <div className="round-seal" title={`Runde ${roundShown} von ${view.rules.maxRounds}`}>
+        <small>Runde</small>
+        <b className="num">{roundShown}</b>
+        <small>von {view.rules.maxRounds}</small>
+      </div>
       <div className="round-info">
-        <div className="round-now">
-          Runde <span className="num">{Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds)}</span>
-          <span className="muted"> von <span className="num">{view.rules.maxRounds}</span></span>
-          {running && hour !== undefined && <span className="round-clock">{clockLabel(hour)} Uhr</span>}
-        </div>
+        {running && hour !== undefined && <div className="round-clock">{clockLabel(hour)} Uhr</div>}
         {nextReveal && running && (
           <div className={nextReveal === view.round + 1 && isSchatten ? 'round-next now' : 'round-next'}>
             {nextReveal === view.round + 1 && isSchatten ? 'Auftauchen – jetzt!' : `Auftauchen in Runde ${nextReveal}`}
