@@ -1010,3 +1010,18 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (orientation: portrait), (max-width: 760px) {
   .strip-quit { margin: 0; }
 }
+
+/* ---------- Partie ohne scharfe Kanten (Nutzerwunsch 15.12.): Akte, Knöpfe, Reiter, Zugkarte, Listen, Einblendungen ---------- */
+.game > .sidebar.akte { border-radius: var(--r) 0 0 var(--r); }
+.akte-btn, .switch, .ticket-btn, .double-btn, .extrablatt, .notice, .toast, .akte-quit { border-radius: var(--r-s); }
+.akte-menu { border-radius: var(--r); }
+.turn-dock > .turn-card { border-radius: var(--r); }
+.akte-tab { border-radius: var(--r-s) var(--r-s) 0 0; }
+.players li { border-radius: 8px; }
+.tk { border-radius: 6px; }
+.sign { border-radius: 5px; }
+.swatch { border-radius: 3px; }
+.stamp, .badge { border-radius: 8px; }
+@media (orientation: portrait), (max-width: 760px) {
+  .game > .sidebar.akte { border-radius: var(--r) var(--r) 0 0; }
+}
