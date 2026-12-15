@@ -553,7 +553,12 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
   const extras = opts.ground ? null : planExtras(map, parts);
   const hidden = (t: { at?: CityBox }) =>
     !!t.at && !opts.parts && !!extras && (extras.hide.some(([x0, y0, x1, y1]) => t.at!.cx >= x0 && t.at!.cx <= x1 && t.at!.cy >= y0 && t.at!.cy <= y1) || boxTouches(extras.hideTouch, t.at));
-  if (!opts.ground) tall.sort((a, b) => a.y - b.y).forEach((t) => hidden(t) || out.push(t.svg));
+  // Häuser mit Viertelcharakter der Modellstadt: Überzeichnung in derselben Hausgruppe (cityPlanHouses.ts)
+  const styled = (t: { at?: CityBox; svg: string }) => {
+    const extra = t.at && !opts.parts ? extras?.restyle.get(t.at) : undefined;
+    return extra ? t.svg.slice(0, -4) + extra + '</g>' : t.svg;
+  };
+  if (!opts.ground) tall.sort((a, b) => a.y - b.y).forEach((t) => hidden(t) || out.push(styled(t)));
   extras?.items.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
 
   // Boote

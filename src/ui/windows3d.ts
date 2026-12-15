@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import type { CityBox } from './cityGenerator';
 import type { HeightFn } from './terrain3d';
 import { HOUSE_SCALE, footing, hash, storeys } from './houseBase3d';
+import { rowUnits } from './houseLooks';
+export { rowUnits };
 
 
 const GLASS_DAY = new THREE.Color('#5a5d62');
@@ -37,14 +39,6 @@ export interface WindowSlot {
   ground: number;
 }
 
-/** Wie viele Einheiten ein Reihen-/Doppelhaus hat: die Fensterachsen der Längsseite müssen sich
- *  gleichmäßig teilen lassen, jede Einheit mindestens 4 breit (0 = keine Teilung) */
-export function rowUnits(box: CityBox): number {
-  const len = Math.max(box.w, box.d);
-  const cols = Math.min(8, Math.floor(len / 3.6));
-  for (const k of [3, 2]) if (cols % k === 0 && len / k >= 4) return k;
-  return 0;
-}
 
 /**
  * Alle Fensterplätze eines Hauses – dasselbe Raster für das Nachtlicht (windowsMesh) und die

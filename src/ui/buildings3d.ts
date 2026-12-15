@@ -6,6 +6,8 @@ import type { LaundryPiece } from './laundry3d';
 import type { HeightFn } from './terrain3d';
 import { HOUSE_SCALE, footing, hash, storeys } from './houseBase3d';
 import { rowUnits, type WindowSlot, wallWindows } from './windows3d';
+import { BRICK_WALLS, GZ_WALLS, INFILL, NEU_ACCENT, NEU_WALLS, OLD_ROOFS, PLASTER_3D, PLASTER_WALLS, SLATE, TILE_ALT, TIMBER, isOld } from './houseLooks';
+export { BRICK_WALLS, PLASTER_WALLS, isOld };
 
 type V3 = [number, number, number];
 
@@ -72,16 +74,6 @@ const BRICK = inkHex('#9a5440', 0.45);
 const SURF = { none: 0, plaster: 1, brick: 2, tiles: 3, flat: 4, stone: 5, glass: 6 } as const;
 /** 0 = Tag … 1 = Nacht: Glas in den Häusern selbst (Eckerker) leuchtet wie die Wandfenster */
 export const houseNight = { value: 0 };
-export const BRICK_WALLS = new Set(['#d9a98a', '#e3b99b', '#cf9b7c', '#c98f72']);
-/** Putzfarben des Stadtplans (alle fast gleich hell-beige) … */
-export const PLASTER_WALLS = new Set(['#f0e2c6', '#e8d6b6', '#f4ead6', '#e2cfae', '#ecdcc0']);
-/** … werden in 3D zu echten Putztönen: Kalkweiß, Creme, Ocker, Lachs, Salbei, Taubenblau, Sandstein */
-/** Altstadt-Fachwerk: Gebälk, helle Gefache, rote Ziegel */
-const TIMBER = '#4a3326';
-const INFILL = ['#f2ead9', '#efe3c8', '#f4ecdc', '#eadbb8', '#f0e0c4', '#e9d9bf'];
-const OLD_ROOFS = ['#8f4a36', '#9a5540', '#7f4636', '#8a5a44', '#744538', '#94503a'];
-/** Speicher: Schieferdächer, Ladeluken aus Holz */
-const SLATE = ['#4d5257', '#565b60', '#474a4f', '#5b5a58'];
 /** Gründächer (Sedum, moosig) */
 const GREEN_ROOFS = ['#5f7440', '#6b7a45', '#566a3a', '#77804a'];
 /** Holzdecks der Dachterrassen */
@@ -90,15 +82,7 @@ const DECK = ['#9a7552', '#8a6a4b', '#a88560', '#7d6550'];
 const RAILS = ['#3c4146', '#5a5f63', '#7d8488'];
 /** Sonnenschirme */
 const PARASOLS = ['#c8553d', '#e8dcc0', '#3d6f8c', '#d9a441', '#5d7d4a'];
-/** Andere Ziegeltöne für einen Teil der neueren Satteldächer: engobiert dunkelbraun, hellrot, anthrazit, braun */
-const TILE_ALT = ['#5e3a2e', '#a65a3c', '#45484b', '#7d5a44', '#94452f'];
 const LUKE = ['#5d6e4f', '#6e5139', '#506170'];
-/** Gründerzeit: Sandstein, Ocker, Graugrün, Altrosa, Steingrau, Creme – Stuck jeweils heller */
-const GZ_WALLS = ['#dcc7a0', '#d6bb88', '#c9ccb6', '#dcbfab', '#cfc8ba', '#e4d6ba', '#cdb58f', '#c6c0b0'];
-/** Neubau: helle, kühle Fassaden, je Haus eine Akzentfarbe für die Brüstungsfelder */
-const NEU_WALLS = ['#eef0ec', '#e9e6de', '#e1e6e8', '#f0ebe1', '#e6e9e2'];
-const NEU_ACCENT = ['#c98a6c', '#6d9a9a', '#d6b46a', '#8798b4', '#9bb07e', '#bf7b72'];
-const PLASTER_3D = ['#f1ebdf', '#efe4cc', '#ead7ac', '#e7cd96', '#ecd2bc', '#e4bea2', '#d9dcc6', '#cfd6d2', '#dcd6c8', '#e6dcc0', '#f0dcb4', '#d8c7a6'];
 
 /**
  * Feinmuster der Häuser aus Weltkoordinaten: Dachziegel in versetzten Reihen, Backstein mit
@@ -223,8 +207,6 @@ export const EAVE = 0.7;
  * großen Flachdächern. Der Hausfuß ist etwas dunkler – als läge dort der Schatten der Nachbarn.
  * Gibt zusätzlich die Schornsteinköpfe zurück, aus denen es raucht.
  */
-/** Ist das Haus ein Altstadt-Fachwerkhaus? (nur verputzte Satteldachhäuser) */
-export const isOld = (box: CityBox, i: number, oldTown: (i: number) => boolean) => PLASTER_WALLS.has(box.roof.wall) && box.roof.kind === 'pitched' && oldTown(i);
 /** Wandfarbe eines Hauses in 3D */
 export function houseWall(box: CityBox, i: number, old: boolean): string {
   if (old) return shadeHex(INFILL[Math.floor(hash(i + 29) * INFILL.length)], 0.92);

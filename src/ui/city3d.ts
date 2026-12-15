@@ -32,9 +32,10 @@ import { ferryRoute, resample } from './waterway';
 import { heightOf, isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
 import { groundCanvas, groundDetail, groundRefl, type GroundUniforms } from './ground3d';
-import { HOUSE_SCALE, footing, hash, storeys } from './houseBase3d';
-import { BRICK_WALLS, EAVE, PLASTER_WALLS, buildingsMesh, houseNight, houseRoof, houseWall, isOld, roofRise } from './buildings3d';
-import { lateness, rowUnits, wallWindows, windowsMesh } from './windows3d';
+import { HOUSE_SCALE, footing, storeys } from './houseBase3d';
+import { EAVE, buildingsMesh, houseNight, houseRoof, houseWall, isOld, roofRise } from './buildings3d';
+import { lateness, wallWindows, windowsMesh } from './windows3d';
+import { assignLooks } from './houseLooks';
 import { castle, lighthouseFor } from './cityMarks3d';
 import { streetLamps } from './lamps3d';
 
@@ -301,98 +302,18 @@ export async function buildCity3D(map: GameMap, maxTexture: number, anisotropy: 
   if (plantClears.length) parts.trees = parts.trees.filter((t) => !cleared(plantClears, t.x, t.y));
   // Metro-Abgänge: auch Häuser, die nur mit einer Ecke hineinragen, entfallen
   if (props?.treeClears.length) parts.boxes = parts.boxes.filter((b) => !boxTouches(props.treeClears, b));
-  // Alleebäume in Villen- und Gründerzeitstraßen (nur 3D)
+  // Alleebäume in Villen- und Gründerzeitstraßen (der Stadtplan zeichnet sie auch, cityPlanExtras.ts)
   parts.trees.push(...avenueTrees(map, parts.boxes, parts.trees, plantClears));
   // Industrieviertel: Laderampen, Ladegleise, Güterwagen auf den Hofseiten der Hallen
   const yards = industryYards(map, parts.boxes, hf, plantClears);
   plantClears.push(...yards.clears);
   parts.trees = parts.trees.filter((t) => !cleared(yards.clears, t.x, t.y));
-  // Litfaßsäulen, Briefkästen, Telefonzellen, Handkarren (nur 3D)
+  // Litfaßsäulen, Briefkästen, Telefonzellen, Handkarren (auch im Stadtplan)
   const furniture = streetFurniture(map, parts.boxes, parts.trees, hf, [...plantClears, ...(props?.clears ?? []), ...(props?.treeClears ?? [])]);
   plantClears.push(...furniture.clears);
   group.add(furniture.group);
-  // Altstadt-Charakter fließend: Anteil der Altstadt in der Umgebung (9 Proben im Umkreis von 30)
-  // als Wahrscheinlichkeit, dazu wenige Ausreißer anderswo – keine harten Viertelgrenzen
-  const geo3 = geoOf(map);
-  const oldShare = parts.boxes.map((b) => {
-    let n = 0;
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const r = k === 8 ? 0 : 30;
-      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'altstadt') n++;
-    }
-    return n / 9;
-  });
-  const oldTown = (i: number) => hash(i + 71) < Math.max(0.03, oldShare[i] * 0.85);
-  // Kanal- und Hafenviertel: Backsteinhäuser ab zwei Geschossen werden zu Speichern (fließend wie oben)
-  parts.boxes.forEach((b, i) => {
-    if (!BRICK_WALLS.has(b.roof.wall) || b.roof.kind !== 'pitched' || storeys(b.H * HOUSE_SCALE).rows < 2) return;
-    let n = 0;
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const r = k === 8 ? 0 : 30;
-      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'kanal') n++;
-    }
-    if (hash(i + 83) < Math.max(0.04, (n / 9) * 0.8)) b.look = 'speicher';
-  });
-  // Blockrand (Gründerzeit): verputzte Altbauten und flache Mietshäuser ab zwei Geschossen bekommen
-  // Stuck, Quaderputz und Gründerzeitfarben – ebenso fließend nach dem Anteil in der Umgebung
-  parts.boxes.forEach((b, i) => {
-    if (b.look || isOld(b, i, oldTown) || BRICK_WALLS.has(b.roof.wall) || storeys(b.H * HOUSE_SCALE).rows < 2) return;
-    if (b.roof.kind !== 'pitched' && b.roof.kind !== 'flat') return;
-    let n = 0;
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const r = k === 8 ? 0 : 30;
-      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'blockrand') n++;
-    }
-    // flache Mietshäuser nur in Blockrand-Nähe (ein Ausreißer im Neubaugebiet sähe falsch aus)
-    const p = b.roof.kind === 'flat' && n === 0 ? 0 : Math.max(0.03, (n / 9) * 0.85);
-    if (hash(i + 89) < p) b.look = 'gruenderzeit';
-  });
-  // Neubauviertel: flache Häuser ab drei Geschossen mit hellen Fassaden und Brüstungsfeldern (fließend)
-  const uni = geo3.districts.find((d) => d.name === 'Universitätsviertel');
-  parts.boxes.forEach((b, i) => {
-    if (b.look || b.roof.kind !== 'flat' || PLASTER_WALLS.has(b.roof.wall) || BRICK_WALLS.has(b.roof.wall)) return;
-    // Universitätsviertel: die flachen Häuser nahe der Mitte werden Studentenwohnheime im Neubaustil
-    // (Brüstungsfelder, Balkonreihen, ein Geschoss höher) – nach außen hin seltener, keine harte Grenze
-    const dorm = uni ? Math.max(0, 1 - Math.hypot(b.cx - uni.cx, b.cy - uni.cy) / 130) * 0.9 : 0;
-    if (hash(i + 97) < dorm) {
-      b.H = Math.max(b.H, 15.5 / HOUSE_SCALE);
-      b.look = 'neubau';
-      return;
-    }
-    if (storeys(b.H * HOUSE_SCALE).rows < 3) return;
-    let n = 0;
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const r = k === 8 ? 0 : 30;
-      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'neubau') n++;
-    }
-    if (hash(i + 93) < Math.max(0.05, (n / 9) * 0.9)) b.look = 'neubau';
-  });
-  // Wohnviertel: verputzte Satteldachhäuser werden zu Doppel- und Reihenhäusern (fließend)
-  parts.boxes.forEach((b, i) => {
-    if (b.look || b.roof.kind !== 'pitched' || !PLASTER_WALLS.has(b.roof.wall) || isOld(b, i, oldTown) || rowUnits(b) < 2) return;
-    let n = 0;
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const r = k === 8 ? 0 : 30;
-      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'wohn') n++;
-    }
-    if (hash(i + 95) < Math.max(0.03, (n / 9) * 0.7)) b.look = 'reihen';
-  });
-  // Villenviertel: verputzte Satteldachhäuser bekommen Walmdach, teils Schiefer und Türmchen (fließend)
-  parts.boxes.forEach((b, i) => {
-    if (b.look || b.roof.kind !== 'pitched' || !PLASTER_WALLS.has(b.roof.wall) || isOld(b, i, oldTown)) return;
-    let n = 0;
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const r = k === 8 ? 0 : 30;
-      if (geo3.districtAt([b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r]).style === 'villen') n++;
-    }
-    if (hash(i + 91) < Math.max(0.03, (n / 9) * 0.85)) b.look = 'villa';
-  });
+  // Viertelcharakter der Häuser (Altstadt, Speicher, Gründerzeit, Neubau, Reihenhäuser, Villen): houseLooks.ts
+  const oldTown = assignLooks(map, parts.boxes);
   const windows = windowsMesh(parts.boxes, hf);
   const tower = lighthouseFor(map, hf);
   // Jedes zwölfte Haus mit Satteldach raucht aus seinem Schornstein

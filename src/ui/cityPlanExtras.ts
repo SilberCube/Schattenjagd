@@ -11,6 +11,9 @@ import { grazing, grazingClears } from './lifeSpots';
 import { avenueTrees } from './avenues3d';
 import { placeFurniture, type Piece } from './furnitureSpots';
 import { yardPlan, type Stain, type YardQuad } from './industrySpots';
+import { assignLooks } from './houseLooks';
+import { houseOverlay } from './cityPlanHouses';
+import type { CityBox } from './cityTypes';
 import { boxTouches } from './propSpots';
 import type { CityTree } from './cityTypes';
 import { heightOf } from './terrain3d';
@@ -21,7 +24,7 @@ import { COLORS, type CityParts } from './cityTypes';
  * Dinge, die in der Modellstadt stehen und im Stadtplan genauso erscheinen sollen (Musikpavillon,
  * Springbrunnen, Spielplatz in den Parks). Ohne Zufall – die Lagen kommen aus parkSpots.ts, wie in 3D.
  */
-export function planExtras(map: GameMap, parts?: CityParts): { items: { y: number; svg: string }[]; hide: Rect[]; hideTouch: Rect[] } {
+export function planExtras(map: GameMap, parts?: CityParts): { items: { y: number; svg: string }[]; hide: Rect[]; hideTouch: Rect[]; restyle: Map<CityBox, string> } {
   const f = (n: number) => n.toFixed(1);
   const deg = (r: number) => f((-r * 180) / Math.PI);
   const out: { y: number; svg: string }[] = [];
@@ -105,11 +108,11 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
         `<rect x="-4" y="7" width="8" height="1.6" fill="#7a5230"/></g>`,
     });
   }
-  if (!parts) return { items: out, hide: [], hideTouch: [] };
+  if (!parts) return { items: out, hide: [], hideTouch: [], restyle: new Map() };
   const scene = modelSpots(map, parts);
   out.push(...shoreExtras(scene.spots), ...gardenExtras(scene.spots), ...streetExtras(scene.spots), ...scene.cows.map(cowSvg));
   out.push(...scene.avenue.map(avenueTreeSvg), ...scene.furniture.map(furnitureSvg), ...yardSvg(scene.yards.quads, scene.yards.stains));
-  return { items: out, hide: scene.hide, hideTouch: scene.hideTouch };
+  return { items: out, hide: scene.hide, hideTouch: scene.hideTouch, restyle: scene.restyle };
 }
 
 /**
@@ -118,7 +121,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
  * hide: Flächen, in denen die Modellstadt Häuser wegräumt (Mitte darin: Marktstände, Cafés); hideTouch: schon
  * eine berührte Ecke genügt (Metro-Abgänge, Wartehäuschen, Parkbrunnen – treeClears in props3d.ts).
  */
-function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[]; yards: ReturnType<typeof yardPlan> } {
+function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[]; yards: ReturnType<typeof yardPlan>; restyle: Map<CityBox, string> } {
   const geo = geoOf(map);
   const marks = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
   const free = (x: number, y: number) => !marks.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
@@ -203,7 +206,14 @@ function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect
   const yards = yardPlan(map, left, hf, plantClears);
   plantClears.push(...yards.clears);
   const furniture = placeFurniture(map, left, plants.filter((t) => !inRect(yards.clears, t.x, t.y)), [...plantClears, ...propClears, ...touch]);
-  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture, yards };
+  // Viertelcharakter der Häuser wie city3d.ts (dieselbe Liste, dieselben Indizes)
+  const oldTown = assignLooks(map, left);
+  const restyle = new Map<CityBox, string>();
+  left.forEach((b, i) => {
+    const svg = houseOverlay(b, i, oldTown);
+    if (svg) restyle.set(b, svg);
+  });
+  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture, yards, restyle };
 }
 
 /**

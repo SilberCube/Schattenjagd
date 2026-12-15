@@ -1,5 +1,5 @@
 /**
- * Industrieviertel (nur 3D): Hallen bekommen auf der Hofseite eine Laderampe mit Rolltoren unter einem
+ * Industrieviertel (Modellstadt; Lagen in industrySpots.ts, auch im Stadtplan): Hallen bekommen auf der Hofseite eine Laderampe mit Rolltoren unter einem
  * Vordach; wo davor genug Platz ist, ein Ladegleis (Schotterbett, Schwellen, Schienen), manchmal mit
  * einem Güterwagen. Alles in einem Körper mit Eckfarben – ein Zeichenaufruf.
  */
