@@ -1,7 +1,9 @@
 /** Stadtplan: Zusatzteile wie in der Modellstadt (Brunnen, Spielplätze, Gärten, Ufer, Tonnen). */
 import { geoOf, inShape, shapeBounds } from '../game';
 import type { GameMap } from '../game';
-import { parkFountains, parkPlaygrounds, pavilions } from './parkSpots';
+import { parkFountains, parkPlaygrounds, pavilionLamps, pavilions } from './parkSpots';
+import { streetLampXY } from './streetSpots';
+import { bridgeLampXY } from './bridgeRuns';
 import { landmarkClears, placesFor } from './landmarkPlaces';
 import { gardenFurniture, vegetableBeds } from './gardenSpots';
 import { buoys, coastJetties, lakeBenches, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
@@ -112,6 +114,8 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
   const scene = modelSpots(map, parts);
   out.push(...shoreExtras(scene.spots), ...gardenExtras(scene.spots), ...streetExtras(scene.spots), ...scene.cows.map(cowSvg));
   out.push(...scene.avenue.map(avenueTreeSvg), ...scene.furniture.map(furnitureSvg), ...yardSvg(scene.yards.quads, scene.yards.stains));
+  // Straßenlaternen wie lamps3d.ts: am Straßenrand, um die Musikpavillons und an den Brückenenden
+  for (const [x, y] of [...streetLampXY(map), ...pavilionLamps(map), ...bridgeLampXY(map)]) out.push(lampSvg(x, y));
   return { items: out, hide: scene.hide, hideTouch: scene.hideTouch, restyle: scene.restyle };
 }
 
@@ -422,6 +426,10 @@ function streetExtras(spots: Spot[]): { y: number; svg: string }[] {
         [[-1.8, -0.6], [0.4, -1.2], [1.9, 0.3], [-0.6, 1], [0.9, -0.1]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="0.3" fill="#e8742c"/>`).join('') +
         '<rect x="3.2" y="0.15" width="2" height="1.3" fill="#3f74b8"/><rect x="3" y="-1.35" width="2" height="1.3" fill="#d9d4c8"/>';
       out.push({ y: s.y, svg: g(s, body) });
+    } else if (s.kind === 'fahrleitungsmast') {
+      // Mast neben dem Gleis, Ausleger (lokal +x) bis über die Gleismitte
+      body = '<path d="M0 0H6.6" stroke="rgba(74,82,77,0.55)" stroke-width="0.2"/><circle cx="0.35" cy="0.45" r="0.5" fill="rgba(40,35,25,0.25)"/><circle r="0.45" fill="#5d6660" stroke="#3a403c" stroke-width="0.12"/>';
+      out.push({ y: s.y, svg: g(s, body) });
     } else if (s.kind === 'cafetisch_rot' || s.kind === 'cafetisch_gruen') {
       // Bistrotisch unter dem Sonnenschirm (Segmente im Wechsel mit Creme), drei Stühle lugen hervor
       const c = s.kind === 'cafetisch_rot' ? '#b8453a' : '#3f7d4f';
@@ -526,4 +534,16 @@ function yardSvg(quads: YardQuad[], stains: Stain[]): { y: number; svg: string }
     out.push({ y: b.cy, svg });
   }
   return out;
+}
+
+/** Gusseiserne Laterne in der Aufsicht: Schatten des Masts, Laternenkopf mit hellem Glas */
+function lampSvg(x: number, y: number): { y: number; svg: string } {
+  const f = (n: number) => n.toFixed(1);
+  return {
+    y,
+    svg:
+      `<path d="M${f(x)} ${f(y)}l1.6 2" stroke="rgba(40,35,25,0.2)" stroke-width="0.5" stroke-linecap="round"/>` +
+      `<rect x="${f(x - 0.7)}" y="${f(y - 0.7)}" width="1.4" height="1.4" rx="0.25" fill="#2f3335"/>` +
+      `<rect x="${f(x - 0.35)}" y="${f(y - 0.35)}" width="0.7" height="0.7" fill="#e9dca6"/>`,
+  };
 }
