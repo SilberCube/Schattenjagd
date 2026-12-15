@@ -1379,3 +1379,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .det-role:hover { background: color-mix(in srgb, var(--blut) 12%, transparent); }
 .det-role.random { border-style: dashed; border-color: var(--rule); color: var(--ink-soft); background: transparent; }
 .det-role.random b { font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 12px; }
+/* Ohne Rollenwahl: Marke klappt weich ein, damit keine großen Lücken zwischen den Namen bleiben */
+.det-role { transition: opacity 0.2s ease, height 0.25s ease, margin 0.25s ease, background 0.15s ease; }
+.det-role.hidden { height: 0; margin-top: 0; margin-bottom: 0; border-width: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .det-role { transition: none; } }
+.det-role { display: flex; width: fit-content; }
