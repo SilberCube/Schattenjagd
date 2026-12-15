@@ -280,18 +280,23 @@ export function Sidebar({
       <>
       <div className="akte-head">
       <div className="round-seal" title={`Runde ${roundShown} von ${view.rules.maxRounds}`}>
+        <img className="seal-img" src={`${import.meta.env.BASE_URL}ui/siegel.png`} alt="" draggable={false} />
+        {/* Schrift eingeprägt: helle Unterkante, dunkle Vertiefung darüber */}
         <svg className="seal-svg" viewBox="0 0 100 100" aria-hidden="true">
           <defs>
-            <path id="seal-top" d="M 20 52 A 30 30 0 0 1 80 52" />
-            <path id="seal-bot" d="M 17 50 A 33 33 0 0 0 83 50" />
+            <path id="seal-top" d="M 23.5 50 A 26.5 26.5 0 0 1 76.5 50" />
+            <path id="seal-bot" d="M 18 50 A 32 32 0 0 0 82 50" />
           </defs>
-          <circle cx="50" cy="50" r="38" className="seal-ring" />
-          <circle cx="50" cy="50" r="25" className="seal-ring thin" />
-          <text className="seal-arc"><textPath href="#seal-top" startOffset="50%" textAnchor="middle">RUNDE</textPath></text>
-          <text className="seal-arc"><textPath href="#seal-bot" startOffset="50%" textAnchor="middle">VON {view.rules.maxRounds}</textPath></text>
-          <text className="seal-star" x="13" y="54" textAnchor="middle">✦</text>
-          <text className="seal-star" x="87" y="54" textAnchor="middle">✦</text>
-          <text className="seal-num" x="50" y="61" textAnchor="middle">{roundShown}</text>
+          <g className="seal-hi">
+            <text className="seal-arc"><textPath href="#seal-top" startOffset="50%" textAnchor="middle">RUNDE</textPath></text>
+            <text className="seal-arc"><textPath href="#seal-bot" startOffset="50%" textAnchor="middle">VON {view.rules.maxRounds}</textPath></text>
+            <text className="seal-num" x="50" y="62.5" textAnchor="middle">{roundShown}</text>
+          </g>
+          <g className="seal-lo">
+            <text className="seal-arc"><textPath href="#seal-top" startOffset="50%" textAnchor="middle">RUNDE</textPath></text>
+            <text className="seal-arc"><textPath href="#seal-bot" startOffset="50%" textAnchor="middle">VON {view.rules.maxRounds}</textPath></text>
+            <text className="seal-num" x="50" y="62.5" textAnchor="middle">{roundShown}</text>
+          </g>
         </svg>
       </div>
       <div className="round-info">
@@ -363,7 +368,17 @@ export function Sidebar({
                 title={entry ? TICKET_LABEL[entry.ticket] : undefined}
               >
                 <span className="slot-round">{round}</span>
-                <span className="slot-pos">{posShown ? entry.position : reveal && !entry ? <EyeIcon /> : ''}</span>
+                {entry ? (
+                  <>
+                    {posShown ? <span className="slot-eye"><EyeIcon /></span> : <TicketIcon type={entry.ticket} />}
+                    <span className="slot-label">{posShown ? `Feld ${entry.position}` : TICKET_LABEL[entry.ticket]}</span>
+                  </>
+                ) : reveal ? (
+                  <>
+                    <span className="slot-eye"><EyeIcon /></span>
+                    <span className="slot-label ghost">Auftauchen</span>
+                  </>
+                ) : null}
               </div>
             );
           })}

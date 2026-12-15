@@ -1282,3 +1282,52 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Werkzeugknöpfe links (3D): größer, gestochene Symbole, Doppelrahmen */
 .board3d .zoom-controls button { width: 46px; height: 46px; color: var(--ink); }
 .board3d .zoom-controls.compact { gap: 8px; }
+
+/* Fahrtenbuch als Kartenfelder: Rundenmarke oben links, Symbol, farbiges Namensband unten */
+.game .logboard.compact { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.game .logboard.compact .slot {
+  aspect-ratio: 1.2; justify-content: center; padding-bottom: 12px; overflow: hidden;
+  background: #f8f0dd; border: 1.5px solid var(--rule-2); outline: none; border-radius: 6px;
+  box-shadow: inset 0 0 0 2px #fffaf0, 0 1px 2px #2a201826;
+}
+.game .logboard.compact .slot.used, .game .logboard.compact .slot.used[style*='schatten-ticket'] {
+  background: color-mix(in srgb, var(--tk) 10%, #f8f0dd); border-color: color-mix(in srgb, var(--tk) 65%, var(--rule-2));
+}
+.game .logboard.compact .slot .slot-round, .game .logboard.compact .slot.used[style*='schatten-ticket'] .slot-round {
+  position: absolute; top: 3px; left: 3px; display: grid !important; place-items: center; min-width: 17px; height: 17px; padding: 0 3px;
+  border-radius: 4px; background: var(--ink); color: var(--paper-3); font-family: var(--f-num); font-weight: 500; font-size: 10.5px; line-height: 1;
+}
+.game .logboard.compact .slot:not(.used):not(.reveal) .slot-round { background: color-mix(in srgb, var(--ink-soft) 55%, transparent); }
+.game .logboard.compact .slot.reveal .slot-round { background: var(--blut); }
+.game .logboard.compact .slot .tk-icon { width: 34px; height: 21px; color: var(--ink); margin-top: 6px; }
+.slot-label {
+  position: absolute; left: 4px; right: 4px; bottom: 4px; height: 13px; border-radius: 2px;
+  background: var(--tk); color: #fff; font-family: var(--f-head); font-weight: 700; font-size: 10px; line-height: 13px;
+  letter-spacing: 0.05em; text-transform: uppercase; text-align: center; white-space: nowrap; overflow: hidden;
+}
+.slot.reveal .slot-label { background: var(--blut); }
+.slot-label.ghost { background: transparent; color: var(--blut); border: 1px solid color-mix(in srgb, var(--blut) 60%, transparent); line-height: 11px; }
+.slot-eye { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 6px; border-radius: 50%; background: var(--blut); color: var(--paper-3); box-shadow: inset 0 0 0 2px #ffffff55; }
+.slot-eye svg { width: 16px; height: 16px; }
+.game .logboard.compact .slot.reveal:not(.used) { border-style: dashed; border-color: var(--blut); background: #fbeee6; }
+
+/* Siegel aus Blender (public/ui/siegel.png): Bild + eingeprägte Schrift */
+.round-seal { width: 92px; height: 92px; transform: rotate(-6deg); filter: drop-shadow(0 3px 4px #2a201866); }
+.round-seal::before, .round-seal::after { content: none; }
+.seal-img { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); z-index: -1; pointer-events: none; }
+.seal-arc { font-size: 8.6px; letter-spacing: 1.3px; font-weight: 700; }
+.seal-num { font-size: 38px; }
+.seal-svg .seal-lo text { fill: #2b0e05; fill-opacity: 0.62; stroke: none; }
+.seal-svg .seal-hi { transform: translate(0.5px, 0.8px); }
+.seal-svg .seal-hi text { fill: #f3b98f; fill-opacity: 0.45; stroke: none; }
+.slot-eye .eye { width: 17px; height: 17px; color: var(--paper-3); }
+.game .slot.reveal .slot-label.ghost { background: transparent; color: var(--blut); }
+.seal-arc { font-size: 9.5px; letter-spacing: 1.2px; }
+.seal-svg .seal-lo text { fill-opacity: 0.82; }
+.seal-svg .seal-hi text { fill-opacity: 0.6; }
+.slot-label.ghost { font-size: 8.5px; letter-spacing: 0; }
+/* Siegelschrift erhaben: helles Wachs, dunkler Schlagschatten unten rechts */
+.seal-svg .seal-hi { transform: translate(0.6px, 0.9px); }
+.seal-svg .seal-hi text { fill: #1c0702; fill-opacity: 0.75; }
+.seal-svg .seal-lo text { fill: #d99a6c; fill-opacity: 1; }
+.seal-svg .seal-lo .seal-num { fill: #e8ae80; }
