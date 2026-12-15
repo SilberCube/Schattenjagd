@@ -1,6 +1,6 @@
 /* Schattenjagd – Gestaltung „Ermittlungsakte“: Papier auf dunklem Schreibtisch, Schreibmaschine, Stempel. */
 
-/* Schrift D: Abril Fatface (Titel), IBM Plex Mono (Bedienung, Zahlen), Literata (Text) – lokal über @fontsource.
+/* Schrift D: Abril Fatface (Titel), Barlow Semi Condensed (Bedienung), Special Elite (Fahrtenbuch), Literata (Text) – lokal über @fontsource.
    Der frühere Ziffern-Trick („Akte-Ziffern“) entfällt: Abril Fatface hat eindeutige Versalziffern. */
 
 :root {
@@ -39,7 +39,8 @@
   --accent: var(--blut);
 
   --f-head: 'Abril Fatface', Georgia, 'Times New Roman', serif;
-  --f-type: 'IBM Plex Mono', 'Courier New', Courier, monospace;
+  --f-type: 'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif;
+  --f-log: 'Special Elite', 'Courier New', Courier, monospace;
   --f-body: 'Literata', Georgia, 'Iowan Old Style', 'Times New Roman', serif;
 
   /* Schreibtisch im Licht einer Lampe: warm in der Mitte, dunkel zu den Rändern */
@@ -1036,3 +1037,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (orientation: portrait), (max-width: 760px) {
   .game { grid-template-areas: 'board' 'board' 'akte'; }
 }
+
+/* Schrift E: Bedienung schmal (Barlow Semi Condensed), Fahrtenbuch Schreibmaschine (Special Elite) */
+.slot-pos, .slot-round, .casefile-table td, .note-round { font-family: var(--f-log); }
+.num, .tk, .strip-round, .round-now { font-variant-numeric: tabular-nums; }
+.ticket-btn, .ghost-btn, .primary, .akte-tab, .badge, .turn-title { font-weight: 500; }
