@@ -1349,3 +1349,4 @@ button:disabled { opacity: 0.45; cursor: default; }
   .sidebar.akte.closed .strip-menu { margin: 0 0 0 auto; }
   .strip-menu .akte-menu { right: 0; bottom: 48px; }
 }
+.game .logboard.compact .slot.reveal:not(.used) { padding-bottom: 0; } .game .logboard.compact .slot.reveal:not(.used) .slot-eye { margin-top: 0; }

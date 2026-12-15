@@ -359,10 +359,7 @@ export function Sidebar({
                     <span className="slot-label">{posShown ? `Feld ${entry.position}` : TICKET_LABEL[entry.ticket]}</span>
                   </>
                 ) : reveal ? (
-                  <>
-                    <span className="slot-eye"><EyeIcon /></span>
-                    <span className="slot-label ghost">Auftauchen</span>
-                  </>
+                  <span className="slot-eye" title="Auftauchen"><EyeIcon /></span>
                 ) : null}
               </div>
             );
