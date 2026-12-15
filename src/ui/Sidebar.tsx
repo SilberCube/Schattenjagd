@@ -280,27 +280,12 @@ export function Sidebar({
       <>
       <div className="akte-head">
       <div className="round-seal" title={`Runde ${roundShown} von ${view.rules.maxRounds}`}>
-        <img className="seal-img" src={`${import.meta.env.BASE_URL}ui/siegel.png`} alt="" draggable={false} />
-        {/* Schrift eingeprägt: helle Unterkante, dunkle Vertiefung darüber */}
-        <svg className="seal-svg" viewBox="0 0 100 100" aria-hidden="true">
-          <defs>
-            <path id="seal-top" d="M 23.5 50 A 26.5 26.5 0 0 1 76.5 50" />
-            <path id="seal-bot" d="M 18 50 A 32 32 0 0 0 82 50" />
-          </defs>
-          <g className="seal-hi">
-            <text className="seal-arc"><textPath href="#seal-top" startOffset="50%" textAnchor="middle">RUNDE</textPath></text>
-            <text className="seal-arc"><textPath href="#seal-bot" startOffset="50%" textAnchor="middle">VON {view.rules.maxRounds}</textPath></text>
-            <text className="seal-num" x="50" y="62.5" textAnchor="middle">{roundShown}</text>
-          </g>
-          <g className="seal-lo">
-            <text className="seal-arc"><textPath href="#seal-top" startOffset="50%" textAnchor="middle">RUNDE</textPath></text>
-            <text className="seal-arc"><textPath href="#seal-bot" startOffset="50%" textAnchor="middle">VON {view.rules.maxRounds}</textPath></text>
-            <text className="seal-num" x="50" y="62.5" textAnchor="middle">{roundShown}</text>
-          </g>
-        </svg>
+        {/* Wachssiegel aus Blender, je Runde ein Bild mit eingeprägter Zahl (tools/blender/siegel.py) */}
+        <img className="seal-img" src={`${import.meta.env.BASE_URL}ui/siegel/${Math.min(Math.max(roundShown, 1), 22)}.png`} alt="" draggable={false} />
       </div>
       <div className="round-info">
         {running && hour !== undefined && <div className="round-clock">{clockLabel(hour)} Uhr</div>}
+        <div className="round-of">Runde {roundShown}/{view.rules.maxRounds}</div>
         {nextReveal && running && (
           <div className={nextReveal === view.round + 1 && isSchatten ? 'round-next now' : 'round-next'}>
             {nextReveal === view.round + 1 && isSchatten ? 'Auftauchen – jetzt!' : `Auftauchen in Runde ${nextReveal}`}
