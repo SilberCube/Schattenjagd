@@ -6,7 +6,7 @@ import { boxTouches, hash, type Rect } from './propSpots';
 
 import { at, roadCurves } from './transitGeometry';
 import { inVineyard } from './vineyards';
-import { KLOSTER_LIFT, landmarkClears } from './landmarks3d';
+import { KLOSTER_LIFT, landmarkClears } from './landmarkPlaces';
 
 /** Almen in Felsenburg: Ostalm, Westhang über dem Kloster, Hang unter dem Gipfel (Mitte, Radius) */
 const ALMS: [number, number, number][] = [[1250, 130, 240], [230, 190, 170], [1080, 300, 120]];

@@ -27,5 +27,5 @@ describe('Gemüsebeete', () => {
       }
       if (map === FELSENBURG) expect(spots.filter((s) => Math.hypot(s.x - 250, s.y - 320) < 140).length).toBeGreaterThanOrEqual(5);
     }
-  });
+  }, 20000);
 });

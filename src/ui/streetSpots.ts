@@ -6,7 +6,7 @@ import { boxTouches, hash, type Rect, type Spot } from './propSpots';
 
 import { ROAD_HALF, at, curveOf, roadCurves, tramTracks } from './transitGeometry';
 import { isFlat } from './terrain3d';
-import { landmarkClears } from './landmarks3d';
+import { landmarkClears } from './landmarkPlaces';
 import type { HeightFn } from './terrain3d';
 
 /**

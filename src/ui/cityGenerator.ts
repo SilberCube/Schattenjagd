@@ -15,7 +15,8 @@ import { ROAD_HALF, at, roadCurves, tangentAt } from './transitGeometry';
 import { inVineyard, vineRows } from './vineyards';
 import type { Curve } from './transitGeometry';
 import { drawZone, type ZoneCtx } from './cityZones';
-import { COLORS, shade, type CityParts, type Roof } from './cityTypes';
+import { COLORS, shade, type CityBox, type CityParts, type Roof } from './cityTypes';
+import { boxTouches } from './propSpots';
 import { planExtras } from './cityPlanExtras';
 
 export { COLORS, shade };
@@ -305,7 +306,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
   // ---------- Häuser entlang der Straßen ----------
   type Building = { poly: Pt[]; ext: Pt[]; cx: number; cy: number };
   const buildingGrid = new Grid<Building>(30);
-  const tall: { y: number; svg: string }[] = [];
+  const tall: { y: number; svg: string; at?: CityBox }[] = [];
 
   const tryPlace = (cx: number, cy: number, ang: number, w: number, d: number, H: number, roof: Roof): boolean => {
     // Am Berg wird es oben und an steilen Hängen dünn besiedelt
@@ -332,10 +333,8 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
     buildingGrid.add(cx, cy, { poly, ext, cx, cy });
     const deg = (ang * 180) / Math.PI;
     frame = { cx, cy, ang };
-    tall.push({
-      y: cy,
-      svg: `<g transform="translate(${f(cx)} ${f(cy)}) rotate(${deg.toFixed(1)})">${box(-w / 2, -d / 2, w, d, H, roof, Math.sin(ang), Math.cos(ang))}</g>`,
-    });
+    const svg = `<g transform="translate(${f(cx)} ${f(cy)}) rotate(${deg.toFixed(1)})">${box(-w / 2, -d / 2, w, d, H, roof, Math.sin(ang), Math.cos(ang))}</g>`;
+    tall.push({ at: parts?.boxes[parts.boxes.length - 1], y: cy, svg });
     frame = { cx: 0, cy: 0, ang: 0 };
     return true;
   };
@@ -548,10 +547,14 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
 
   // Alles mit Höhe – von hinten (oben) nach vorne (unten)
   // (Boden für die 3D-Ansicht: ohne Häuser und Bäume – die stehen dort als Körper)
-  if (!opts.ground) tall.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
   // Plätze der Modellstadt auch im Stadtplan – über den Bäumen, die dort in 3D weggeräumt sind
-  // (nur 2D, ohne Zufall: Häuser und Bäume bleiben gleich)
-  if (!opts.ground) planExtras(map, parts).sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
+  // (nur 2D, ohne Zufall: Häuser und Bäume bleiben gleich). Häuser, die die Modellstadt für
+  // Metro-Abgänge, Marktstände oder Cafés wegräumt, fehlen auch hier (nur das Bild, parts bleibt).
+  const extras = opts.ground ? null : planExtras(map, parts);
+  const hidden = (t: { at?: CityBox }) =>
+    !!t.at && !opts.parts && !!extras && (extras.hide.some(([x0, y0, x1, y1]) => t.at!.cx >= x0 && t.at!.cx <= x1 && t.at!.cy >= y0 && t.at!.cy <= y1) || boxTouches(extras.hideTouch, t.at));
+  if (!opts.ground) tall.sort((a, b) => a.y - b.y).forEach((t) => hidden(t) || out.push(t.svg));
+  extras?.items.sort((a, b) => a.y - b.y).forEach((t) => out.push(t.svg));
 
   // Boote
   const boat = (x: number, y: number, r: number, s = 1) =>

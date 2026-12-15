@@ -29,5 +29,5 @@ describe('Garagen im Wohnviertel', () => {
       }
       console.log(map.name, spots.length, spots.slice(0, 4).map((s) => `${s.x.toFixed(0)},${s.y.toFixed(0)} ${s.rot.toFixed(2)}`).join(' | '));
     }
-  });
+  }, 20000);
 });

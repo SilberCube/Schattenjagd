@@ -6,7 +6,7 @@ import type { CityBox, CityTree } from './cityGenerator';
 import { ROAD_HALF, at, roadCurves } from './transitGeometry';
 import { isFlat } from './terrain3d';
 import { ferryRoute, resample } from './waterway';
-import { landmarkClears } from './landmarks3d';
+import { landmarkClears } from './landmarkPlaces';
 import type { HeightFn } from './terrain3d';
 
 /** Rechteck [x0, y0, x1, y1] */

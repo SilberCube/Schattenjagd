@@ -1,10 +1,13 @@
 /** Stadtplan: Zusatzteile wie in der Modellstadt (Brunnen, Spielplätze, Gärten, Ufer, Tonnen). */
-import { geoOf, inShape } from '../game';
+import { geoOf, inShape, shapeBounds } from '../game';
 import type { GameMap } from '../game';
 import { parkFountains, parkPlaygrounds, pavilions } from './parkSpots';
-import { placesFor } from './landmarkPlaces';
+import { landmarkClears, placesFor } from './landmarkPlaces';
 import { gardenFurniture, vegetableBeds } from './gardenSpots';
 import { buoys, coastJetties, lakeBenches, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
+import { benches, containers, garages, marketCafes, quayside, stalls, type Rect, type Spot } from './propSpots';
+import { bikeRacks, catenary, metroEntrances, studentBikeRacks, studentCafes, tramShelters, uniBikeRacks } from './streetSpots';
+import { grazing } from './lifeSpots';
 import { heightOf } from './terrain3d';
 import { COLORS, type CityParts } from './cityTypes';
 
@@ -13,7 +16,7 @@ import { COLORS, type CityParts } from './cityTypes';
  * Dinge, die in der Modellstadt stehen und im Stadtplan genauso erscheinen sollen (Musikpavillon,
  * Springbrunnen, Spielplatz in den Parks). Ohne Zufall – die Lagen kommen aus parkSpots.ts, wie in 3D.
  */
-export function planExtras(map: GameMap, parts?: CityParts): { y: number; svg: string }[] {
+export function planExtras(map: GameMap, parts?: CityParts): { items: { y: number; svg: string }[]; hide: Rect[]; hideTouch: Rect[] } {
   const f = (n: number) => n.toFixed(1);
   const deg = (r: number) => f((-r * 180) / Math.PI);
   const out: { y: number; svg: string }[] = [];
@@ -97,21 +100,85 @@ export function planExtras(map: GameMap, parts?: CityParts): { y: number; svg: s
         `<rect x="-4" y="7" width="8" height="1.6" fill="#7a5230"/></g>`,
     });
   }
-  if (parts) out.push(...shoreExtras(map, parts), ...gardenExtras(map, parts));
-  return out;
+  if (!parts) return { items: out, hide: [], hideTouch: [] };
+  const scene = modelSpots(map, parts);
+  out.push(...shoreExtras(scene.spots), ...gardenExtras(scene.spots), ...streetExtras(scene.spots), ...scene.cows.map(cowSvg));
+  return { items: out, hide: scene.hide, hideTouch: scene.hideTouch };
+}
+
+/**
+ * Alle Kleinteile der Modellstadt, in derselben Reihenfolge und mit denselben Häusern/Bäumen wie
+ * buildProps in props3d.ts (Häuser und Bäume unter Wahrzeichen zählen nicht, Parks sind gelichtet).
+ * hide: Flächen, in denen die Modellstadt Häuser wegräumt (Mitte darin: Marktstände, Cafés); hideTouch: schon
+ * eine berührte Ecke genügt (Metro-Abgänge, Wartehäuschen, Parkbrunnen – treeClears in props3d.ts).
+ */
+function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing> } {
+  const geo = geoOf(map);
+  const marks = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
+  const free = (x: number, y: number) => !marks.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+  const parks = geo.zones.filter((z) => z.kind === 'park');
+  const boxes = parts.boxes.filter((b) => free(b.cx, b.cy));
+  const trees = parts.trees.filter((t) => {
+    if (!free(t.x, t.y)) return false;
+    if (!parks.some((z) => inShape([t.x, t.y], z.shape))) return true;
+    const h = Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453;
+    return h - Math.floor(h) > 0.5;
+  });
+  const lawns = (parts.lawns ?? []).filter((l) => free(l.x, l.y));
+  const hf = heightOf(map);
+  const spots: Spot[] = [];
+  const clears: Rect[] = [];
+  spots.push(...containers(map, boxes).spots);
+  const metro = metroEntrances(map);
+  spots.push(...metro.spots);
+  spots.push(...bikeRacks(map, metro.spots));
+  spots.push(...uniBikeRacks(map));
+  spots.push(...studentBikeRacks(map, boxes, spots));
+  const shelters = tramShelters(map, metro.spots, boxes);
+  spots.push(...shelters.spots);
+  spots.push(...catenary(map, hf).spots);
+  spots.push(...buoys(map));
+  spots.push(...quayside(map, boxes, hf, trees));
+  const jetties = lakeJetties(map, boxes, hf, trees);
+  spots.push(...jetties);
+  const boathouses = lakeBoathouses(map, boxes, hf, trees, jetties);
+  spots.push(...boathouses);
+  spots.push(...lakeBenches(map, boxes, trees, [...jetties, ...boathouses]));
+  spots.push(...streamFootbridges(map, boxes, hf, trees));
+  spots.push(...coastJetties(map, boxes, hf, trees));
+  spots.push(...studentCafes(map, boxes, spots, lawns));
+  for (const z of geo.zones) {
+    if (z.kind === 'park') spots.push(...benches(z, trees));
+    else if (z.kind === 'markt') clears.push(...stalls(z).clears);
+  }
+  const gone = [...clears, ...metro.clears, ...shelters.clears];
+  spots.push(...garages(map, boxes.filter((b) => !gone.some(([x0, y0, x1, y1]) => b.cx >= x0 && b.cx <= x1 && b.cy >= y0 && b.cy <= y1)), hf, trees).spots);
+  const beds = vegetableBeds(map, lawns, boxes, hf);
+  spots.push(...beds.spots);
+  spots.push(...gardenFurniture(map, lawns, boxes, hf, beds.spots).spots);
+  const fountains = geo.zones.filter((z) => z.kind === 'markt').map((z) => {
+    const b = shapeBounds(z.shape);
+    return { x: b.maxX - 14, y: b.maxY - 12 };
+  });
+  const cafeBlocked = [...landmarkClears(map), ...clears];
+  for (const z of geo.zones) {
+    if (z.kind !== 'markt') continue;
+    const cafe = marketCafes(map, z, boxes, cafeBlocked, fountains);
+    spots.push(...cafe.spots);
+    clears.push(...cafe.clears);
+  }
+  const touch: Rect[] = [...metro.clears, ...shelters.clears, ...parkFountains(map).map((w): Rect => [w.x - 9, w.y - 9, w.x + 9, w.y + 9])];
+  return { spots, hide: [...clears, ...touch], hideTouch: touch, cows: grazing(map, trees, boxes) };
 }
 
 /**
  * Gemüsebeete und Gartenmöbel auf Gartenrasen – dieselben Plätze wie in der Modellstadt (gardenSpots.ts).
  * Ortskoordinaten wie im Modell: x längs (Hausrichtung), +y nach vorn.
  */
-function gardenExtras(map: GameMap, parts: CityParts): { y: number; svg: string }[] {
-  const lawns = parts.lawns ?? [];
-  if (!lawns.length) return [];
+function gardenExtras(spots: Spot[]): { y: number; svg: string }[] {
   const f = (n: number) => n.toFixed(2);
-  const hf = heightOf(map);
-  const beds = vegetableBeds(map, lawns, parts.boxes, hf);
-  const garden = gardenFurniture(map, lawns, parts.boxes, hf, beds.spots);
+  const beds = { spots: spots.filter((s) => s.kind === 'gemuesebeet') };
+  const garden = { spots: spots.filter((s) => s.kind.startsWith('gartengarnitur') || s.kind.startsWith('liegestuehle')) };
   const out: { y: number; svg: string }[] = [];
   const g = (x: number, y: number, rot: number, k: number, body: string) =>
     `<g transform="translate(${f(x)} ${f(y)}) rotate(${f((-rot * 180) / Math.PI)}) scale(${f(k)})">${body}</g>`;
@@ -168,26 +235,9 @@ function buoySvg(s: { kind: string; x: number; y: number }): { y: number; svg: s
   };
 }
 
-function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }[] {
-  const geo = geoOf(map);
-  if (geo.id !== 'felsenburg' && geo.id !== 'nebelinsel') return buoys(map).map(buoySvg);
+function shoreExtras(spots: Spot[]): { y: number; svg: string }[] {
   const f = (n: number) => n.toFixed(1);
   const deg = (r: number) => f((-r * 180) / Math.PI);
-  const clears = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
-  const free = (x: number, y: number) => !clears.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
-  const parks = geo.zones.filter((z) => z.kind === 'park');
-  const boxes = parts.boxes.filter((b) => free(b.cx, b.cy));
-  const trees = parts.trees.filter((t) => {
-    if (!free(t.x, t.y)) return false;
-    if (!parks.some((z) => inShape([t.x, t.y], z.shape))) return true;
-    const h = Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453;
-    return h - Math.floor(h) > 0.5;
-  });
-  const hf = heightOf(map);
-  const jetties = lakeJetties(map, boxes, hf, trees);
-  const boathouses = lakeBoathouses(map, boxes, hf, trees, jetties);
-  const benches = lakeBenches(map, boxes, trees, [...jetties, ...boathouses]);
-  const spots = [...jetties, ...boathouses, ...benches, ...coastJetties(map, boxes, hf, trees), ...streamFootbridges(map, boxes, hf, trees), ...buoys(map)];
   const out: { y: number; svg: string }[] = [];
   // Ortskoordinaten wie im Modell: +y zeigt vom Ufer ins Wasser, x quer dazu
   const g = (x: number, y: number, rot: number, body: string) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${deg(rot)})">${body}</g>`;
@@ -233,4 +283,128 @@ function shoreExtras(map: GameMap, parts: CityParts): { y: number; svg: string }
     }
   }
   return out;
+}
+
+const GARAGE_DOORS: Record<string, [string, string]> = {
+  garage_hell: ['#d9d2c3', '#bdb6a8'],
+  garage_holz: ['#d9d2c3', '#8a5f38'],
+  garage_gruen: ['#d9d2c3', '#3f6e4f'],
+};
+const QUAY_CRATES = ['#a7825a', '#b58a56', '#9a7046', '#a7825a'];
+
+/**
+ * Straßen- und Kaikleinteile der Modellstadt im Stadtplan (Aufsicht, Maße wie die Blender-Modelle in
+ * tools/blender/props.py): Metro-Abgänge mit U-Schild, Tram-Wartehäuschen mit H-Schild, Fahrradständer,
+ * Einzelgaragen mit Zufahrt, Kistenstapel, Fässer, Netze und Poller am Kai, Cafétische mit Schirm.
+ * Ortskoordinaten: +y = Vorderseite des Modells.
+ */
+function streetExtras(spots: Spot[]): { y: number; svg: string }[] {
+  const f = (n: number) => n.toFixed(2);
+  const g = (s: Spot, body: string) =>
+    `<g transform="translate(${f(s.x)} ${f(s.y)}) rotate(${f((-s.rot * 180) / Math.PI)})${s.scale && s.scale !== 1 ? ` scale(${f(s.scale)})` : ''}">${body}</g>`;
+  const shadow = (x: number, y: number, w: number, h: number) => `<rect x="${f(x + 0.6)}" y="${f(y + 0.8)}" width="${f(w)}" height="${f(h)}" fill="rgba(40,35,25,0.22)"/>`;
+  const out: { y: number; svg: string }[] = [];
+  for (const s of spots) {
+    let body = '';
+    if (s.kind === 'metro_eingang') {
+      // Treppenschacht: Brüstung aus Granit mit Sandsteinkante, Stufen nach hinten dunkler, Einstieg vorn offen
+      const steps = Array.from({ length: 6 }, (_, k) => {
+        const t = k / 5;
+        const c = Math.round(0x8a * (1 - t) ** 1.6 + 0x14 * t);
+        return `<rect x="-2.2" y="${f(4.6 - (k + 1) * 1.53)}" width="4.4" height="1.2" fill="rgb(${c},${c - 3 < 0 ? 0 : c - 3},${Math.max(0, c - 8)})"/>`;
+      }).join('');
+      body =
+        shadow(-2.7, -5.1, 5.4, 9.7) +
+        '<rect x="-2.7" y="-5.1" width="5.4" height="9.7" fill="#cdbf9f" stroke="#8f8a82" stroke-width="0.35"/>' +
+        '<rect x="-2.2" y="-4.6" width="4.4" height="9.2" fill="#14110c"/>' + steps +
+        '<path d="M-2.45 4.6V-4.85H2.45V4.6" fill="none" stroke="#3a3d40" stroke-width="0.25"/>' +
+        // Mast mit blauem U-Schild an der vorderen linken Ecke (in der Aufsicht als Schildfläche)
+        '<rect x="-4.4" y="3.7" width="3.2" height="3.2" rx="0.4" fill="#1f5aa6" stroke="#f1ece0" stroke-width="0.35"/>' +
+        '<path d="M-3.45 4.45V5.6Q-3.45 6.2 -2.8 6.2Q-2.15 6.2 -2.15 5.6V4.45" fill="none" stroke="#fff" stroke-width="0.45"/>';
+      out.push({ y: s.y + 4, svg: g(s, body) });
+    } else if (s.kind === 'wartehaeuschen') {
+      // Flachdach mit Überstand, Glasrückwand, daneben das Haltestellenschild (grünes H auf Gelb)
+      body =
+        shadow(-3.6, -1.6, 7.2, 3.4) +
+        '<rect x="-3.2" y="-1.3" width="6.4" height="0.3" fill="#a9c3cf"/>' +
+        '<rect x="-3.6" y="-1.6" width="7.2" height="3.4" fill="#5a5f63" stroke="#3d4144" stroke-width="0.25"/>' +
+        '<rect x="-3.3" y="-1.3" width="6.6" height="2.8" fill="none" stroke="#7a8086" stroke-width="0.2"/>' +
+        '<rect x="-5.5" y="0.2" width="2" height="2" rx="0.3" fill="#f2c230" stroke="#8a7020" stroke-width="0.2"/>' +
+        '<path d="M-5 0.6V1.8M-4 0.6V1.8M-5 1.2H-4" stroke="#2f9a55" stroke-width="0.32"/>';
+      out.push({ y: s.y + 1.5, svg: g(s, body) });
+    } else if (s.kind === 'fahrradstaender') {
+      // vier Bügel in einer Reihe, drei Räder quer dazu
+      const bars = [-1.8, -0.6, 0.6, 1.8].map((y) => `M-0.43 ${f(y)}H0.43`).join('');
+      const bikes = [[1.8, '#3f86c4'], [0.6, '#d2483a'], [-1.8, '#e8e2d2']]
+        .map(([y, c]) => `<path d="M-1 ${f(-(y as number) - 0.22)}H1" stroke="${c}" stroke-width="0.22"/><circle cx="-0.6" cy="${f(-(y as number) - 0.22)}" r="0.14" fill="#2a2622"/>`)
+        .join('');
+      body = `<path d="${bars}" stroke="#8d9196" stroke-width="0.12"/>` + bikes;
+      out.push({ y: s.y, svg: g(s, body) });
+    } else if (GARAGE_DOORS[s.kind]) {
+      // Einzelgarage 3,4 × 6 mit Flachdach, Tor nach vorn und gepflasterter Zufahrt
+      const [, door] = GARAGE_DOORS[s.kind];
+      body =
+        '<rect x="-1.4" y="3" width="2.8" height="3.9" fill="#b3afa6"/>' +
+        '<path d="M-1.4 3.8H1.4M-1.4 4.6H1.4M-1.4 5.4H1.4M-1.4 6.2H1.4" stroke="#a09c93" stroke-width="0.15"/>' +
+        shadow(-1.78, -3.08, 3.56, 6.16) +
+        '<rect x="-1.78" y="-3.08" width="3.56" height="6.16" fill="#8d8a84" stroke="#6f6c67" stroke-width="0.2"/>' +
+        '<rect x="-1.6" y="-2.9" width="3.2" height="5.8" fill="#77746e"/>' +
+        `<rect x="-1.4" y="2.95" width="2.8" height="0.35" fill="${door}"/>`;
+      out.push({ y: s.y + 3, svg: g(s, body) });
+    } else if (s.kind === 'poller') {
+      out.push({ y: s.y, svg: `<circle cx="${f(s.x + 0.25)}" cy="${f(s.y + 0.3)}" r="0.62" fill="rgba(40,35,25,0.25)"/><circle cx="${f(s.x)}" cy="${f(s.y)}" r="0.62" fill="#3a3d40" stroke="#1f2123" stroke-width="0.15"/>` });
+    } else if (s.kind === 'kistenstapel') {
+      // Palette, vier Kisten, blaue Fischkiste obenauf
+      body =
+        shadow(-2.7, -2.7, 5.4, 5.4) +
+        '<rect x="-2.7" y="-2.7" width="5.4" height="5.4" fill="#9c7d58"/>' +
+        [[-1.25, 1.25], [1.25, 1.25], [-1.25, -1.25], [1.25, -1.25]]
+          .map(([x, y], k) => `<rect x="${f(x - 1.1)}" y="${f(y - 1.1)}" width="2.2" height="2.2" fill="${QUAY_CRATES[k]}" stroke="#6e5234" stroke-width="0.2"/>`)
+          .join('') +
+        '<rect x="0.3" y="0.8" width="1.8" height="1.2" fill="#3f74b8" stroke="#2b5288" stroke-width="0.15"/>';
+      out.push({ y: s.y, svg: g(s, body) });
+    } else if (s.kind === 'faesser') {
+      const cask = (x: number, y: number, c: string) => `<circle cx="${x}" cy="${y}" r="0.85" fill="${c}" stroke="#4a3320" stroke-width="0.2"/><circle cx="${x}" cy="${y}" r="0.45" fill="none" stroke="#4a3320" stroke-width="0.12"/>`;
+      body =
+        '<ellipse cx="0.4" cy="0.3" rx="2.4" ry="2.9" fill="rgba(40,35,25,0.2)"/>' +
+        cask(-1.1, -0.6, '#8d6237') + cask(1, -0.8, '#7f5832') + cask(0.1, -2.5, '#946a3c') +
+        '<rect x="-0.6" y="1.3" width="1.8" height="1.1" rx="0.4" fill="#86603a" stroke="#4a3320" stroke-width="0.2" transform="rotate(-14 0.3 1.8)"/>';
+      out.push({ y: s.y, svg: g(s, body) });
+    } else if (s.kind === 'netzhaufen') {
+      body =
+        '<ellipse cx="0.4" cy="0.5" rx="3.4" ry="2.6" fill="rgba(40,35,25,0.2)"/>' +
+        '<ellipse rx="3.4" ry="2.6" fill="#4f5f4a" stroke="#3d4a39" stroke-width="0.25"/><ellipse rx="1.8" ry="1.3" fill="#5d6a4c"/>' +
+        [[-1.8, -0.6], [0.4, -1.2], [1.9, 0.3], [-0.6, 1], [0.9, -0.1]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="0.3" fill="#e8742c"/>`).join('') +
+        '<rect x="3.2" y="0.15" width="2" height="1.3" fill="#3f74b8"/><rect x="3" y="-1.35" width="2" height="1.3" fill="#d9d4c8"/>';
+      out.push({ y: s.y, svg: g(s, body) });
+    } else if (s.kind === 'cafetisch_rot' || s.kind === 'cafetisch_gruen') {
+      // Bistrotisch unter dem Sonnenschirm (Segmente im Wechsel mit Creme), drei Stühle lugen hervor
+      const c = s.kind === 'cafetisch_rot' ? '#b8453a' : '#3f7d4f';
+      const wedges = [0, 1, 2, 3, 4, 5, 6, 7]
+        .map((k) => {
+          const a0 = (k * Math.PI) / 4, a1 = ((k + 1) * Math.PI) / 4;
+          return `<path d="M0 0L${f(Math.cos(a0) * 1.7)} ${f(Math.sin(a0) * 1.7)}L${f(Math.cos(a1) * 1.7)} ${f(Math.sin(a1) * 1.7)}Z" fill="${k % 2 ? c : '#efe6cf'}"/>`;
+        })
+        .join('');
+      const chairs = [0, 2.1, 4.2].map((a) => `<rect x="${f(Math.cos(a) * 1.9 - 0.3)}" y="${f(Math.sin(a) * 1.9 - 0.3)}" width="0.6" height="0.6" fill="#5a4a3a"/>`).join('');
+      body = '<circle cx="0.5" cy="0.6" r="1.8" fill="rgba(40,35,25,0.22)"/>' + chairs + wedges + '<circle r="1.7" fill="none" stroke="rgba(60,45,30,0.45)" stroke-width="0.15"/>';
+      out.push({ y: s.y, svg: g(s, body) });
+    }
+  }
+  return out;
+}
+
+/** Kuh auf der Alm (Felsenburg) wie cowMesh in props3d.ts: Kopf nach +x, Flecken in der Instanzfarbe */
+function cowSvg(c: { x: number; y: number; rot: number; color: string }): { y: number; svg: string } {
+  const f = (n: number) => n.toFixed(2);
+  return {
+    y: c.y,
+    svg:
+      `<g transform="translate(${f(c.x)} ${f(c.y)}) rotate(${f((-c.rot * 180) / Math.PI)})">` +
+      '<ellipse cx="0.5" cy="0.6" rx="2.6" ry="1.1" fill="rgba(40,35,25,0.25)"/>' +
+      `<ellipse rx="2.3" ry="0.95" fill="${c.color}" stroke="rgba(40,30,20,0.5)" stroke-width="0.15"/><ellipse cx="-0.2" cy="-0.25" rx="1.5" ry="0.4" fill="rgba(255,255,255,0.18)"/>` +
+      `<ellipse cx="2.55" rx="0.65" ry="0.5" fill="${c.color}" stroke="rgba(40,30,20,0.5)" stroke-width="0.12"/><ellipse cx="3.05" rx="0.25" ry="0.3" fill="#e9c2b4"/>` +
+      '<path d="M2.3 -0.45l-0.2 -0.35M2.3 0.45l-0.2 0.35" stroke="#d8d8e0" stroke-width="0.2"/>' +
+      '<path d="M-2.3 0Q-2.7 0.1 -2.8 0.5" fill="none" stroke="#3a302a" stroke-width="0.15"/></g>',
+  };
 }
