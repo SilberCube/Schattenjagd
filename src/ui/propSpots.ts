@@ -550,12 +550,26 @@ const CLIFF_STEP = 7;
  * zerklüftete Felsstücke, gestreckt auf die tatsächliche Fallhöhe – auch über die Enden der
  * Zone hinaus, solange die Stufe noch hoch genug ist.
  */
-export function cliffs(z: Zone, hf: HeightFn): Spot[] {
+export function cliffs(z: Zone, hf: HeightFn, map?: GameMap): Spot[] {
   if (z.shape.type !== 'poly') return [];
   const [a, b] = z.shape.points;
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const dx = (b[0] - a[0]) / len;
   const dy = (b[1] - a[1]) / len;
+  // Straßen, die die Stufe hinter den Zonenenden queren: dort kein Felsstück auf die Fahrbahn
+  const road: { x: number; y: number }[] = [];
+  if (map) {
+    for (const { cv } of roadCurves(map).values()) {
+      const n = Math.max(8, Math.ceil(Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) / 2));
+      for (let i = 0; i <= n; i++) road.push(at(cv, i / n));
+    }
+  }
+  const onRoad = (x: number, y: number) =>
+    road.some((p) => {
+      const u = (p.x - x) * dx + (p.y - y) * dy;
+      const v = (p.x - x) * -dy + (p.y - y) * dx;
+      return Math.abs(u) < (CLIFF_STEP * 1.35) / 2 + ROAD_HALF + 1 && Math.abs(v) < CLIFF_HALF + 2;
+    });
   // quer zur Kante, zeigt bergab (wie in felsenHeight: across > 0 liegt unterhalb)
   const nx = -dy;
   const ny = dx;
@@ -567,7 +581,7 @@ export function cliffs(z: Zone, hf: HeightFn): Spot[] {
     const top = hf(x - nx * CLIFF_HALF, y - ny * CLIFF_HALF);
     const bottom = hf(x + nx * CLIFF_HALF, y + ny * CLIFF_HALF);
     const drop = top - bottom;
-    if (drop < 6) continue;
+    if (drop < 6 || onRoad(x, y)) continue;
     out.push({
       kind: ROCKS[Math.floor(hash(t, len, 2) * ROCKS.length)],
       x,

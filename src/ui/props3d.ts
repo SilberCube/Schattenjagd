@@ -196,7 +196,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   for (const z of geo.zones) {
     if (z.kind === 'friedhof') spots.push(...graves(z));
     else if (z.kind === 'moor') for (const w of moorWalk(z)) spots.push({ kind: 'steg', x: w.x, y: w.y, rot: -w.ang });
-    else if (z.kind === 'fels') spots.push(...cliffs(z, hf));
+    else if (z.kind === 'fels') spots.push(...cliffs(z, hf, map));
     else if (z.kind === 'park') spots.push(...benches(z, trees));
     else if (z.kind === 'markt') {
       const s = stalls(z);

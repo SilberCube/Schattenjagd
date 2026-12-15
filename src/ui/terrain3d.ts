@@ -7,6 +7,7 @@
 import { felsenHeight } from '../game/city/felsenburg';
 import { geoOf, shapeBounds } from '../game';
 import type { GameMap } from '../game';
+import { ROAD_HALF, at, roadCurves } from './transitGeometry';
 
 export type HeightFn = (x: number, y: number) => number;
 
@@ -62,9 +63,91 @@ export function heightOf(map: GameMap): HeightFn {
   }
   if (geo.id === 'felsenburg') {
     const base = felsenHeight([760, 905]) * FELSEN_SCALE;
-    return (x, y) => (geo.inSea([x, y]) ? 0 : Math.max(0, felsenHeight([x, y]) * FELSEN_SCALE - base + 2));
+    const raw: HeightFn = (x, y) => (geo.inSea([x, y]) ? 0 : Math.max(0, felsenHeight([x, y]) * FELSEN_SCALE - base + 2));
+    return withRamps(raw, steepRamps(map, raw));
   }
   return flat;
+}
+
+/** Steigung, ab der eine Straße eine Rampe ins Gelände bekommt, und Steigung der Rampe */
+const STEEP = 0.75;
+const RAMP_GRADE = 0.4;
+/** seitlicher Auslauf der Rampe ins Gelände (ab Straßenrand) */
+const RAMP_SIDE = 16;
+
+interface Ramp {
+  pts: { x: number; y: number; h: number }[];
+  minX: number; minY: number; maxX: number; maxY: number;
+}
+
+/**
+ * Straßen, die eine Geländestufe (Felswand) fast senkrecht queren: Dort läuft die Fahrbahn als
+ * gleichmäßige Rampe hinauf, das Gelände daneben wird angeglichen (nur 3D, die Kartenhöhen bleiben).
+ */
+function steepRamps(map: GameMap, hf: HeightFn): Ramp[] {
+  const out: Ramp[] = [];
+  for (const { cv } of roadCurves(map).values()) {
+    const n = Math.max(8, Math.ceil(Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15));
+    const p = Array.from({ length: n + 1 }, (_, i) => at(cv, i / n));
+    const h = p.map((q) => hf(q.x, q.y));
+    const s = [0];
+    for (let i = 1; i <= n; i++) s.push(s[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y));
+    let i = 0;
+    while (i < n) {
+      if (Math.abs(h[i + 1] - h[i]) / (s[i + 1] - s[i] || 1) < STEEP) { i++; continue; }
+      // steiles Stück [a, b], dann nach beiden Seiten verlängern, bis die Rampe flach genug ist
+      let a = i;
+      let b = i + 1;
+      while (b < n && Math.abs(h[b + 1] - h[b]) / (s[b + 1] - s[b] || 1) >= STEEP) b++;
+      while ((a > 0 || b < n) && Math.abs(h[b] - h[a]) / (s[b] - s[a]) > RAMP_GRADE) {
+        if (a > 0) a--;
+        if (b < n) b++;
+      }
+      const pts = [];
+      for (let k = a; k <= b; k++) pts.push({ x: p[k].x, y: p[k].y, h: h[a] + ((h[b] - h[a]) * (s[k] - s[a])) / (s[b] - s[a]) });
+      const pad = ROAD_HALF + RAMP_SIDE;
+      out.push({
+        pts,
+        minX: Math.min(...pts.map((q) => q.x)) - pad, maxX: Math.max(...pts.map((q) => q.x)) + pad,
+        minY: Math.min(...pts.map((q) => q.y)) - pad, maxY: Math.max(...pts.map((q) => q.y)) + pad,
+      });
+      i = b;
+    }
+  }
+  return out;
+}
+
+/** Gelände an den Rampen angleichen: auf der Fahrbahn ganz, zum Rand hin weich auslaufend */
+function withRamps(hf: HeightFn, ramps: Ramp[]): HeightFn {
+  if (!ramps.length) return hf;
+  return (x, y) => {
+    const h = hf(x, y);
+    for (const r of ramps) {
+      if (x < r.minX || x > r.maxX || y < r.minY || y > r.maxY) continue;
+      let best = Infinity;
+      let rh = h;
+      let endFade = 1;
+      for (let k = 0; k < r.pts.length - 1; k++) {
+        const a = r.pts[k];
+        const b = r.pts[k + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const l2 = dx * dx + dy * dy || 1;
+        const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+        const d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t);
+        if (d < best) {
+          best = d;
+          rh = a.h + (b.h - a.h) * t;
+          // an den Rampenenden weich ins ursprüngliche Gelände übergehen
+          const along = (k + t) / (r.pts.length - 1);
+          endFade = smooth(Math.min(along, 1 - along) * (r.pts.length - 1) / 4);
+        }
+      }
+      const w = endFade * (1 - smooth((best - ROAD_HALF - 1) / RAMP_SIDE));
+      if (w > 0) return h + (rh - h) * w;
+    }
+    return h;
+  };
 }
 
 /** Ist die Karte flach? (Dann sparen wir uns das Unterteilen des Bodens.) */
