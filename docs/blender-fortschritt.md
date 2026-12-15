@@ -3,7 +3,7 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-14 21:11
+Zuletzt aktiv: 2026-12-15 (Wünsche 14.12.: Punkte 2–5 fertig, Oberfläche wartet auf Nutzerwahl)
 Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 

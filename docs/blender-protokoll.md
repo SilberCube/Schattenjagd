@@ -75,3 +75,5 @@ Ausgelagert aus docs/blender-fortschritt.md (2026-12-14), damit Sitzungen nicht 
 - 2026-12-14 21:03 (geplanter Auftrag) Punkt 15: Wahrzeichen-Lagen → landmarkPlaces.ts, Ufer-Plätze → shoreSpots.ts (ohne three, 4b0af65). Stadtplan zeigt jetzt Badestege/Bootshäuser Klarsee, Fischerstege+Boote/Bootshäuser Nebelinsel (658d42e), Klamm-Fußbrücken (131779d); per SVG-Ausschnitt + Chrome headless geprüft.
 - 2026-12-14 21:11 (geplanter Auftrag) Punkt 15 weiter, Stadtplan wie Modellstadt: Brückenpfeiler + Aufsätze (3d9b90d, bridgeRuns.ts three-frei), Fahrwasser-Tonnen (6bbf7fd), Uferbänke Klarsee (b5847cf), Gemüsebeete + Gartenmöbel (f0745eb, gardenSpots.ts; gleiche Plätze wie 3D per Zahlenvergleich).
   shot.mjs: --eval läuft jetzt auch mit --plan (z. B. viewBox auf Ausschnitt setzen: document.querySelector('g.transit').ownerSVGElement.setAttribute('viewBox', …)).
+- 2026-12-15 Wünsche 14.12.: Kühe 5→19 (ed0849c), Felsenburg-Rampen an Felswand-Stufen + keine Felsstücke auf Straßen (652a89c),
+  Zugwechsel ruhiger (a969b67), Kartenrand neu (Grasnarbe, Bänke, Sockelleiste). Offen: Oberfläche (Vorschläge an Nutzer).
