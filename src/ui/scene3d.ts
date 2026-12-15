@@ -1344,7 +1344,13 @@ export class Scene3D {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    // In der Partie liegt unten das durchsichtige Band mit der Zugkarte (--dock-h). Die Kamera rechnet nur mit der
+    // freien Fläche darüber (Mitte, Zoom, Überblick wie bisher) und zeichnet die Stadt unter dem Band einfach weiter.
+    const dock = parseFloat(getComputedStyle(this.container).getPropertyValue('--dock-h')) || 0;
+    const free = dock > 0 && h - dock > 120 ? h - dock : h;
+    this.camera.aspect = w / free;
+    if (free < h) this.camera.setViewOffset(w, free, 0, 0, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.tiltShift?.setSize(this.renderer);
   }
