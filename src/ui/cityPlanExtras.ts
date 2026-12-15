@@ -10,6 +10,7 @@ import { bikeRacks, catenary, metroEntrances, studentBikeRacks, studentCafes, tr
 import { grazing, grazingClears } from './lifeSpots';
 import { avenueTrees } from './avenues3d';
 import { placeFurniture, type Piece } from './furnitureSpots';
+import { yardPlan, type Stain, type YardQuad } from './industrySpots';
 import { boxTouches } from './propSpots';
 import type { CityTree } from './cityTypes';
 import { heightOf } from './terrain3d';
@@ -107,7 +108,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
   if (!parts) return { items: out, hide: [], hideTouch: [] };
   const scene = modelSpots(map, parts);
   out.push(...shoreExtras(scene.spots), ...gardenExtras(scene.spots), ...streetExtras(scene.spots), ...scene.cows.map(cowSvg));
-  out.push(...scene.avenue.map(avenueTreeSvg), ...scene.furniture.map(furnitureSvg));
+  out.push(...scene.avenue.map(avenueTreeSvg), ...scene.furniture.map(furnitureSvg), ...yardSvg(scene.yards.quads, scene.yards.stains));
   return { items: out, hide: scene.hide, hideTouch: scene.hideTouch };
 }
 
@@ -117,7 +118,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
  * hide: Flächen, in denen die Modellstadt Häuser wegräumt (Mitte darin: Marktstände, Cafés); hideTouch: schon
  * eine berührte Ecke genügt (Metro-Abgänge, Wartehäuschen, Parkbrunnen – treeClears in props3d.ts).
  */
-function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[] } {
+function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[]; yards: ReturnType<typeof yardPlan> } {
   const geo = geoOf(map);
   const marks = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
   const free = (x: number, y: number) => !marks.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
@@ -198,8 +199,11 @@ function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect
   const plants = trees.filter((t) => !inRect(plantClears, t.x, t.y));
   const avenue = avenueTrees(map, left, plants, plantClears);
   plants.push(...avenue);
-  const furniture = placeFurniture(map, left, plants, [...plantClears, ...propClears, ...touch]);
-  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture };
+  // Industriehöfe: Laderampen, Ladegleise, Güterwagen (industrySpots.ts)
+  const yards = yardPlan(map, left, hf, plantClears);
+  plantClears.push(...yards.clears);
+  const furniture = placeFurniture(map, left, plants.filter((t) => !inRect(yards.clears, t.x, t.y)), [...plantClears, ...propClears, ...touch]);
+  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture, yards };
 }
 
 /**
@@ -477,4 +481,39 @@ function furnitureSvg(p: Piece): { y: number; svg: string } {
       '<circle cx="0.55" cy="0.3" r="0.38" fill="#cdbb8f"/><circle cx="-0.5" cy="0.25" r="0.26" fill="#b5452f"/>';
   }
   return { y: p.y, svg: `<g transform="translate(${f(p.x)} ${f(p.y)}) rotate(${f((-p.rot * 180) / Math.PI)})">${body}</g>` };
+}
+
+/**
+ * Industriehöfe in der Draufsicht: jeder Quader der Modellstadt (Rampe, Rolltore, Vordach, Schotterbett,
+ * Schwellen, Schienen, Prellbock, Güterwagen) als Fläche, niedrige zuerst; dazu Öl- und Rostflecken.
+ */
+function yardSvg(quads: YardQuad[], stains: Stain[]): { y: number; svg: string }[] {
+  const f = (n: number) => n.toFixed(2);
+  const tint = (hex: string, k: number) => {
+    const n = parseInt(hex.slice(1), 16);
+    const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
+    return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+  };
+  const halls = new Map<YardQuad['b'], YardQuad[]>();
+  for (const q of quads) {
+    const list = halls.get(q.b) ?? [];
+    list.push(q);
+    halls.set(q.b, list);
+  }
+  const out: { y: number; svg: string }[] = [];
+  const stainSvg = stains
+    .map((s) => `<ellipse cx="${f(s.x)}" cy="${f(s.y)}" rx="${f(s.r)}" ry="${f(s.r * 0.75)}" fill="${s.kind === 'oil' ? 'rgba(30,28,26,0.28)' : 'rgba(120,60,30,0.25)'}"/>`)
+    .join('');
+  if (stainSvg) out.push({ y: -1, svg: stainSvg });
+  for (const [b, list] of halls) {
+    const c = Math.cos(b.ang);
+    const s = Math.sin(b.ang);
+    const w = (side: number, u: number, v: number) => `${f(b.cx + side * u * c - side * v * s)},${f(b.cy + side * u * s + side * v * c)}`;
+    const svg = [...list]
+      .sort((p, q) => p.y1 - q.y1)
+      .map((q) => `<polygon points="${w(q.side, q.u0, q.v0)} ${w(q.side, q.u1, q.v0)} ${w(q.side, q.u1, q.v1)} ${w(q.side, q.u0, q.v1)}" fill="${tint(q.hex, q.shade * 1.08)}"/>`)
+      .join('');
+    out.push({ y: b.cy, svg });
+  }
+  return out;
 }
