@@ -41,6 +41,44 @@ interface SidebarProps {
   ability?: AbilityControls;
 }
 
+/** Merkt sich, ob die Akte offen oder zugeklappt ist */
+const AKTE_KEY = 'schattenjagd.akteOffen';
+function akteOpen(): boolean {
+  try {
+    return localStorage.getItem(AKTE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function ChevronIcon({ dir }: { dir: 1 | -1 }) {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+      <path d={dir > 0 ? 'M7 4l6 6-6 6' : 'M13 4l-6 6 6 6'} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function PeopleIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <circle cx="7" cy="7" r="3" />
+      <path d="M2 17c0-3 2.2-5 5-5s5 2 5 5" />
+      <circle cx="14" cy="6" r="2.4" />
+      <path d="M13 11.2c2.6 0 5 1.6 5 4.8" />
+    </svg>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <path d="M4 3h10a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2z" />
+      <path d="M4 15a2 2 0 0 1 2-2h10M8 7h5M8 10h5" />
+    </svg>
+  );
+}
+
 /** Drei Striche: Menü mit Regeln, Klängen und „Partie beenden“ */
 function MenuIcon() {
   return (
@@ -76,6 +114,16 @@ export function Sidebar({
   const [menuOpen, setMenuOpen] = useState(false);
   const [tab, setTab] = useState<'spieler' | 'fahrten'>('spieler');
   const [legendOpen, setLegendOpen] = useState(false);
+  const [open, setOpen] = useState(akteOpen);
+  const toggle = (on: boolean) => {
+    setOpen(on);
+    setMenuOpen(false);
+    try {
+      localStorage.setItem(AKTE_KEY, on ? '1' : '0');
+    } catch {
+      /* privater Modus: dann eben nicht merken */
+    }
+  };
   const moveTickets = moveTicketsOf(view.rules);
   const running = view.status === 'running';
   const current = view.players[view.turn];
@@ -83,62 +131,53 @@ export function Sidebar({
   const nextReveal = view.rules.revealRounds.find((r) => r > view.round);
   const names = view.players.map((p) => p.name);
 
-  return (
-    <aside className="sidebar">
-      <div className="akte-head">
-      <div className="round-info">
-        <div className="round-now">
-          Runde <span className="num">{Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds)}</span>
-          <span className="muted"> von <span className="num">{view.rules.maxRounds}</span></span>
-          {running && hour !== undefined && <span className="round-clock">{clockLabel(hour)} Uhr</span>}
-        </div>
-        {nextReveal && running && (
-          <div className={nextReveal === view.round + 1 && isSchatten ? 'round-next now' : 'round-next'}>
-            {nextReveal === view.round + 1 && isSchatten ? 'Auftauchen – jetzt!' : `Auftauchen in Runde ${nextReveal}`}
-          </div>
-        )}
-      </div>
+  const menu = menuOpen && (
+    <>
+      <div className="akte-menu-shade" onClick={() => setMenuOpen(false)} />
+      <div className="akte-menu" role="menu">
         <button
-          className={menuOpen ? 'akte-btn menu-btn on' : 'akte-btn menu-btn'}
-          aria-label="Menü"
-          aria-expanded={menuOpen}
-          title="Menü"
-          onClick={() => setMenuOpen(!menuOpen)}
+          className="link-btn rules-link"
+          role="menuitem"
+          onClick={() => {
+            setMenuOpen(false);
+            setRulesOpen(true);
+          }}
         >
-          <MenuIcon />
+          ? Spielregeln
         </button>
-        {menuOpen && (
-          <>
-            <div className="akte-menu-shade" onClick={() => setMenuOpen(false)} />
-            <div className="akte-menu" role="menu">
-              <button
-                className="link-btn rules-link"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setRulesOpen(true);
-                }}
-              >
-                ? Spielregeln
-              </button>
-              <SoundToggles />
-              <button
-                className="ghost-btn quit"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onNewGame();
-                }}
-              >
-                {quitLabel}
-              </button>
-            </div>
-          </>
-        )}
+        <SoundToggles />
+        <button
+          className="ghost-btn quit"
+          role="menuitem"
+          onClick={() => {
+            setMenuOpen(false);
+            onNewGame();
+          }}
+        >
+          {quitLabel}
+        </button>
       </div>
+    </>
+  );
+  const menuButton = (
+    <button
+      className={menuOpen ? 'akte-btn menu-btn on' : 'akte-btn menu-btn'}
+      aria-label="Menü"
+      aria-expanded={menuOpen}
+      title="Menü"
+      onClick={() => setMenuOpen(!menuOpen)}
+    >
+      <MenuIcon />
+    </button>
+  );
+  const roundShown = Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds);
 
+  return (
+    <>
+      <div className="turn-dock">
       {running ? (
         <section className="turn-card" style={{ borderColor: playerColor(view.turn, names) }}>
+          <div className="turn-who">
           <div className="turn-title">
             <span className="dot" style={{ background: playerColor(view.turn, names), borderColor: isSchatten ? 'var(--blut)' : undefined }} />
             <span>{current.name} ist am Zug</span>
@@ -154,6 +193,8 @@ export function Sidebar({
             <div className="badge">Fähre bereit – kostenlos übersetzen</div>
           </Collapse>
 
+          </div>
+          <div className="turn-act">
           <Collapse open={!!waitingFor || selected === null}>
             <p className="turn-hint">{waitingFor ? `Warte auf ${waitingFor} …` : 'Tippe auf ein leuchtendes Feld.'}</p>
           </Collapse>
@@ -195,6 +236,7 @@ export function Sidebar({
               ↶ Letzten Zug zurücknehmen
             </button>
           </Collapse>
+          </div>
         </section>
       ) : (
         <section className="turn-card">
@@ -219,6 +261,52 @@ export function Sidebar({
           </div>
         </section>
       )}
+      </div>
+    <aside className={open ? 'sidebar akte open' : 'sidebar akte closed'}>
+      {!open && (
+        <div className="akte-strip">
+          <button className="akte-btn" aria-label="Akte aufklappen" title="Akte aufklappen" onClick={() => toggle(true)}>
+            <ChevronIcon dir={-1} />
+          </button>
+          <div className="strip-round" title={`Runde ${roundShown} von ${view.rules.maxRounds}`}>
+            <span className="num">{roundShown}</span>
+            <small>/{view.rules.maxRounds}</small>
+          </div>
+          {running && <span className="dot" style={{ background: playerColor(view.turn, names), borderColor: isSchatten ? 'var(--blut)' : undefined }} />}
+          <button className="akte-btn strip-tab" aria-label="Spieler" title="Spieler" onClick={() => { setTab('spieler'); toggle(true); }}>
+            <PeopleIcon />
+          </button>
+          <button className="akte-btn strip-tab" aria-label="Fahrtenbuch" title="Fahrtenbuch" onClick={() => { setTab('fahrten'); toggle(true); }}>
+            <BookIcon />
+          </button>
+          <div className="strip-menu">
+            {menuButton}
+            {menu}
+          </div>
+        </div>
+      )}
+      {open && (
+      <>
+      <div className="akte-head">
+      <div className="round-info">
+        <div className="round-now">
+          Runde <span className="num">{Math.min(view.round + (isSchatten && running ? 1 : 0), view.rules.maxRounds)}</span>
+          <span className="muted"> von <span className="num">{view.rules.maxRounds}</span></span>
+          {running && hour !== undefined && <span className="round-clock">{clockLabel(hour)} Uhr</span>}
+        </div>
+        {nextReveal && running && (
+          <div className={nextReveal === view.round + 1 && isSchatten ? 'round-next now' : 'round-next'}>
+            {nextReveal === view.round + 1 && isSchatten ? 'Auftauchen – jetzt!' : `Auftauchen in Runde ${nextReveal}`}
+          </div>
+        )}
+      </div>
+        {menuButton}
+        <button className="akte-btn" aria-label="Akte zuklappen" title="Akte zuklappen" onClick={() => toggle(false)}>
+          <ChevronIcon dir={1} />
+        </button>
+        {menu}
+      </div>
+
 
       <div className="akte-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'spieler'} className={tab === 'spieler' ? 'akte-tab on' : 'akte-tab'} onClick={() => setTab('spieler')}>
@@ -324,7 +412,10 @@ export function Sidebar({
       </section>
       </div>
       </div>
+      </>
+      )}
       {rulesOpen && <RulesSheet view={view} city={city} onClose={() => setRulesOpen(false)} />}
     </aside>
+    </>
   );
 }
