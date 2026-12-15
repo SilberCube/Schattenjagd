@@ -185,9 +185,7 @@ export function Setup({ saved, customMap, onStart, onResume, onEditor, onOnline 
       <AbilityModeRow mode={abilityMode} onChange={chooseMode} />
       <div className="ability-actions">
         {abilityMode === 'wahl' ? (
-          <button className="ghost-btn small-btn" onClick={() => setRolesOpen(true)}>
-            Rollen verteilen
-          </button>
+          <span className="muted small">Tippe auf die Marke unter einem Namen, um die Rolle zu wählen.</span>
         ) : (
           <span className="muted small">
             {abilityMode === 'zufall' ? 'Jeder Detektiv bekommt beim Start eine zufällige Rolle.' : 'Ohne Spezialfähigkeiten – das klassische Spiel.'}
