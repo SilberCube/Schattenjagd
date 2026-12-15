@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FELSENBURG, NEBELHAFEN, NEBELINSEL, geoOf, inWaterOf } from '../game';
-import { coastJetties } from './props3d';
+import { coastJetties } from './shoreSpots';
 import { heightOf } from './terrain3d';
 import { beachOf } from './waterway';
 

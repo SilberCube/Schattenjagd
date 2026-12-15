@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NEBELHAFEN, geoOf } from '../game';
 import { generateCitySvg } from './cityGenerator';
 import type { CityParts } from './cityGenerator';
-import { studentCafes } from './props3d';
+import { studentCafes } from './streetSpots';
 import { ROAD_HALF, at, roadCurves } from './transitGeometry';
 
 describe('Straßencafés im Universitätsviertel', () => {

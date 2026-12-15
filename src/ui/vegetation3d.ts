@@ -12,7 +12,7 @@ import { PARK_LAKE, geoOf, inShape, inWaterOf } from '../game';
 import type { GameMap } from '../game';
 import type { CityBox, CityLawn, CityTree } from './cityGenerator';
 import { loadShapes } from './glbShapes';
-import { moorWalk } from './props3d';
+import { moorWalk } from './propSpots';
 import { PARK_JETTY, landmarkClears } from './landmarks3d';
 import { CARD_KINDS, cardMaterials, cardTrees } from './treeCards';
 import type { HeightFn } from './terrain3d';

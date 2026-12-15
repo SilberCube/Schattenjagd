@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { GameMap } from '../game';
 import { pavilionLamps } from './landmarks3d';
-import { streetLampXY } from './props3d';
+import { streetLampXY } from './streetSpots';
 import { loadShapes } from './glbShapes';
 import { bridgeLampXY } from './bridges3d';
 import { isFlat } from './terrain3d';
@@ -235,4 +235,4 @@ export function streetLamps(map: GameMap, hf: HeightFn, wallLamps: THREE.Vector3
       streaks.visible = sk > 0.03;
     },
   };
-}
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FELSENBURG, NEBELHAFEN, NEBELINSEL, geoOf, inShape, shapeBounds } from '../game';
 import { generateCitySvg } from './cityGenerator';
 import type { CityParts } from './cityGenerator';
-import { marketCafes } from './props3d';
+import { marketCafes } from './propSpots';
 import { landmarkClears } from './landmarks3d';
 
 describe('Marktcafés', () => {

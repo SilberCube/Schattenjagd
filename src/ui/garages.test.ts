@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FELSENBURG, NEBELHAFEN, NEBELINSEL, geoOf, inWaterOf } from '../game';
 import { generateCitySvg } from './cityGenerator';
 import type { CityParts } from './cityGenerator';
-import { garages } from './props3d';
+import { garages } from './propSpots';
 import { heightOf } from './terrain3d';
 
 describe('Garagen im Wohnviertel', () => {

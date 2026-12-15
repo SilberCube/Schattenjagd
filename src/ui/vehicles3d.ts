@@ -12,7 +12,7 @@ import { ferryRouteFrom, resample } from './waterway';
 import type { HeightFn } from './terrain3d';
 import { buildCableways, cableLayout } from './cableway3d';
 import { loadShapes } from './glbShapes';
-import { railHeight } from './props3d';
+import { railHeight } from './streetSpots';
 import { softTexture, windAt } from './life3d';
 import type { CableLayout } from './cableway3d';
 

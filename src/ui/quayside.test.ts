@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FELSENBURG, NEBELHAFEN, NEBELINSEL, distToPolyline, geoOf, inWaterOf } from '../game';
-import { quayside } from './props3d';
+import { quayside } from './propSpots';
 import { heightOf } from './terrain3d';
 
 describe('Hafenleben am Kai', () => {
