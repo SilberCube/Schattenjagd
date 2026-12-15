@@ -13,6 +13,8 @@
     "map": "node scripts/generate-map.ts",
     "server": "npm run build && wrangler dev --ip 0.0.0.0 --port 8787",
     "deploy:server": "npm run build && wrangler deploy",
+    "test:ui": "playwright test",
+    "test:ui:lokal": "playwright test --project=lokal",
     "test:server": "vitest run --config scripts/vitest.server.config.ts"
   },
   "dependencies": {
@@ -25,6 +27,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261128.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
