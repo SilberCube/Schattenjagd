@@ -1350,3 +1350,16 @@ button:disabled { opacity: 0.45; cursor: default; }
   .strip-menu .akte-menu { right: 0; bottom: 48px; }
 }
 .game .logboard.compact .slot.reveal:not(.used) { padding-bottom: 0; } .game .logboard.compact .slot.reveal:not(.used) .slot-eye { margin-top: 0; }
+
+/* Aufgeklappt: Menüknopf unten links neben „Partie beenden“, Menü öffnet nach oben */
+.akte-foot { margin-top: auto; position: sticky; bottom: 0; z-index: 2; flex-shrink: 0; display: flex; align-items: stretch; gap: 8px; background: var(--paper-bg); }
+.akte-foot .akte-quit { position: static; margin: 0; flex: 1; }
+.game .akte-foot .menu-btn { width: auto; height: auto; aspect-ratio: 1; align-self: stretch; }
+.akte-foot .akte-menu { top: auto; bottom: calc(100% + 10px); left: 0; right: auto; }
+.akte-foot .akte-menu-shade { position: fixed; }
+@media (orientation: landscape) and (min-width: 761px) {
+  .akte-foot .akte-menu { position: fixed; left: auto; top: auto; right: calc(var(--akte-w) + 12px); bottom: 16px; }
+}
+@media (orientation: landscape) and (min-width: 761px) {
+  .akte-foot .akte-menu { bottom: calc(var(--dock-h) + 28px); }
+}

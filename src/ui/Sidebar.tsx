@@ -292,11 +292,9 @@ export function Sidebar({
           </div>
         )}
       </div>
-        {menuButton}
         <button className="akte-btn" aria-label="Akte zuklappen" title="Akte zuklappen" onClick={() => toggle(false)}>
           <ChevronIcon dir={1} />
         </button>
-        {menu}
       </div>
 
 
@@ -405,9 +403,14 @@ export function Sidebar({
       </section>
       </div>
       </div>
-      <button className="ghost-btn quit akte-quit" onClick={onNewGame}>
-        <QuitIcon /> {quitLabel}
-      </button>
+      {/* unten: Menü neben „Partie beenden“, klappt nach oben auf */}
+      <div className="akte-foot">
+        {menuButton}
+        <button className="ghost-btn quit akte-quit" onClick={onNewGame}>
+          <QuitIcon /> {quitLabel}
+        </button>
+        {menu}
+      </div>
       </>
       )}
       {rulesOpen && <RulesSheet view={view} city={city} onClose={() => setRulesOpen(false)} />}
