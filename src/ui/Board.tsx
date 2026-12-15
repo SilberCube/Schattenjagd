@@ -402,7 +402,7 @@ export const StationSign = memo(function StationSign({ id, x, y, types, target, 
   const y0 = -h / 2;
   const y1 = h / 2;
   const r = 4.5;
-  const plate = selected ? activeColor : '#fbf2dc';
+  const plate = selected ? activeColor : '#fdfcf8';
   return (
     <g className={target ? 'node target' : 'node'} transform={`translate(${x} ${y})`} onClick={() => onTap(id)}>
       <rect x={x0 - 10} y={y0 - 10} width={w + 20} height={h + 20} fill="transparent" />

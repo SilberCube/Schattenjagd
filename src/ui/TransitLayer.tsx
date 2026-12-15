@@ -4,7 +4,6 @@ import type { CityGeo, Edge, GameMap } from '../game';
 import { streetNames } from './cityDecor';
 import { bridgeRuns, SPAN } from './bridgeRuns';
 import type { BridgeRun } from './bridgeRuns';
-import { inkHex } from './inkStyle';
 import { TRANSPORT_COLOR } from './theme';
 import { at, curveOf, curvePath, pairKey, roadCurves, tramTracks } from './transitGeometry';
 import type { Curve, P } from './transitGeometry';
@@ -55,16 +54,16 @@ function bridgePiers(map: GameMap): { cut: string[]; caps: string[] } {
  * Rad = Straßen, Tram = orange Spur auf der Straße (mehrere Linien nebeneinander),
  * Metro = violette Untergrundlinie, Seilbahn = Seil mit Gondeln, Fähre = gestrichelt über das Wasser.
  */
-/** Straßen in Tusche (passend zum umgefärbten Stadtbild); Linien bleiben farbig. */
+/** Straßen in klaren, hellen Tönen wie in der Modellstadt; Linien farbig. */
 const INK = {
-  casing: inkHex('#a9a192', 0.15),
-  road: inkHex('#fffdf7', 0.15),
-  bridgeEdge: inkHex('#7d7466', 0.15),
-  bridge: inkHex('#d9d2c2', 0.15),
-  pier: inkHex('#a99d86', 0.15),
-  cap: inkHex('#e6dcc6', 0.15),
-  name: '#6b5536',
-  lineEdge: '#f8f0db',
+  casing: '#b3aea4',
+  road: '#fdfcf9',
+  bridgeEdge: '#7f7a72',
+  bridge: '#dcd7ce',
+  pier: '#a7a196',
+  cap: '#ebe7df',
+  name: '#4f555a',
+  lineEdge: '#ffffff',
 };
 
 export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }) {
@@ -174,7 +173,7 @@ export const TransitLayer = memo(function TransitLayer({ map }: { map: GameMap }
             <g key={`sg-${key(e)}-${t}`} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}>
               <line y1={0} y2={5} stroke="#4a2a35" strokeWidth={1} />
               <rect x={-4.5} y={5} width={9} height={7} rx={2} fill={TRANSPORT_COLOR.seilbahn} stroke="#fff" strokeWidth={1.2} />
-              <rect x={-2.8} y={6.6} width={5.6} height={2.4} rx={0.6} fill="#fdf3e0" />
+              <rect x={-2.8} y={6.6} width={5.6} height={2.4} rx={0.6} fill="#ffffff" />
             </g>
           );
         }),

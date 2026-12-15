@@ -3,16 +3,17 @@ import { geoOf, mapHash } from '../game';
 import type { GameMap } from '../game';
 import { COLORS, generateCitySvg } from './cityGenerator';
 import { cityLabels } from './cityDecor';
-import { inkHex, inkify } from './inkStyle';
 
-/** Tusche-Töne für Vektor-Teile über dem Stadtbild */
-const INK_PAPER = inkHex('#f7f2e6');
-const INK_WATER = inkHex(COLORS.water);
+/** Kartenstil „Modellstadt“: klare, natürliche Farben wie in der 3D-Stadt (kein Papier, keine Tusche) */
+const MAP_LIGHT = '#fbfaf7';
+const MAP_WATER = '#d7ecf8';
+const MAP_FRAME = '#2f3a42';
+const MAP_TEXT = '#2a3238';
 
 /** Auflösungsfaktor des vorgerenderten Hintergrunds (Kartenpixel → Bildpixel). */
 const RASTER_SCALE = 3;
 /** Bei Änderungen am Stadtbild erhöhen, damit gespeicherte Bilder ersetzt werden. */
-const CITY_VERSION = 'v5-1';
+const CITY_VERSION = 'v6-1';
 const CACHE_NAME = 'schattenjagd-stadtbild';
 
 const memo_ = new Map<string, Promise<string>>();
@@ -52,10 +53,6 @@ function renderCityImage(map: GameMap): Promise<string> {
       const ctx = canvas.getContext('2d');
       if (!ctx) return svgUrl;
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      // Stil „Tuschekarte“: Sepia auf altem Papier
-      const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      inkify(px);
-      ctx.putImageData(px, 0, 0);
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
       if (!blob) return svgUrl;
       URL.revokeObjectURL(svgUrl);
@@ -106,8 +103,8 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
           <image href={url} x={0} y={0} width={width} height={height} preserveAspectRatio="none" />
         ) : (
           <>
-            <rect width={width} height={height} fill={INK_PAPER} />
-            <text x={width / 2} y={height / 2 - 80} textAnchor="middle" fontSize={22} fill="#8a7d63" fontFamily="Georgia, serif">
+            <rect width={width} height={height} fill={COLORS.ground} />
+            <text x={width / 2} y={height / 2 - 80} textAnchor="middle" fontSize={22} fill="#6b737a" fontFamily="Georgia, serif">
               Stadtplan wird gezeichnet …
             </text>
           </>
@@ -115,12 +112,12 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
 
         {/* Kompass */}
         <g transform={`translate(${compass.x} ${compass.y})`}>
-          <circle r={26} fill="#f3ecda" stroke="#7a6a4e" strokeWidth={1.5} />
-          <circle r={20} fill="none" stroke="#b8a886" strokeWidth={0.8} />
-          <path d="M0 -22 L6 0 L0 22 L-6 0 Z" fill="#7a6a4e" />
-          <path d="M-22 0 L0 -4 L22 0 L0 4 Z" fill="#b8a886" />
-          <path d="M0 -22 L6 0 L-6 0 Z" fill="#c0392b" />
-          <text y={-30} textAnchor="middle" fontSize={11} fontWeight={700} fill="#7a6a4e" fontFamily="Georgia, serif">
+          <circle r={26} fill={MAP_LIGHT} fillOpacity={0.92} stroke={MAP_FRAME} strokeWidth={1.5} />
+          <circle r={20} fill="none" stroke="#b9c1c7" strokeWidth={0.8} />
+          <path d="M0 -22 L6 0 L0 22 L-6 0 Z" fill={MAP_FRAME} />
+          <path d="M-22 0 L0 -4 L22 0 L0 4 Z" fill="#9aa5ad" />
+          <path d="M0 -22 L6 0 L-6 0 Z" fill="#d1453b" />
+          <text y={-30} textAnchor="middle" fontSize={11} fontWeight={700} fill={MAP_FRAME} fontFamily="Georgia, serif" style={{ paintOrder: 'stroke', stroke: MAP_LIGHT, strokeWidth: 3 }}>
             N
           </text>
         </g>
@@ -131,36 +128,36 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
           fontWeight={700}
           letterSpacing={7}
           textAnchor="middle"
-          fill="#3e4a44"
+          fill={MAP_TEXT}
           fontFamily="Georgia, 'Times New Roman', serif"
           transform={title.rotate ? `rotate(${title.rotate} ${title.x} ${title.y})` : undefined}
-          style={{ paintOrder: 'stroke', stroke: INK_WATER, strokeWidth: 4 }}
+          style={{ paintOrder: 'stroke', stroke: MAP_LIGHT, strokeWidth: 5 }}
         >
           {geo.name.toUpperCase()}
         </text>
         {/* Maßstab */}
         <g transform={`translate(18 ${height - 18})`}>
-          <rect width={60} height={5} fill="#fffdf4" stroke="#5c4f38" strokeWidth={1} />
-          <rect width={30} height={5} fill="#5c4f38" />
-          <text x={0} y={-4} fontSize={8} fill="#5c4f38" fontFamily="Georgia, serif">
+          <rect width={60} height={5} fill={MAP_LIGHT} stroke={MAP_FRAME} strokeWidth={1} />
+          <rect width={30} height={5} fill={MAP_FRAME} />
+          <text x={0} y={-4} fontSize={8} fill={MAP_FRAME} fontFamily="Georgia, serif">
             0
           </text>
-          <text x={60} y={-4} fontSize={8} fill="#5c4f38" textAnchor="middle" fontFamily="Georgia, serif">
+          <text x={60} y={-4} fontSize={8} fill={MAP_FRAME} textAnchor="middle" fontFamily="Georgia, serif">
             500 m
           </text>
         </g>
       </g>
-      <rect width={width} height={height} rx={14} fill="none" stroke="#5c4f38" strokeWidth={3} />
-      <rect x={5} y={5} width={width - 10} height={height - 10} rx={10} fill="none" stroke="#5c4f38" strokeWidth={0.8} opacity={0.6} />
+      <rect width={width} height={height} rx={14} fill="none" stroke={MAP_FRAME} strokeWidth={3} />
+      <rect x={3} y={3} width={width - 6} height={height - 6} rx={11} fill="none" stroke="#ffffff" strokeWidth={1} opacity={0.55} />
     </g>
   );
 });
 
 const LABEL_STYLE = {
-  district: { fill: '#5c4428', weight: 700, spacing: 4, italic: false, halo: INK_PAPER },
-  water: { fill: '#34423d', weight: 500, spacing: 3, italic: true, halo: INK_WATER },
-  park: { fill: '#4a4426', weight: 600, spacing: 0.5, italic: true, halo: inkHex('#c4dda6') },
-  landmark: { fill: '#3f2e1c', weight: 700, spacing: 0.5, italic: false, halo: INK_PAPER },
+  district: { fill: '#3b444c', weight: 700, spacing: 4, italic: false, halo: MAP_LIGHT },
+  water: { fill: '#1d5477', weight: 500, spacing: 3, italic: true, halo: MAP_WATER },
+  park: { fill: '#2f5d22', weight: 600, spacing: 0.5, italic: true, halo: '#e6f3d6' },
+  landmark: { fill: MAP_TEXT, weight: 700, spacing: 0.5, italic: false, halo: MAP_LIGHT },
 } as const;
 
 /** Beschriftungen (Viertel, Wasser, Parks, Wahrzeichen) – über den Straßen, unter den Haltestellen. */
