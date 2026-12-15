@@ -13,6 +13,7 @@
     "map": "node scripts/generate-map.ts",
     "server": "npm run build && wrangler dev --ip 0.0.0.0 --port 8787",
     "deploy:server": "npm run build && wrangler deploy",
+    "deploy:test": "npm run build && wrangler deploy --name schattenjagd-test",
     "test:ui": "playwright test",
     "test:ui:lokal": "playwright test --project=lokal",
     "test:server": "vitest run --config scripts/vitest.server.config.ts"
