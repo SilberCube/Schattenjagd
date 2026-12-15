@@ -181,7 +181,7 @@ export function Sidebar({
           <Collapse open={!waitingFor && selected !== null}>
             <div className="ticket-choice">
               <div>
-                Nach <strong>Feld {selected}</strong> – Fahrschein lösen:
+                Nach <strong>Feld {selected}</strong>:
               </div>
               <div className="ticket-buttons">
                 {options.map((m) => (
