@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Schattenjagd – Ersatz für die Bedienschrift</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Literata:ital,wght@0,400;1,400&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@400;600&family=DM+Sans:opsz,wght@9..40,400;9..40,600&family=Inter+Tight:wght@400;600&family=Barlow+Semi+Condensed:wght@400;600&family=Space+Grotesk:wght@400;600&display=swap">
+<style>
+  /* Bleibt in jeder Probe gleich: Abril Fatface (Titel) und Literata (Text). Nur --t (Bedienung und Zahlen) wechselt. */
+  :root { --ink: #2a2018; --soft: #6e5d47; --rule: #b9a682; --paper: #eee2c6; --paper3: #fbf6ea; --blut: #9b1c1c; }
+  body { margin: 0; padding: 22px 24px; background: radial-gradient(ellipse at 50% 40%, #6b4a30, #1a110b); color: var(--ink); font-family: system-ui, sans-serif; }
+  h1.page { color: #f7f0dd; font-weight: 500; margin: 0 0 4px; font-size: 21px; }
+  p.lead { color: #eadcc0; margin: 0 0 16px; max-width: 1180px; line-height: 1.4; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--paper); border-radius: 18px; padding: 12px 16px 14px; box-shadow: 0 14px 34px #000a; }
+  .card.now { outline: 2px dashed #eadcc099; outline-offset: 3px; }
+  .tag { font: 600 12px system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--blut); }
+  .name { font: 13px system-ui, sans-serif; color: var(--soft); margin: 1px 0 8px; }
+  .name b { color: var(--ink); }
+
+  .t { font-family: var(--t); letter-spacing: var(--tls); }
+  .round { display: flex; align-items: baseline; gap: 8px; border-bottom: 1.5px solid var(--ink); padding-bottom: 5px; }
+  .round .big { font-family: 'Abril Fatface', serif; font-size: 24px; line-height: 1; }
+  .round .big .n { font-family: var(--t); font-weight: 600; font-size: 21px; letter-spacing: var(--tls); }
+  .round .clock { font-family: var(--t); font-size: 12px; color: var(--soft); letter-spacing: var(--tls); margin-left: auto; }
+  .tabs { display: flex; margin-top: 8px; border-bottom: 1.5px solid var(--ink); }
+  .tabs span { flex: 1; text-align: center; padding: 6px 4px; font-family: var(--t); font-size: 13px; letter-spacing: var(--uls); text-transform: uppercase; color: var(--soft); border: 1.5px solid transparent; border-bottom: none; border-radius: 11px 11px 0 0; margin-bottom: -1.5px; }
+  .tabs span.on { background: var(--paper3); border-color: var(--ink); color: var(--ink); }
+  .player { display: flex; align-items: center; gap: 8px; padding: 5px 6px; margin-top: 6px; border-radius: 8px; background: #fffaf0aa; box-shadow: inset 4px 0 0 var(--blut); }
+  .player .who { flex: 1; font-family: 'Literata', serif; font-size: 14px; }
+  .player .who small { font-family: var(--t); font-size: 11px; color: var(--soft); letter-spacing: var(--tls); margin-left: 6px; }
+  .tix { display: flex; gap: 3px; }
+  .tix span { min-width: 20px; text-align: center; padding: 1px 3px 1px 7px; font-family: var(--t); font-size: 13px; letter-spacing: var(--tls); border: 1px solid var(--rule); border-radius: 6px; background: linear-gradient(90deg, var(--c) 0 4px, var(--paper3) 4px); font-variant-numeric: tabular-nums; }
+  .log { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin-top: 8px; }
+  .log span { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--rule); border-radius: 11px; background: var(--paper3); font-family: var(--t); font-size: 13px; letter-spacing: var(--tls); line-height: 1.05; }
+  .log span small { font-size: 9px; color: var(--soft); }
+  .log span.used { background: color-mix(in srgb, var(--c) 30%, var(--paper3)); border-color: var(--c); }
+  .turn { margin-top: 10px; padding: 8px 10px; border-radius: 18px; background: var(--paper3); box-shadow: inset 6px 0 0 var(--ink), 0 4px 12px #0003; }
+  .turn b { font-family: 'Abril Fatface', serif; font-weight: 400; font-size: 18px; }
+  .turn i { display: block; font-family: 'Literata', serif; font-size: 13px; color: var(--soft); margin: 1px 0 6px; }
+  .tickets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ticket { padding: 6px 11px 6px 18px; border: 1.5px dashed var(--soft); border-radius: 11px; background: linear-gradient(90deg, var(--c) 0 8px, #f3e8cf 8px); font-family: var(--t); font-size: 14px; letter-spacing: var(--uls); text-transform: uppercase; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .primary { background: var(--blut); color: #f7f0dd; border-radius: 11px; padding: 8px 14px; font-family: var(--t); font-size: 15px; letter-spacing: var(--tls); }
+  .ghost { border: 1.5px solid var(--ink); border-radius: 11px; padding: 6px 11px; font-family: var(--t); font-size: 14px; letter-spacing: var(--tls); }
+  .num { font-family: var(--t); font-weight: 600; font-size: 20px; letter-spacing: var(--tls); border: 2px solid var(--ink); border-radius: 8px; padding: 0 7px; background: #fff; font-variant-numeric: tabular-nums; }
+
+  /* Kandidaten: --t Schrift für Bedienung/Zahlen, --tls normaler Abstand, --uls Abstand bei GROSSBUCHSTABEN */
+  .p0 { --t: 'IBM Plex Mono', monospace; --tls: 0; --uls: 0.1em; }
+  .p1 { --t: 'IBM Plex Mono', monospace; --tls: -0.06em; --uls: 0; }
+  .p2 { --t: 'IBM Plex Sans Condensed', sans-serif; --tls: 0; --uls: 0.05em; }
+  .p3 { --t: 'DM Sans', sans-serif; --tls: 0; --uls: 0.04em; }
+  .p4 { --t: 'Inter Tight', sans-serif; --tls: 0; --uls: 0.04em; }
+  .p5 { --t: 'Barlow Semi Condensed', sans-serif; --tls: 0; --uls: 0.05em; }
+  .p6 { --t: 'Space Grotesk', sans-serif; --tls: 0; --uls: 0.04em; }
+</style>
+</head>
+<body>
+<h1 class="page">Bedienschrift: Ersatz für IBM Plex Mono</h1>
+<p class="lead">Titel bleiben Abril Fatface, Text bleibt Literata. Jede Probe tauscht nur die Schrift für Knöpfe, Reiter, Tickets, Felder und Zahlen. Alle mit normalem Zeichenabstand und kostenlos (Open Font License), sie würden mit dem Spiel ausgeliefert, also auch offline. Oben links zum Vergleich der jetzige Stand.</p>
+<div class="grid" id="grid"></div>
+<template id="probe">
+  <div class="round"><span class="big">Runde <span class="n">11</span> von <span class="n">22</span></span><span class="clock">13:10 Uhr</span></div>
+  <div class="tabs"><span class="on">Spieler</span><span>Fahrtenbuch</span></div>
+  <div class="player"><span class="who">Detektiv 1<small>Feld 102</small></span><span class="tix"><span style="--c:#3f7a3a">12</span><span style="--c:#d9822b">9</span><span style="--c:#2e5e9b">4</span></span></div>
+  <div class="log"><span class="used" style="--c:#3f7a3a">57<small>R1</small></span><span class="used" style="--c:#d9822b">118<small>R2</small></span><span class="used" style="--c:#2a2018">?<small>R3</small></span><span class="used" style="--c:#2e5e9b">74<small>R4</small></span><span>&nbsp;<small>R5</small></span><span>&nbsp;<small>R6</small></span><span>&nbsp;<small>R7</small></span><span>&nbsp;<small>R8</small></span></div>
+  <div class="turn"><b>Schatten ist am Zug</b><i>Tippe auf ein leuchtendes Feld.</i>
+    <div class="tickets"><span class="ticket" style="--c:#3f7a3a">Rad</span><span class="ticket" style="--c:#d9822b">Tram</span><span class="ticket" style="--c:#2e5e9b">Metro</span><span class="ticket" style="--c:#2a2018">Doppelzug</span></div></div>
+  <div class="row"><span class="primary">Spiel starten</span><span class="ghost">Partie beenden</span><span class="num">117</span></div>
+</template>
+<script>
+  const probes = [
+    ['p0 now', 'Jetzt', '<b>IBM Plex Mono</b>, wie im Spiel'],
+    ['p1', '1 · Plex Mono, enger', '<b>IBM Plex Mono</b> mit engerem Zeichenabstand'],
+    ['p2', '2 · Schmal und sachlich', '<b>IBM Plex Sans Condensed</b>'],
+    ['p3', '3 · Rund und freundlich', '<b>DM Sans</b>'],
+    ['p4', '4 · Klar und kompakt', '<b>Inter Tight</b>'],
+    ['p5', '5 · Schmal, Schild-Charakter', '<b>Barlow Semi Condensed</b>'],
+    ['p6', '6 · Eigenwillig, technisch', '<b>Space Grotesk</b>'],
+  ];
+  const tpl = document.getElementById('probe').innerHTML;
+  document.getElementById('grid').innerHTML = probes
+    .map(([cls, tag, name]) => `<div class="card ${cls}"><div class="tag">${tag}</div><div class="name">${name}</div>${tpl}</div>`)
+    .join('');
+</script>
+</body>
+</html>
