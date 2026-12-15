@@ -1336,3 +1336,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 .seal-img { inset: 0; width: 100%; height: 100%; }
 .akte-head .round-of { font-family: var(--f-head); font-weight: 600; font-size: 15px; color: var(--ink-soft); line-height: 1.2; }
 .akte-head .round-of { white-space: nowrap; }
+
+/* Werkzeugknöpfe links bis fast an den unteren Rand (die Zugkarte steht mittig, kollidiert nicht) */
+@media (orientation: landscape) and (min-width: 900px) {
+  .game .zoom-controls { bottom: 14px; }
+}
+/* Zugeklappte Akte: Menüknopf unten über „Beenden“, Menü klappt direkt daneben auf */
+.sidebar.akte.closed .strip-menu { margin-top: auto; }
+.sidebar.akte.closed .strip-quit { margin-top: 0; }
+.strip-menu .akte-menu { top: auto; bottom: 0; right: calc(100% + 14px); transform: none; }
+@media (orientation: portrait), (max-width: 760px) {
+  .sidebar.akte.closed .strip-menu { margin: 0 0 0 auto; }
+  .strip-menu .akte-menu { right: 0; bottom: 48px; }
+}

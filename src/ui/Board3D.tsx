@@ -180,7 +180,7 @@ export default function Board3D(props: Board3DProps) {
           aria-label="Draufsicht"
           title={top ? 'Zurück zur 3D-Ansicht' : 'Draufsicht (von oben wie der Stadtplan)'}
         >
-          <Icon d={top ? 'M3 15 L10 11 L17 15 L10 19 Z M3 9 L10 5 L17 9 L10 13 Z' : 'M3 3 H17 V17 H3 Z M3 7.7 H17 M3 12.3 H17 M7.7 3 V17 M12.3 3 V17 M5 5 h0.6 M14.4 14.4 h0.6'} />
+          <Icon d={top ? 'M10 2 L17.5 6 V14 L10 18 L2.5 14 V6 Z M2.5 6 L10 10 L17.5 6 M10 10 V18 M6.2 8 V12.4 M13.8 8 V12.4' : 'M3 3 H17 V17 H3 Z M3 7.7 H17 M3 12.3 H17 M7.7 3 V17 M12.3 3 V17 M5 5 h0.6 M14.4 14.4 h0.6'} />
         </button>
         <button
           className={mini ? 'on' : undefined}
