@@ -13,7 +13,7 @@ const MAP_TEXT = '#2a3238';
 /** Auflösungsfaktor des vorgerenderten Hintergrunds (Kartenpixel → Bildpixel). */
 const RASTER_SCALE = 3;
 /** Bei Änderungen am Stadtbild erhöhen, damit gespeicherte Bilder ersetzt werden. */
-const CITY_VERSION = 'v6-1';
+const CITY_VERSION = 'v6-2';
 const CACHE_NAME = 'schattenjagd-stadtbild';
 
 const memo_ = new Map<string, Promise<string>>();
@@ -154,7 +154,7 @@ export const CityLayer = memo(function CityLayer({ map }: { map: GameMap }) {
 });
 
 const LABEL_STYLE = {
-  district: { fill: '#3b444c', weight: 700, spacing: 4, italic: false, halo: MAP_LIGHT },
+  district: { fill: '#34404a', weight: 700, spacing: 4, italic: false, halo: MAP_LIGHT },
   water: { fill: '#1d5477', weight: 500, spacing: 3, italic: true, halo: MAP_WATER },
   park: { fill: '#2f5d22', weight: 600, spacing: 0.5, italic: true, halo: '#e6f3d6' },
   landmark: { fill: MAP_TEXT, weight: 700, spacing: 0.5, italic: false, halo: MAP_LIGHT },
@@ -179,7 +179,7 @@ export const CityLabels = memo(function CityLabels({ map }: { map: GameMap }) {
             fontStyle={s.italic ? 'italic' : undefined}
             fontWeight={s.weight}
             letterSpacing={s.spacing}
-            opacity={l.kind === 'district' ? 0.85 : 1}
+            opacity={l.kind === 'district' ? 0.92 : 1}
             style={{ paintOrder: 'stroke', stroke: s.halo, strokeWidth: l.size > 10 ? 4 : 3, strokeLinejoin: 'round' }}
           >
             {l.text}

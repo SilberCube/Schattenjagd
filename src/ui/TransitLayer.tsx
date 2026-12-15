@@ -56,7 +56,7 @@ function bridgePiers(map: GameMap): { cut: string[]; caps: string[] } {
  */
 /** Straßen in klaren, hellen Tönen wie in der Modellstadt; Linien farbig. */
 const INK = {
-  casing: '#b3aea4',
+  casing: '#a19b90',
   road: '#fdfcf9',
   bridgeEdge: '#7f7a72',
   bridge: '#dcd7ce',

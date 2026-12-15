@@ -20,6 +20,8 @@ export interface SceneryCtx {
   width: number;
   height: number;
   rng: () => number;
+  /** Stadtplan (nicht 3D-Boden): Kartenlook „Modellstadt“ statt Topo-Stil */
+  plan?: boolean;
 }
 
 export interface Tall {
@@ -294,7 +296,7 @@ export const FELSENBURG_SCENERY: Scenery = {
     return [`<image href="${url}" x="0" y="0" width="${g.cols * CELL}" height="${g.rows * CELL}" preserveAspectRatio="none"/>`];
   },
   // Hangschatten (Licht von Nordwest), Höhenlinien und Schraffen an steilen Hängen
-  relief: ({ width, height, rng }) => {
+  relief: ({ width, height, rng, plan }) => {
     const g = heightGrid(width, height);
     const out: string[] = [];
     const alt = (40 * Math.PI) / 180;
@@ -306,14 +308,20 @@ export const FELSENBURG_SCENERY: Scenery = {
         const n = Math.hypot(sx, sy, 1);
         const lit = (-sx * L[0] - sy * L[1] + L[2]) / n - L[2];
         const k = (j * g.cols + i) * 4;
-        if (lit < 0) px.set([62, 44, 26, Math.round(Math.min(0.42, -lit * 1.0) * 255)], k);
-        else px.set([255, 251, 236, Math.round(Math.min(0.4, lit * 1.1) * 255)], k);
+        // Stadtplan: kühler Schatten und weiches Sonnenlicht wie in der Modellstadt
+        if (lit < 0) px.set(plan ? [38, 52, 66, Math.round(Math.min(0.34, -lit * 0.9) * 255)] : [62, 44, 26, Math.round(Math.min(0.42, -lit * 1.0) * 255)], k);
+        else px.set(plan ? [255, 247, 220, Math.round(Math.min(0.32, lit * 1.0) * 255)] : [255, 251, 236, Math.round(Math.min(0.4, lit * 1.1) * 255)], k);
       }
     }
     out.push(`<image href="${pngDataUrl(g.cols, g.rows, px)}" x="0" y="0" width="${g.cols * CELL}" height="${g.rows * CELL}" preserveAspectRatio="none"/>`);
     // Höhenlinien alle 0,05, jede fünfte kräftiger
     for (let k = 1; k < 20; k++) {
       const major = k % 5 === 0;
+      if (plan) {
+        // nur die Hauptlinien, zart – die Hangschattierung trägt das Gelände
+        if (major) out.push(`<path d="${contourPath(g, k * 0.05)}" fill="none" stroke="#6f7f63" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>`);
+        continue;
+      }
       out.push(`<path d="${contourPath(g, k * 0.05)}" fill="none" stroke="#86693f" stroke-width="${major ? 1.3 : 0.7}" opacity="${major ? 0.6 : 0.4}" stroke-linecap="round"/>`);
     }
     // Schraffen: kurze Striche bergab, wo es steil wird
@@ -329,7 +337,8 @@ export const FELSENBURG_SCENERY: Scenery = {
         hatch += `M${f(p[0])} ${f(p[1])}l${f((-sx / s) * len)} ${f((-sy / s) * len)}`;
       }
     }
-    out.push(`<path d="${hatch}" fill="none" stroke="#5f4a30" stroke-width="0.8" opacity="0.5" stroke-linecap="round"/>`);
+    // Schraffen nur im 3D-Boden (im Stadtplan wirkten sie wie eine alte Karte; Zufall läuft gleich)
+    if (!plan) out.push(`<path d="${hatch}" fill="none" stroke="#5f4a30" stroke-width="0.8" opacity="0.5" stroke-linecap="round"/>`);
     return out;
   },
   water: ({ width, height, rng }) => {

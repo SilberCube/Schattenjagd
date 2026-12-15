@@ -453,7 +453,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
 
   // ---------- Ausgabe ----------
   const scenery = geo.id === 'nebelinsel' ? NEBELINSEL_SCENERY : geo.id === 'felsenburg' ? FELSENBURG_SCENERY : null;
-  const sctx = { width, height, rng };
+  const sctx = { width, height, rng, plan: !opts.ground };
   const out: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
     rect(0, 0, width, height, COLORS.ground),
