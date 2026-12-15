@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lateness } from './city3d';
+import { lateness } from './windows3d';
 
 describe('lateness (Fenster gehen nachts nach und nach aus)', () => {
   it('tagsüber und abends brennt alles, tief in der Nacht nur noch ein Viertel', () => {
