@@ -88,10 +88,10 @@ export function assignLooks(map: GameMap, boxes: CityBox[]): (i: number) => bool
   boxes.forEach((b, i) => {
     if (b.look || b.roof.kind !== 'flat' || PLASTER_WALLS.has(b.roof.wall) || BRICK_WALLS.has(b.roof.wall)) return;
     // Universitätsviertel: die flachen Häuser nahe der Mitte werden Studentenwohnheime im Neubaustil
-    // (Brüstungsfelder, Balkonreihen, ein Geschoss höher) – nach außen hin seltener, keine harte Grenze
+    // (Brüstungsfelder, Balkonreihen, vier Geschosse) – nach außen hin seltener, keine harte Grenze
     const dorm = uni ? Math.max(0, 1 - Math.hypot(b.cx - uni.cx, b.cy - uni.cy) / 130) * 0.9 : 0;
     if (hash(i + 97) < dorm) {
-      b.H = Math.max(b.H, 15.5 / HOUSE_SCALE);
+      b.H = Math.max(b.H, 20.5 / HOUSE_SCALE);
       b.look = 'neubau';
       return;
     }

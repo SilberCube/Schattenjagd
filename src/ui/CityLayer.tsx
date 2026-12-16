@@ -13,7 +13,7 @@ const MAP_TEXT = '#2a3238';
 /** Auflösungsfaktor des vorgerenderten Hintergrunds (Kartenpixel → Bildpixel). */
 const RASTER_SCALE = 3;
 /** Bei Änderungen am Stadtbild erhöhen, damit gespeicherte Bilder ersetzt werden. */
-const CITY_VERSION = 'v6-2';
+const CITY_VERSION = 'v6-3';
 const CACHE_NAME = 'schattenjagd-stadtbild';
 
 const memo_ = new Map<string, Promise<string>>();
