@@ -152,3 +152,26 @@ export function plazaLife(map: GameMap, boxes: CityBox[], stallRects: Rect[], fo
   }
   return { people, birds };
 }
+
+/** Wartende an den Tram-Häuschen: ein bis drei Leute auf dem Gehweg davor, meist zum Gleis gewandt (Modellstadt und Stadtplan) */
+export function shelterWaiting(shelters: { x: number; y: number; rot: number }[]): { x: number; y: number; yaw: number }[] {
+  const people: { x: number; y: number; yaw: number }[] = [];
+  for (const sp of shelters) {
+    const fx = Math.sin(sp.rot);
+    const fy = Math.cos(sp.rot);
+    const n = 1 + Math.floor(hash(sp.x, sp.y, 31) * 3);
+    for (let k = 0; k < n; k++) {
+      const along = (hash(sp.x, sp.y, 33 + k) - 0.5) * 7;
+      const out = 3.2 + hash(sp.x, sp.y, 37 + k) * 0.9;
+      const x = sp.x + fx * out + fy * along;
+      const y = sp.y + fy * out - fx * along;
+      if (people.some((p) => Math.hypot(p.x - x, p.y - y) < 1.6)) continue;
+      // Blick zum Gleis, etwas gedreht; manche schauen die Straße entlang (kommt die Tram?)
+      const look = hash(sp.x, sp.y, 41 + k) < 0.3 ? Math.atan2(fx, fy) + (along > 0 ? 1 : -1) * Math.PI / 2 : Math.atan2(fx, fy);
+      const dx = Math.sin(look);
+      const dy = Math.cos(look);
+      people.push({ x, y, yaw: Math.atan2(-dy, dx) + (hash(sp.x, sp.y, 43 + k) - 0.5) * 0.7 });
+    }
+  }
+  return people;
+}

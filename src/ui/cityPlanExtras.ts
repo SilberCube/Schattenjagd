@@ -9,7 +9,7 @@ import { gardenFurniture, vegetableBeds } from './gardenSpots';
 import { buoys, coastJetties, lakeBenches, lakeBoathouses, lakeJetties, streamFootbridges } from './shoreSpots';
 import { benches, containers, garages, graves, marketCafes, quayside, stalls, type Rect, type Spot } from './propSpots';
 import { bikeRacks, catenary, metroEntrances, studentBikeRacks, studentCafes, tramShelters, uniBikeRacks } from './streetSpots';
-import { grazing, grazingClears } from './lifeSpots';
+import { grazing, grazingClears, plazaLife, shelterWaiting } from './lifeSpots';
 import { avenueTrees } from './avenues3d';
 import { placeFurniture, type Piece } from './furnitureSpots';
 import { yardPlan, type Stain, type YardQuad } from './industrySpots';
@@ -123,6 +123,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
   // Straßenlaternen wie lamps3d.ts: am Straßenrand, um die Musikpavillons und an den Brückenenden
   for (const [x, y] of [...streetLampXY(map), ...pavilionLamps(map), ...bridgeLampXY(map)]) out.push(lampSvg(x, y));
   out.push(...klammExtras(map));
+  out.push(...scene.people.map(personSvg), ...scene.birds.map(pigeonSvg));
   return { items: out, hide: scene.hide, hideTouch: scene.hideTouch, restyle: scene.restyle };
 }
 
@@ -132,7 +133,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
  * hide: Flächen, in denen die Modellstadt Häuser wegräumt (Mitte darin: Marktstände, Cafés); hideTouch: schon
  * eine berührte Ecke genügt (Metro-Abgänge, Wartehäuschen, Parkbrunnen – treeClears in props3d.ts).
  */
-function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[]; yards: ReturnType<typeof yardPlan>; restyle: Map<CityBox, string>; walls: WallPt[][] } {
+function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect[]; hideTouch: Rect[]; cows: ReturnType<typeof grazing>; avenue: CityTree[]; furniture: Piece[]; yards: ReturnType<typeof yardPlan>; restyle: Map<CityBox, string>; walls: WallPt[][]; people: { x: number; y: number; yaw: number }[]; birds: { x: number; y: number; yaw: number }[] } {
   const geo = geoOf(map);
   const marks = placesFor(map).flatMap((p) => (p.clear ? [p.clear] : []));
   const free = (x: number, y: number) => !marks.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
@@ -192,6 +193,9 @@ function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect
     spots.push(...cafe.spots);
     clears.push(...cafe.clears);
   }
+  // Platzleben (Gruppen, Tauben) und Wartende an den Tram-Häuschen wie props3d.ts
+  const plaza = plazaLife(map, boxes, clears, fountains);
+  const people = [...plaza.people, ...shelterWaiting(shelters.spots)];
   const touch: Rect[] = [...metro.clears, ...shelters.clears, ...parkFountains(map).map((w): Rect => [w.x - 9, w.y - 9, w.x + 9, w.y + 9])];
   const herd = grazing(map, trees, boxes);
   // Weiter wie city3d.ts nach buildProps: Häuser und Pflanzen räumen, dann Alleebäume und Straßenmöbel
@@ -224,7 +228,7 @@ function modelSpots(map: GameMap, parts: CityParts): { spots: Spot[]; hide: Rect
     const svg = houseOverlay(b, i, oldTown);
     if (svg) restyle.set(b, svg);
   });
-  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture, yards, restyle, walls: wallRuns(map, hf, boxes) };
+  return { spots, hide: propClears, hideTouch: touch, cows: herd, avenue, furniture, yards, restyle, walls: wallRuns(map, hf, boxes), people, birds: plaza.birds };
 }
 
 /**
@@ -641,4 +645,23 @@ function klammExtras(map: GameMap): { y: number; svg: string }[] {
     });
   }
   return out;
+}
+
+/** Passant von oben: Schatten, Mantel in Kleiderfarbe, Kopf (Farbe aus der Lage, Blick wie yaw) */
+const COATS = ['#3f5a7a', '#7a3f3f', '#5d6b4a', '#8a7350', '#4a4a52', '#a0603a', '#2f6f6a'];
+function personSvg(p: { x: number; y: number; yaw: number }): { y: number; svg: string } {
+  const f = (n: number) => n.toFixed(1);
+  const h = Math.sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453;
+  const coat = COATS[Math.floor((h - Math.floor(h)) * COATS.length)];
+  return {
+    y: p.y,
+    svg:
+      `<ellipse cx="${f(p.x + 0.6)}" cy="${f(p.y + 0.5)}" rx="0.9" ry="0.5" fill="rgba(40,35,25,0.25)"/>` +
+      `<rect x="${f(p.x - 0.55)}" y="${f(p.y - 2)}" width="1.1" height="2" rx="0.45" fill="${coat}"/>` +
+      `<circle cx="${f(p.x)}" cy="${f(p.y - 2.3)}" r="0.5" fill="#e3c4a3"/>`,
+  };
+}
+function pigeonSvg(b: { x: number; y: number; yaw: number }): { y: number; svg: string } {
+  const f = (n: number) => n.toFixed(1);
+  return { y: b.y, svg: `<ellipse cx="${f(b.x)}" cy="${f(b.y)}" rx="0.55" ry="0.32" transform="rotate(${f((-b.yaw * 180) / Math.PI)} ${f(b.x)} ${f(b.y)})" fill="#8d9096"/>` };
 }

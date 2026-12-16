@@ -12,7 +12,7 @@ import type { GameMap } from '../game';
 import type { CityBox, CityLawn, CityTree } from './cityGenerator';
 import { STALLS, benches, cliffs, containers, graves, hash, garages, marketCafes, moorWalk, quayside, stalls, type Spot } from './propSpots';
 import { bikeRacks, catenary, metroEntrances, studentBikeRacks, studentCafes, tramShelters, uniBikeRacks } from './streetSpots';
-import { grazing, grazingClears, plazaLife } from './lifeSpots';
+import { grazing, grazingClears, plazaLife, shelterWaiting } from './lifeSpots';
 
 
 
@@ -319,24 +319,7 @@ export async function buildProps(map: GameMap, trees: CityTree[], hf: HeightFn, 
   }
   // Wartende an den Tram-Häuschen: ein bis drei Leute auf dem Gehweg davor, meist zum Gleis gewandt
   if (byKind.has('wartehaeuschen')) {
-    const people: { x: number; y: number; yaw: number }[] = [];
-    for (const sp of shelters.spots) {
-      const fx = Math.sin(sp.rot);
-      const fy = Math.cos(sp.rot);
-      const n = 1 + Math.floor(hash(sp.x, sp.y, 31) * 3);
-      for (let k = 0; k < n; k++) {
-        const along = (hash(sp.x, sp.y, 33 + k) - 0.5) * 7;
-        const out = 3.2 + hash(sp.x, sp.y, 37 + k) * 0.9;
-        const x = sp.x + fx * out + fy * along;
-        const y = sp.y + fy * out - fx * along;
-        if (people.some((p) => Math.hypot(p.x - x, p.y - y) < 1.6)) continue;
-        // Blick zum Gleis, etwas gedreht; manche schauen die Straße entlang (kommt die Tram?)
-        const look = hash(sp.x, sp.y, 41 + k) < 0.3 ? Math.atan2(fx, fy) + (along > 0 ? 1 : -1) * Math.PI / 2 : Math.atan2(fx, fy);
-        const dx = Math.sin(look);
-        const dy = Math.cos(look);
-        people.push({ x, y, yaw: Math.atan2(-dy, dx) + (hash(sp.x, sp.y, 43 + k) - 0.5) * 0.7 });
-      }
-    }
+    const people = shelterWaiting(shelters.spots);
     if (people.length) {
       const geo = personGeometry();
       geo.setAttribute('aWalk', new THREE.InstancedBufferAttribute(new Float32Array(people.length * 2), 2));
