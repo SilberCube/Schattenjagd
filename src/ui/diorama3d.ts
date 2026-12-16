@@ -80,14 +80,23 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
   // Randhöhen vorab: die Oberkante des Holzsockels ist eine waagrechte Linie unter dem tiefsten Randpunkt
   const tops = sides.map((s) => {
     const n = Math.ceil(s.len / STEP);
-    const arr: { top: number; wet: boolean }[] = [];
+    const arr: { top: number; wet: boolean; h: number; mask?: boolean }[] = [];
     for (let i = 0; i <= n; i++) {
       const t = Math.min(s.len, i * STEP);
       const x = s.x0 + s.dx * t;
       const y = s.y0 + s.dy * t;
       // den Rand minimal nach innen abtasten (genau auf der Kante liegt manchmal Küste)
       const wet = isWater(x - s.nx * 1.5, y - s.nz * 1.5);
-      arr.push({ top: wet ? 0 : hf(x, y), wet });
+      // Wasser liegt auf Meereshöhe, in Schluchten aber hoch oben auf dem Gelände (Klamm) – dort den Schnitt
+      // an der Geländehöhe ansetzen, sonst klafft ein Loch zwischen Schnitt und Gelände
+      // an steilen Hängen das Höchste der Umgebung nehmen: zwischen zwei Stützstellen darf keine Lücke
+      // zum Gelände klaffen (lieber steht der Schnitt einen Hauch über)
+      let h = hf(x, y);
+      for (const d of [-STEP / 2, -STEP / 4, STEP / 4, STEP / 2]) {
+        const tt = Math.max(0, Math.min(s.len, t + d));
+        h = Math.max(h, hf(s.x0 + s.dx * tt, s.y0 + s.dy * tt));
+      }
+      arr.push({ top: wet && h < 0.5 ? 0 : h, wet, h, mask: wet && h >= 0.5 });
     }
     return arr;
   });
@@ -124,7 +133,7 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
         );
       }
       // bis zur Sockelkante auffüllen (gleiche Reihenzahl je Spalte, sonst passen die Bänder nicht)
-      if (wet) rows.push({ y: woodTop + 1, color: MUD }, { y: woodTop + 0.5, color: CLAY });
+      if (wet) rows.push({ y: rows[rows.length - 1].y - 0.8, color: CLAY }, { y: rows[rows.length - 1].y - 1.6, color: CLAY });
       // Fels in Bänken fester Dicke bis zum Sockel: an flachen Stellen fallen sie auf die Sockelkante zusammen,
       // unter Bergen zeigt der Schnitt einen angeschnittenen Fels; Bänke fallen sanft ein (langsame Welle)
       let yb = rows[rows.length - 1].y - 0.6;
@@ -229,6 +238,24 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
   mesh.name = 'diorama';
   // keine Schatten empfangen: auf der senkrechten Fläche gäbe das streifige Schattenakne
   mesh.receiveShadow = false;
+  // für Prüfungen (shot.mjs --eval): Randhöhen je Seite und Sockelkante
+  // größte Abweichung zwischen Schnittoberkante und Gelände zwischen den Stützstellen (Lücken-Prüfung)
+  let gap = 0;
+  let gapAt = '';
+  for (const [si, s] of sides.entries()) {
+    for (let i = 0; i < tops[si].length - 1; i++) {
+      for (let k = 1; k < 4; k++) {
+        const t = Math.min(s.len, (i + k / 4) * STEP);
+        const e = tops[si][i].top + (tops[si][i + 1].top - tops[si][i].top) * (k / 4);
+        const d = hf(s.x0 + s.dx * t, s.y0 + s.dy * t) - e;
+        if (!tops[si][i].wet && d > gap) {
+          gap = d;
+          gapAt = si + ':' + Math.round(t);
+        }
+      }
+    }
+  }
+  mesh.userData = { gap: gap.toFixed(1) + ' @' + gapAt, woodTop, dryWet: tops.map((a) => a.map((p, i) => (p.mask ? i : -1)).filter((i) => i >= 0).join(' ')) };
   const plaque = buildPlaque(map.name, W, woodTop);
   if (plaque) {
     plaque.position.x = W / 2;
