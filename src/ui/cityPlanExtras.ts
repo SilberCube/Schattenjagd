@@ -20,6 +20,9 @@ import type { CityBox } from './cityTypes';
 import { boxTouches } from './propSpots';
 import type { CityTree } from './cityTypes';
 import { heightOf } from './terrain3d';
+import { cascadeHash, cascadePlan } from './cascadeSpots';
+import { cliffs } from './propSpots';
+import { STREAM_HALF } from '../game/city/felsenburg';
 import { COLORS, type CityParts } from './cityTypes';
 
 
@@ -119,6 +122,7 @@ export function planExtras(map: GameMap, parts?: CityParts): { items: { y: numbe
   out.push(...scene.avenue.map(avenueTreeSvg), ...scene.furniture.map(furnitureSvg), ...yardSvg(scene.yards.quads, scene.yards.stains));
   // Straßenlaternen wie lamps3d.ts: am Straßenrand, um die Musikpavillons und an den Brückenenden
   for (const [x, y] of [...streetLampXY(map), ...pavilionLamps(map), ...bridgeLampXY(map)]) out.push(lampSvg(x, y));
+  out.push(...klammExtras(map));
   return { items: out, hide: scene.hide, hideTouch: scene.hideTouch, restyle: scene.restyle };
 }
 
@@ -581,4 +585,60 @@ function dryWallSvg(run: WallPt[]): { y: number; svg: string } {
       `<path d="${d}" fill="none" stroke="#9c9484" stroke-width="1.3" stroke-linejoin="round"/>` +
       `<path d="${d}" fill="none" stroke="#6f685c" stroke-width="1.3" stroke-dasharray="0.2 1.1"/>`,
   };
+}
+
+/**
+ * Klamm wie in der Modellstadt: Felswände laufen über die Enden der Felszone hinaus, solange die
+ * Geländestufe hoch genug ist (cliffs in propSpots.ts), und der Wildbach der Felsenburg hat Kaskaden
+ * mit Gischt und Felsblöcken (cascadeSpots.ts).
+ */
+function klammExtras(map: GameMap): { y: number; svg: string }[] {
+  const f = (n: number) => n.toFixed(1);
+  const geo = geoOf(map);
+  const hf = heightOf(map);
+  const out: { y: number; svg: string }[] = [];
+  for (const z of geo.zones) {
+    if (z.kind !== 'fels' || z.shape.type !== 'poly') continue;
+    const [a, b] = z.shape.points;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const dx = (b[0] - a[0]) / len;
+    const dy = (b[1] - a[1]) / len;
+    for (const s of cliffs(z, hf, map)) {
+      const t = (s.x - a[0]) * dx + (s.y - a[1]) * dy;
+      if (t > 2 && t < len - 2) continue; // im Zonenbereich zeichnet drawZone die Wand schon
+      const deg = f((Math.atan2(dy, dx) * 180) / Math.PI);
+      const H = Math.min(13, 5 + (s.size?.[1] ?? 8) * 0.25);
+      const k = cascadeHash(s.x, s.y, 3);
+      out.push({
+        y: s.y,
+        svg:
+          `<g transform="translate(${f(s.x)} ${f(s.y)}) rotate(${deg})">` +
+          `<rect x="-4.6" y="0" width="9.2" height="${f(H)}" fill="#b3a991" stroke="#7d7461" stroke-width="0.6"/>` +
+          `<path d="M${f(-2.4 + k)} 1 l${f(k - 0.5)} ${f(H - 2)} M${f(1.6 - k)} 1 l${f(0.5 - k)} ${f(H - 3)}" stroke="#625a4b" stroke-width="1.1"/>` +
+          `<path d="M-4.6 0 H4.6" stroke="#5f584a" stroke-width="2" stroke-linecap="round"/></g>`,
+      });
+    }
+  }
+  if (geo.id !== 'felsenburg') return out;
+  const plan = cascadePlan(hf);
+  if (!plan) return out;
+  const { pts, i0, i1, steps, rocks } = plan;
+  // Gischtband längs des steilen Bachstücks, an den Stufen breite weiße Schaumkanten
+  const band = pts.slice(Math.max(0, i0 - 8), Math.min(pts.length, i1 + 9));
+  let svg = `<polyline points="${band.map((p) => `${f(p.x)},${f(p.y)}`).join(' ')}" fill="none" stroke="rgba(244,248,248,0.55)" stroke-width="${f(STREAM_HALF * 0.9)}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3"/>`;
+  for (const s of steps) {
+    const p = pts.reduce((best, q) => (Math.abs(q.s - s) < Math.abs(best.s - s) ? q : best), pts[0]);
+    const w = STREAM_HALF * 0.9;
+    svg += `<path d="M${f(p.x + p.dy * w)} ${f(p.y - p.dx * w)} L${f(p.x - p.dy * w)} ${f(p.y + p.dx * w)}" stroke="#f6fafa" stroke-width="3.2" stroke-linecap="round" opacity="0.9"/>`;
+    svg += `<path d="M${f(p.x + p.dy * w * 0.7 + p.dx * 2.6)} ${f(p.y - p.dx * w * 0.7 + p.dy * 2.6)} L${f(p.x - p.dy * w * 0.7 + p.dx * 2.6)} ${f(p.y + p.dx * w * 0.7 + p.dy * 2.6)}" stroke="#ffffff" stroke-width="1.4" stroke-dasharray="1.4 1.2" opacity="0.8"/>`;
+  }
+  out.push({ y: -1e6, svg });
+  const cols = ['#7d776c', '#6f6a61', '#8a857a', '#6e7462'];
+  for (const r of rocks) {
+    out.push({
+      y: r.y,
+      svg: `<ellipse cx="${f(r.x)}" cy="${f(r.y)}" rx="${f(r.r * 0.85)}" ry="${f(r.r * 0.6)}" transform="rotate(${f((r.rot * 180) / Math.PI)} ${f(r.x)} ${f(r.y)})" fill="${cols[Math.floor(cascadeHash(r.x, r.y, 41) * 4)]}" stroke="#6a655c" stroke-width="0.3"/>`,
+    });
+  }
+  return out;
 }
