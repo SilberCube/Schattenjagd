@@ -524,13 +524,31 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
     });
   }
 
-  // Bahnstrecken mit Brücke
-  for (const r of geo.railways) {
+  // Bahnstrecken mit Brücke. Im 3D-Boden nur an Land: über dem Fluss steht dort eine echte Klappbrücke (drawbridges3d)
+  const railways: Pt[][] = !opts.ground
+    ? geo.railways
+    : geo.railways.flatMap((r) => {
+        const runs: Pt[][] = [];
+        let cur: Pt[] = [];
+        for (let k = 0; k < r.length - 1; k++) {
+          const n = Math.ceil(Math.hypot(r[k + 1][0] - r[k][0], r[k + 1][1] - r[k][1]) / 2);
+          for (let s = 0; s <= n; s++) {
+            const p: Pt = [r[k][0] + ((r[k + 1][0] - r[k][0]) * s) / n, r[k][1] + ((r[k + 1][1] - r[k][1]) * s) / n];
+            if (geo.inRiver(p, 2)) {
+              if (cur.length > 1) runs.push(cur);
+              cur = [];
+            } else cur.push(p);
+          }
+        }
+        if (cur.length > 1) runs.push(cur);
+        return runs;
+      });
+  for (const r of railways) {
     const d = path(r);
     out.push(`<path d="${d}" fill="none" stroke="#cfcac0" stroke-width="15"/>`);
     out.push(`<path d="${d}" fill="none" stroke="#b9b3a6" stroke-width="15" stroke-dasharray="1 5" opacity="0.6"/>`);
   }
-  if (geo.railways.length) {
+  if (geo.railways.length && !opts.ground) {
     const bx = 1014;
     const by = riverCenterY(bx);
     const bh = riverHalfWidth(bx) + 6;
@@ -538,7 +556,7 @@ export function generateCitySvg(map: GameMap, seed = 20261128, opts: CityOptions
     out.push(rect(bx - 8, by - bh, 16, 2 * bh, '#b8ae98'));
     for (let y = by - bh + 3; y < by + bh; y += 6) out.push(`<line x1="${bx - 8}" y1="${f(y)}" x2="${bx + 8}" y2="${f(y)}" stroke="#8f8573" stroke-width="0.8"/>`);
   }
-  for (const r of geo.railways) {
+  for (const r of railways) {
     const d = path(r);
     out.push(`<path d="${d}" fill="none" stroke="#5f5a54" stroke-width="7" stroke-dasharray="1 2.6"/>`);
     out.push(`<path d="${d}" fill="none" stroke="#5f5a54" stroke-width="1.2" transform="translate(-2.2 0)"/>`);

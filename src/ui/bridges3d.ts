@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { GameMap } from '../game';
 import { inkHex } from './inkStyle';
 import { bridgeRuns, SPAN } from './bridgeRuns';
+import { drawbridges } from './drawbridgeSpots';
 export { bridgeLampXY } from './bridgeRuns';
 import { isFlat } from './terrain3d';
 import type { HeightFn } from './terrain3d';
@@ -68,6 +69,12 @@ export function buildBridges(map: GameMap, hf: HeightFn): THREE.Object3D | null 
     // Wasser- bzw. Bodenhöhe unter der Brücke (Fluss am Berg liegt höher)
     const ground = (x: number, z: number) => hf(x, z);
     const deckY = (q: { x: number; y: number }) => hf(q.x, q.y) + lift;
+    // Klappbrücke in diesem Brückenstück: dort keine Stirnwand, kein Bogen, kein Pfeiler (drawbridges3d baut Klappen und Klappenpfeiler)
+    const db = drawbridges(map).find(
+      (d) => d.kind === 'strasse' && Array.from({ length: 41 }, (_, i) => r.frame(i / 40)).some((q) => Math.hypot(q.x - d.x, q.y - d.y) < 2),
+    );
+    const along = (q: { x: number; y: number }) => (db ? (q.x - db.x) * db.tx + (q.y - db.y) * db.ty : 1e9);
+    const inGap = (q: { x: number; y: number }, pad = 0) => !!db && Math.abs(along(q)) < db.half + pad;
 
     for (const s of [-1, 1]) {
       // Stirnseite: Steinwand außen vor Seitenwange und Brüstung, mit Bögen zwischen den Pfeilern
@@ -78,6 +85,7 @@ export function buildBridges(map: GameMap, hf: HeightFn): THREE.Object3D | null 
       for (let i = 0; i < M; i++) {
         const a = r.frame(i / M);
         const b = r.frame((i + 1) / M);
+        if (inGap(a, -0.5) || inGap(b, -0.5)) continue;
         const ax = a.x + a.nx * off * s, az = a.y + a.ny * off * s;
         const bx = b.x + b.nx * off * s, bz = b.y + b.ny * off * s;
         const ya = deckY(a) + WALK_Y + RAIL_H, yb = deckY(b) + WALK_Y + RAIL_H;
@@ -100,6 +108,8 @@ export function buildBridges(map: GameMap, hf: HeightFn): THREE.Object3D | null 
         const f0 = k / nArch, f1 = (k + 1) / nArch;
         const half = (r.len * (f1 - f0)) / 2 - 1.2;
         if (half < 2) continue;
+        // Bogenfeld, das in die Klappenöffnung reicht, entfällt
+        if (db && Math.min(along(r.frame(f0)), along(r.frame(f1))) < db.half + 1 && Math.max(along(r.frame(f0)), along(r.frame(f1))) > -db.half - 1) continue;
         const mid = r.frame((f0 + f1) / 2);
         const mx = mid.x, mz = mid.y;
         const base = ground(mx + mid.nx * off * s, mz + mid.ny * off * s);
@@ -120,6 +130,7 @@ export function buildBridges(map: GameMap, hf: HeightFn): THREE.Object3D | null 
       // Pfeiler mit Wellenbrecher (innen) und Pfeileraufsatz auf der Brüstung (innen wie an den Enden)
       for (let k = 0; k <= nArch; k++) {
         const q = r.frame(k / nArch);
+        if (inGap(q, 2.5)) continue;
         const P = (u: number, o: number) => [q.x + q.tx * u + q.nx * o * s, q.y + q.ty * u + q.ny * o * s];
         const dY = deckY(q);
         if (k > 0 && k < nArch) {

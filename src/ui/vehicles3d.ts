@@ -713,6 +713,8 @@ interface Shuttle {
   /** Blickrichtung (gedämpft nachgezogen) und wie weit voraus geschaut wird */
   yaw: number;
   look: number;
+  /** Fähre (Klappbrücken öffnen vor ihr) */
+  ferry?: boolean;
   /** Straßenbahn (bimmelt beim Einfahren) */
   tram: boolean;
   /** U-Bahn (Zweirichtungszug wie die Tram, ohne Drehgestelle) */
@@ -784,7 +786,7 @@ export class Traffic {
       const obj = kit.make(kind);
       this.group.add(obj);
       const look = kind === 'metro' ? 12 : kind === 'faehre' ? 10 : kind === 'tram' ? 9 : 4;
-      const s: Shuttle = { obj, pts, cum, legs, cycle: t, offset: (t * c) / count + phase, hang: kind === 'seilbahn', yaw: NaN, look, tram: kind === 'tram', metro: kind === 'metro', dwelling: true };
+      const s: Shuttle = { obj, pts, cum, legs, cycle: t, offset: (t * c) / count + phase, hang: kind === 'seilbahn', yaw: NaN, look, tram: kind === 'tram', metro: kind === 'metro', ferry: kind === 'faehre', dwelling: true };
       this.shuttles.push(s);
       if (kind === 'faehre') {
         this.smokeTex ??= softTexture(true);
@@ -807,6 +809,11 @@ export class Traffic {
     const b = this.bells;
     this.bells = [];
     return b;
+  }
+
+  /** Weltpositionen der Hintergrund-Fähren (für die Klappbrücken) */
+  ferryPositions(): THREE.Vector3[] {
+    return this.shuttles.filter((s) => s.ferry).map((s) => s.obj.position);
   }
 
   tick(now: number) {

@@ -20,6 +20,7 @@ import {  playerColor } from './theme';
 import { Mist } from './mist3d';
 import { METRO_HALF, Routes, Traffic, VehicleKit, dampAngle, headingAlong, pointAt, poseTrain, poseTram } from './vehicles3d';
 import type { RideKind } from './vehicles3d';
+import { Drawbridges } from './drawbridges3d';
 import { heightOf } from './terrain3d';
 import { CityLife } from './life3d';
 import {  figureGeometries } from './figures3d';
@@ -132,6 +133,7 @@ export class Scene3D {
   private h: HeightFn;
   private kit = new VehicleKit();
   private traffic: Traffic | null = null;
+  private drawbridges: Drawbridges | null = null;
   private life: CityLife | null = null;
   /** Bodennebel morgens über Wasser und Ufer */
   private mist: Mist | null = null;
@@ -286,6 +288,8 @@ export class Scene3D {
       cloudifyCity(city.group);
       this.traffic = new Traffic(map, this.routes, this.kit);
       this.scene.add(this.traffic.group);
+      this.drawbridges = new Drawbridges(map, this.h);
+      this.scene.add(this.drawbridges.group);
       this.life = new CityLife(map, this.h, city.chimneys);
       this.scene.add(this.life.group);
       this.birds = new Birds(map, this.h);
@@ -1083,6 +1087,15 @@ export class Scene3D {
     }
 
     this.traffic?.tick(now);
+    if (this.drawbridges && this.traffic) {
+      // Klappbrücken öffnen vor Hintergrund-Fähren und vor Fähren, mit denen eine Figur gerade fährt
+      const ferries = [...this.traffic.ferryPositions()];
+      for (const p of this.pieces.values()) {
+        const b = p.rides.faehre;
+        if (b?.visible) ferries.push(b.getWorldPosition(new THREE.Vector3()));
+      }
+      this.drawbridges.tick(now, ferries);
+    }
     this.mixCitySound(now);
     this.life?.tick(now);
     this.mist?.tick(now);

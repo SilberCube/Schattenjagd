@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { geoOf } from '../game';
 import type { GameMap } from '../game';
 import { inkHex } from './inkStyle';
-import { at, roadCurves, tangentAt } from './transitGeometry';
+import { at, pairKey, roadCurves, tangentAt } from './transitGeometry';
+import { roadGaps } from './drawbridgeSpots';
 import { isFlat } from './terrain3d';
 import { noShade } from './contactShade';
 import type { HeightFn } from './terrain3d';
@@ -145,6 +146,8 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
   };
   const zebra = (node: number, other: number) => !narrow(node, other) && !tramPairs.has(`${Math.min(node, other)}-${Math.max(node, other)}`) && (degree.get(node) ?? 0) >= 3 && Math.abs(Math.sin(node * 12.9898 + other * 78.233) * 43758.5453) % 1 < 0.5;
   const ends = new Map<number, { x: number; y: number }>();
+  // Klappbrücken: Lücke in der Fahrbahn, wo ein Fährweg unter der Brücke durchführt (drawbridges3d)
+  const gaps = roadGaps(map);
   for (const { e, cv } of roads) {
     const len = Math.hypot(cv.b.x - cv.a.x, cv.b.y - cv.a.y) * 1.15;
     const n = Math.max(4, Math.ceil(len / 2.5));
@@ -171,6 +174,10 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
       steps.push({ t, open: t * len < oA || (1 - t) * len < oB });
     }
     if (tA < tB) steps.push({ t: tA, open: true }, { t: tA + 1e-5, open: false }, { t: tB - 1e-5, open: false }, { t: tB, open: true });
+    const gp = gaps.get(pairKey(e.a, e.b)) ?? [];
+    for (const [g0, g1] of gp) steps.push({ t: g0, open: false }, { t: g1, open: false });
+    const inGap = (tm: number) => gp.some(([g0, g1]) => tm > g0 + 1e-7 && tm < g1 - 1e-7);
+    let prevT = 0;
     steps.sort((a, b) => a.t - b.t || (a.t < 0.5 ? (a.open ? -1 : 1) : a.open ? 1 : -1));
     for (const { t, open } of steps) {
       const p = at(cv, t);
@@ -192,14 +199,20 @@ export function buildRoads(map: GameMap, hf: HeightFn, ground: THREE.Texture, ao
         const al = t < 0.5 ? (zA ? t * len - (oA - PLAZA - 1.5) : 999) : zB ? (1 - t) * len - (oB - PLAZA - 1.5) : 999;
         return vert(x, y, z, open && h0 > 0 ? 0 : tag[k], al);
       });
-      if (prev) for (let k = 0; k < row.length - 1; k++) quad(prev[k], row[k], row[k + 1], prev[k + 1]);
+      const gapped = prev !== null && inGap((prevT + t) / 2);
+      if (prev && !gapped) for (let k = 0; k < row.length - 1; k++) quad(prev[k], row[k], row[k + 1], prev[k + 1]);
+      // Stirnseite der Fahrbahn an der Lücke schließen (Querschnitt als Fläche)
+      if (gp.some(([g0, g1]) => Math.abs(t - g0) < 1e-9 || Math.abs(t - g1) < 1e-9)) {
+        for (const [a, b, c] of [[0, 1, 2], [0, 2, 3], [0, 3, 7], [3, 4, 7], [4, 5, 7], [5, 6, 7]]) idx.push(row[a], row[b], row[c]);
+      }
+      prevT = t;
       prev = row;
       // Brüstung auf Brücken: zwei Linien auf den Gehwegkanten
       if (bridge) {
         const l = [p.x - nx * SIDE, hf(p.x - nx * SIDE, p.y - ny * SIDE) + lift + WALK_Y, p.y - ny * SIDE] as const;
         const r = [p.x + nx * SIDE, hf(p.x + nx * SIDE, p.y + ny * SIDE) + lift + WALK_Y, p.y + ny * SIDE] as const;
         const cur: [number, number, number, number, number, number] = [...l, ...r];
-        if (railPrev) rails.push(...railPrev, ...cur);
+        if (railPrev && !gapped) rails.push(...railPrev, ...cur);
         railPrev = cur;
       } else {
         railPrev = null;
