@@ -79,3 +79,4 @@ Ausgelagert aus docs/blender-fortschritt.md (2026-12-14), damit Sitzungen nicht 
   Zugwechsel ruhiger (a969b67), Kartenrand neu (Grasnarbe, Bänke, Sockelleiste). Offen: Oberfläche (Vorschläge an Nutzer).
 - 2026-12-15 Punkt 15 (Nebensitzung): Stadtplan mit allen 3D-Kleinteilen gleicher Lage, Viertelcharakter der Häuser, Laternen, Gräber, Trockenmauern
   (e56d4a0 … 301fe32); Lagen three-frei: furnitureSpots, industrySpots, houseLooks, dryWallSpots. CITY_VERSION v5-1. Offen: Wahrzeichen im Einzelnen.
+- 2026-12-16 Nebensitzung: Playwright-Partie grün (2×); Punkt 15 fertig (6dd96d7, 69ae0ca, 0ad9f7b, bacea8b): Wahrzeichen, Klamm, Wohnheime, Platzleben im Stadtplan.

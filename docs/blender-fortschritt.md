@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-16 (Nebensitzung Restarbeiten: Playwright-Partie + Punkt 15 Reste)
-Status: AKTIV
+Zuletzt aktiv: 2026-12-16 (Nebensitzung Restarbeiten: Playwright-Partie geprüft, Punkt 15 abgeschlossen)
+Status: FREI
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht
@@ -99,8 +99,8 @@ Status: AKTIV
   12. [x] (geplanter Auftrag 14.12. abends: Modelle beim Build gzip-gepackt 3,55 → 0,64 MB, Entpacken im Browser in src/ui/modelFetch.ts, dünner Ladebalken unten in Board3D; Bilder sind schon JPG) Verbesserung: Ladezeit (Modelle/Bilder komprimieren, Ladebalken)
   13. [x] (6ab1189: tools/bildvergleich.mjs, siehe Werkzeuge) Verbesserung: automatische Bildprüfung (feste Kamerapunkte je Karte, Vergleich mit letztem Stand)
   14. [x] (gab es schon: „Tathergang“ seit 3b02fb8/b73b897 – Reconstruction.tsx spielt alle Züge in der Modellstadt ab, Figuren fahren, Schattenroute als Linie, Scheinwerfer beim Auftauchen, Kamera folgt bei „Karte folgt“; Chat-Sitzung 14.12. geprüft, nichts neu gebaut) Verbesserung: Wiederholung der Schattenroute nach Spielende (Kamerafahrt, keine Logikänderung)
-  15. [ ] Verbesserung: 2D-Stadtplan an 3D angleichen (siehe GANZ ZULETZT – kommt als letzter Punkt)
-- [ ] GANZ ZULETZT (Nutzerwunsch 2026-12-10, erst wenn alles andere erledigt ist): 2D-Karten (Stadtplan) an die fertigen 3D-Karten angleichen (Viertelcharakter, Weinberge, Gewässer, Wahrzeichen usw.). Felder, Kanten und Spiellogik NICHT ändern. Bis dahin gilt: kleine 3D-Änderungen, die im Stadtplan sichtbar anders sein müssten (z. B. Weinberge statt Wald), im Stadtplan direkt mit anpassen.
+  15. [x] (16.12.: 6dd96d7 Wahrzeichen wie Blender-Modelle, 69ae0ca Klamm-Kaskaden/Felswände, 0ad9f7b Wohnheime 4 Geschosse, bacea8b Platzleben; vorher Nebensitzungen 14./15.12.) Verbesserung: 2D-Stadtplan an 3D angleichen
+- [x] GANZ ZULETZT – erledigt 16.12. (siehe Punkt 15) (Nutzerwunsch 2026-12-10, erst wenn alles andere erledigt ist): 2D-Karten (Stadtplan) an die fertigen 3D-Karten angleichen (Viertelcharakter, Weinberge, Gewässer, Wahrzeichen usw.). Felder, Kanten und Spiellogik NICHT ändern. Bis dahin gilt: kleine 3D-Änderungen, die im Stadtplan sichtbar anders sein müssten (z. B. Weinberge statt Wald), im Stadtplan direkt mit anpassen.
 
 ## Freigegebene Modellpakete
 Vom Nutzer am 2026-12-10 freigegeben („Alles freigegeben“) – nur diese, nur kostenlose Standard-Stufe:
@@ -121,6 +121,7 @@ Verwendung: nur einzelne Modelle herauslösen, in Blender verkleinern/umfärben,
 Ausgelagert nach `docs/blender-protokoll.md` (nur gezielt per grep durchsuchen). Neue Einträge dort unten anhängen, je höchstens 3 Zeilen.
 
 ## Nächster Schritt
+- (Nebensitzung 16.12.) Restarbeiten fertig: Playwright-Partie (npm run test:ui, lokal + online) läuft zweimal grün – gab es schon (6481b50), passt zur neuen Oberfläche. Punkt 15 abgeschlossen: Wahrzeichen im Plan wie die Blender-Modelle (6dd96d7), Klamm mit Kaskaden und verlängerten Felswänden (69ae0ca), Wohnheime 4 Geschosse in 3D und Plan (0ad9f7b, CITY_VERSION v6-3), Platzleben + Wartende im Plan (bacea8b). Runde 3 komplett. Nicht gepusht/deployt. Als Nächstes nur noch neue Funktionen (Computer-Gegner usw.) in eigener Sitzung. Am Tablet ansehen: Stadtplan Burg, Klamm (Felsenburg), Marktplätze, Uni-Viertel 3D.
 - (Nebensitzung 15.12.) Neuer Kartenlook Stadtplan: kein Tusche-/Papier-/Sepia-Look mehr, Stadtbild in echten 3D-Farben, Straßen/Rahmen/Kompass/Schrift klar, Feldschilder weiß (8a73a31); Bergkarte mit kühler Hangschattierung ohne Schraffen (716172d); CITY_VERSION v6-2. Rückgängig nur diese zwei Commits. Vorzeigebild lokal docs/blender-bilder/stadtplan-neuer-look.jpg (nicht im Repo). Am Tablet ansehen: Lesbarkeit von Feldern und Linien.
 - (Nebensitzung 15.12.) Punkt 15: Stadtplan zeigt jetzt die 3D-Kleinteile mit denselben Lagen (modelSpots in cityPlanExtras.ts bildet buildProps + city3d nach; Zahlen je Karte = 3D): Metro-Abgänge, Wartehäuschen, Radständer, Garagen, Kai-Kram, Cafétische, Kühe (e56d4a0), Alleebäume + Straßenmöbel (f949cc2), Industriehöfe (38b04c4), Viertelcharakter der Häuser über houseLooks.ts (3392033), Laternen + Fahrleitungsmasten (88705ec), Gräber (1ad2c29), Trockenmauern (301fe32); Häuser, die 3D wegräumt, fehlen auch im Plan. CITY_VERSION v5-1 (abf4579), damit Geräte das Stadtbild neu rechnen. Prüfweg ohne Spieloberfläche: Hilfstest schreibt SVG mit viewBox-Ausschnitt, chrome --headless --screenshot (shot.mjs --plan zeigt jetzt die Akte der neuen Oberfläche davor). OFFEN für 15: Wahrzeichen einzeln mit den Blender-Modellen vergleichen (drawZone in cityZones.ts: Riesenrad/Karussell, Mühle, Burg, Ruine, Kloster, Strandbad, Fischerhafen, Stadion, Bahnhof, Uni), Felswände (cliffs) und Kaskaden der Klamm, Platzleben (Gruppen, Tauben, Wartende), Wohnheime höher. Am Tablet ansehen: Stadtplan aller drei Karten (Ladezeit beim ersten Öffnen ~1–2 s länger, danach aus dem Cache).
 - (geplanter Auftrag 14.12. 2026-12-14 21:11) Punkt 15: Brückenpfeiler, Tonnen, Uferbänke, Gemüsebeete/Gartenmöbel jetzt auch im Stadtplan (3d9b90d, 6bbf7fd, b5847cf, f0745eb). Prüfweg einfacher: shot.mjs --plan --eval setzt die viewBox auf einen Ausschnitt; Lagen per Hilfstest (Fehlermeldung) aus generateCitySvg lesen. Weiter: prüfen, welche 3D-Kleinteile im Stadtplan noch fehlen (z. B. Garagen, Tram-Wartehäuschen, Metro-Eingänge, Litfaßsäulen/Briefkästen, Grabsteine, Container, Kaimauern) und nach gleichem Muster (Lagen three-frei auslagern) ergänzen. Am Tablet ansehen: Stadtplan-Brücken mit Pfeilern, Tonnen am Fährweg.
