@@ -1,7 +1,6 @@
 /* Schattenjagd – Gestaltung „Ermittlungsakte“: Papier auf dunklem Schreibtisch, Schreibmaschine, Stempel. */
 
-/* Schrift D: Abril Fatface (Titel, Startseite; im Spiel Cormorant Garamond), Space Grotesk (Zahlen im Spiel), Barlow Semi Condensed (Bedienung), Special Elite (Fahrtenbuch), Literata (Text) – lokal über @fontsource.
-   Der frühere Ziffern-Trick („Akte-Ziffern“) entfällt: Abril Fatface hat eindeutige Versalziffern. */
+/* Schrift C (16.12.): nur zwei Schriften – Literata (Titel und Text), Barlow Semi Condensed (Zahlen, Bedienung, Fahrtenbuch) – lokal über @fontsource. */
 
 :root {
   /* Schreibtisch und Papier */
@@ -38,10 +37,10 @@
   --muted: var(--ink-soft);
   --accent: var(--blut);
 
-  --f-head: 'Abril Fatface', Georgia, 'Times New Roman', serif;
-  --f-num: 'Space Grotesk', 'Segoe UI', sans-serif;
+  --f-head: 'Literata', Georgia, 'Times New Roman', serif;
+  --f-num: 'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif;
   --f-type: 'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif;
-  --f-log: 'Special Elite', 'Courier New', Courier, monospace;
+  --f-log: 'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif;
   --f-body: 'Literata', Georgia, 'Iowan Old Style', 'Times New Roman', serif;
 
   /* Schreibtisch im Licht einer Lampe: warm in der Mitte, dunkel zu den Rändern */
@@ -1029,7 +1028,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   .game { grid-template-areas: 'board' 'board' 'akte'; }
 }
 
-/* Schrift E: Bedienung schmal (Barlow Semi Condensed), Fahrtenbuch Schreibmaschine (Special Elite) */
+/* Fahrtenbuch-Zahlen (Barlow Semi Condensed) */
 .slot-pos, .slot-round, .casefile-table td, .note-round { font-family: var(--f-log); }
 .num, .tk, .strip-round, .round-now { font-variant-numeric: tabular-nums; }
 .ticket-btn, .ghost-btn, .primary, .badge, .turn-title { font-weight: 500; }
@@ -1176,15 +1175,15 @@ button:disabled { opacity: 0.45; cursor: default; }
   --kupfer: #8e4a26;
   --corner: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z' fill='%238c7a5c'/%3E%3Ccircle cx='10' cy='10' r='2.2' fill='%23eee2c6'/%3E%3C/svg%3E");
 }
-/* Überschriften und Namen: Cormorant Garamond kräftig */
-.game { --f-head: 'Cormorant Garamond', 'Libre Baskerville', Georgia, serif; --paper-bg: var(--paper-bg-grain); font-variant-numeric: lining-nums; }
+/* Überschriften und Namen kräftig */
+.game { --paper-bg: var(--paper-bg-grain); font-variant-numeric: lining-nums; }
 .game h1, .game h2, .game .turn-title { font-weight: 700; }
 .game .seal-svg text, .game .pname, .game .strip-round { font-variant-numeric: lining-nums; }
 .pname, .players.compact .pname { font-family: var(--f-head); font-weight: 700; font-size: 18px; letter-spacing: 0.01em; }
 .turn-dock .turn-title { font-family: var(--f-head); font-weight: 700; font-size: 24px; }
 .turn-hint, .turn-dock .turn-hint { font-family: var(--f-head); font-weight: 600; font-size: 19px; font-style: normal; color: var(--ink-soft); }
 .sidebar h3 { font-family: var(--f-head); font-weight: 700; font-size: 17px; letter-spacing: 0.08em; border-bottom: 3px double var(--rule-2); }
-/* Zahlen technisch: Space Grotesk */
+/* Zahlen: Barlow Semi Condensed */
 .num, .tk, .tk-count, .slot-pos, .slot-round, .pname .type, .round-clock, .strip-round, .ticket-choice strong, .casefile-table td { font-family: var(--f-num); }
 .pname .type, .players.compact .pname .type { font-weight: 400; font-size: 12px; letter-spacing: 0; }
 .akte-head .round-clock { font-family: var(--f-head); font-weight: 700; font-size: 21px; }

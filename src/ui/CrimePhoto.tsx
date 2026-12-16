@@ -26,7 +26,7 @@ async function compose(photo: string, lines: [string, string]): Promise<Blob | n
   img.src = photo;
   await img.decode();
   try {
-    await document.fonts.load('40px "Special Elite"');
+    await document.fonts.load('600 40px "Barlow Semi Condensed"');
   } catch {
     // dann eben Ersatzschrift
   }
@@ -48,7 +48,7 @@ async function compose(photo: string, lines: [string, string]): Promise<Blob | n
   g.textAlign = 'center';
   const fit = (text: string, size: number) => {
     let s = size;
-    do g.font = `${s--}px "Special Elite", "Courier New", monospace`;
+    do g.font = `600 ${s--}px "Barlow Semi Condensed", "Arial Narrow", sans-serif`;
     while (g.measureText(text).width > pw && s > 18);
   };
   fit(lines[0], 46);

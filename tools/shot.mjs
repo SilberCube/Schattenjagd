@@ -8,7 +8,7 @@
  * karte: nebelhafen | nebelinsel | felsenburg. Optionen: --hour=13 (Tageszeit), --size=640x400 (Standard; für Bilder an den Nutzer 1280x800),
  * --quality=2 (Grafikstufe), --season=sommer|winter|herbst|fruehling (Jahreszeit erzwingen, sonst Zufall je Partie), --eval="JS" (vor jedem Foto im Spiel ausführen; ein Ergebnis außer true wird
  * ausgegeben), --plan (Stadtplan statt Modellstadt: ein Foto, Name aus dem ersten Fotoeintrag),
- * --ui (3D mit sichtbarer Spieloberfläche: Umschlag geöffnet, Zugkarte nicht ausgeblendet).
+ * --ui (3D mit sichtbarer Spieloberfläche: Umschlag geöffnet, Zugkarte nicht ausgeblendet), --start (nur Startseite).
  * x, z und abstand dürfen auch als Anteil der Karte stehen („50%“ = Kartenmitte).
  * Beispiel: node tools/shot.mjs felsenburg C:/tmp/bilder "900,300,160,25,-30,uebersicht"
  * Gibt je Foto Dateiname, Dreiecke, Zeichenaufrufe und Bilder/s aus.
@@ -122,6 +122,16 @@ try {
   await until(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Spiel starten'))`, 30000, 'Startseite');
   const mapLabel = { nebelhafen: 'Nebelhafen', nebelinsel: 'Nebelinsel', felsenburg: 'Felsenburg' }[map] ?? map;
   if (!(await click(mapLabel))) throw new Error('Karte nicht gefunden: ' + map);
+  if ('start' in opt) {
+    // --start: nur die Startseite fotografieren (Karte gewählt), Name aus dem ersten Fotoeintrag
+    await sleep(1500);
+    const name = (shots[0]?.split(',')[5] || 'start').trim();
+    const shot = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
+    const file = join(outDir, `${name}.jpg`);
+    writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
+    console.log(file);
+    process.exit(0);
+  }
   if ('plan' in opt) {
     // --plan: Stadtplan (2D) statt Modellstadt – ein Foto der ganzen Karte, Name aus dem ersten Foto
     await click('Stadtplan');
