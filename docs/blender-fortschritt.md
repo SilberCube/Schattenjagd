@@ -3,8 +3,8 @@
 Branch: `blender-premium` (main bleibt unberührt). Spiellogik/Felder/Regeln werden **nicht** verändert – nur Kulisse.
 
 ## Herzschlag
-Zuletzt aktiv: 2026-12-15 (Nebensitzung Punkt 15 Stadtplan: Kleinteile und Viertelcharakter fertig)
-Status: FREI
+Zuletzt aktiv: 2026-12-16 (Nebensitzung Restarbeiten: Playwright-Partie + Punkt 15 Reste)
+Status: AKTIV
 <!-- Status-Werte: AKTIV (eine Sitzung arbeitet), PAUSE (Nutzer hat pausiert – nicht weitermachen), FREI (niemand arbeitet, geplanter Auftrag darf übernehmen), FERTIG -->
 
 ## Regeln für jede Sitzung, die hier weitermacht

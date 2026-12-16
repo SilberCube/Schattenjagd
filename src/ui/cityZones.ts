@@ -26,6 +26,7 @@ export interface ZoneCtx {
 /** Wahrzeichen und besondere Zonen (Parks, Plätze, Häfen, Friedhöfe …) in den Stadtplan zeichnen. */
 export function drawZone(c: ZoneCtx, z: Zone) {
   const { geo, rng, rand, pick, f, rect, polygon, ellipse, lighthouse, tree, box, tall, flat } = c;
+  const plan = !!c.plan;
   const b = shapeBounds(z.shape);
   const [cx, cy] = shapeCenter(z.shape);
   const shapeSvg = (fill: string, extra = '') =>
@@ -37,6 +38,19 @@ export function drawZone(c: ZoneCtx, z: Zone) {
       tall.push({ y: p[1], svg: tree(p[0], p[1], rand(2.6, 4.6)) });
     }
   };
+
+  // Nur Stadtplan: Klotz wie box(), aber ohne Zufall und ohne Eintrag in die Hausliste (3D bleibt unberührt)
+  const pbox = (x: number, y: number, w: number, h: number, H: number, roof: string, wall: string, pitched = true) => {
+    let s = rect(x + 1.6, y + H * 0.9 + 1.2, w, h, 'rgba(40,35,25,0.18)');
+    s += polygon([[x, y + h], [x + w, y + h], [x + w, y + h + H], [x, y + h + H]], wall);
+    if (pitched && w >= h) s += rect(x, y, w, h / 2, shade(roof, 1.14)) + rect(x, y + h / 2, w, h / 2, roof);
+    else if (pitched) s += rect(x, y, w / 2, h, shade(roof, 1.14)) + rect(x + w / 2, y, w / 2, h, roof);
+    else s += rect(x, y, w, h, roof);
+    return s + rect(x, y, w, h, 'none', ` stroke="${shade(roof, 0.7)}" stroke-width="0.6"`);
+  };
+  const umbrella = (x: number, y: number, col: string) =>
+    `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x)}" y2="${f(y - 5)}" stroke="#6b5440" stroke-width="0.7"/>` +
+    `<circle cx="${f(x)}" cy="${f(y - 5)}" r="3.4" fill="${col}"/><circle cx="${f(x)}" cy="${f(y - 5)}" r="3.4" fill="none" stroke="#fff" stroke-width="1.3" stroke-dasharray="1.8 1.8"/>`;
 
   switch (z.kind) {
     case 'park': {
@@ -97,7 +111,10 @@ export function drawZone(c: ZoneCtx, z: Zone) {
         const a = rand(0, Math.PI * 2);
         const r = rand(0.62, 0.92);
         const p: Pt = [cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r];
-        tall.push({ y: p[1], svg: i % 4 === 0 ? ellipse(p[0], p[1], 3.4, 2.4, '#b9b3a2', ' stroke="#8c8676" stroke-width="0.6"') : tree(p[0], p[1], rand(2.6, 3.8)) });
+        const svg = i % 4 === 0 ? ellipse(p[0], p[1], 3.4, 2.4, '#b9b3a2', ' stroke="#8c8676" stroke-width="0.6"') : tree(p[0], p[1], rand(2.6, 3.8));
+        // wie in 3D (landmarkPlaces: clear um die Burg) – im Plan dort keine Bäume/Felsen
+        if (c.plan && Math.abs(p[0] - (cx - 6)) < 45 && Math.abs(p[1] - (cy - 12)) < 32) continue;
+        tall.push({ y: p[1], svg });
       }
       // Burg: Mauerring mit Türmen, Bergfried
       const bx = cx - 6;
@@ -115,7 +132,15 @@ export function drawZone(c: ZoneCtx, z: Zone) {
         s += `<path d="M${f(x - 4.6)} ${f(y - 8)} L${f(x)} ${f(y - 16)} L${f(x + 4.6)} ${f(y - 8)} Z" fill="#6f8496"/>`;
       }
       s += `<line x1="${bx}" y1="${by - 29}" x2="${bx}" y2="${by - 40}" stroke="#5c4f38" stroke-width="0.9"/><path d="M${bx} ${by - 40} l9 2.5 l-9 2.5 z" fill="#d23b2f"/>`;
-      tall.push({ y: by + 20, svg: s });
+      if (c.plan) {
+        // wie das Blender-Modell (wahrzeichen3.py burg, in 3D 1,3-fach): Kapelle mit Dachreiter im Westen, Brunnen im Hof, Torhaus im Süden
+        s += pbox(bx - 24, by - 2, 10, 8, 8, '#6f8496', '#d9cfb3');
+        s += `<path d="M${f(bx - 17)} ${f(by + 2)} L${f(bx - 16)} ${f(by - 6)} L${f(bx - 15)} ${f(by + 2)} Z" fill="#5d6f80"/>`;
+        s += ellipse(bx - 4, by + 12, 1.8, 1.2, '#8f8468') + ellipse(bx - 4, by + 11.6, 1.1, 0.7, '#5e8fb0');
+        s += pbox(bx - 4.5, by + 14.8, 9, 5, 10, '#9b9078', '#d2c7a8', false) + rect(bx - 1.8, by + 26, 3.6, 4.6, '#4d4436');
+        s = `<g transform="translate(${f(bx)} ${f(by)}) scale(1.3) translate(${f(-bx)} ${f(-by)})">${s}</g>`;
+      }
+      tall.push({ y: by + (c.plan ? 26 : 20), svg: s });
       break;
     }
     case 'rennbahn': {
@@ -288,8 +313,16 @@ export function drawZone(c: ZoneCtx, z: Zone) {
       s += box(b.maxX - 18, b.minY + 16, 12, 30, 10, roof);
       const mx = (b.minX + b.maxX) / 2;
       s += ellipse(mx, b.minY + 4, 8, 5, '#6d8f8f', ' stroke="#4f6e6e" stroke-width="0.8"') + ellipse(mx - 2, b.minY + 2.5, 3.5, 2, '#8fb1b1');
+      const trees = tree(mx - 10, b.minY + 34, 3.4) + tree(mx + 10, b.minY + 38, 3.6) + tree(mx, b.minY + 46, 3);
+      if (plan) {
+        // wie das Modell (wahrzeichen2.py uni): Ehrenhof aus Kies vor dem Säulenportikus, Mittelweg zum offenen Südrand, keine Hofbäume
+        flat.push(rect(mx - 23, cy - 9.5, 46, 8.7, '#d6c9a8', ' stroke="#b9ab88" stroke-width="0.5"') + rect(mx - 3.4, cy - 0.8, 6.8, b.maxY - cy + 0.8, '#d6c9a8', ' stroke="#b9ab88" stroke-width="0.5"'));
+        s += pbox(mx - 9, cy - 15, 18, 5.5, 8, '#e3d8bd', '#f4efe2', false);
+        for (let x = mx - 7.5; x <= mx + 7.6; x += 3) s += `<line x1="${f(x)}" y1="${f(cy - 9.5)}" x2="${f(x)}" y2="${f(cy - 1.5)}" stroke="#fff" stroke-width="1.1"/>`;
+        s += `<path d="M${f(mx - 9)} ${f(cy - 15)} L${mx} ${f(cy - 19)} L${f(mx + 9)} ${f(cy - 15)} Z" fill="#efe6d0" stroke="#bfb49a" stroke-width="0.5"/>`;
+      }
       tall.push({ y: b.minY + 20, svg: s });
-      tall.push({ y: b.minY + 40, svg: tree(mx - 10, b.minY + 34, 3.4) + tree(mx + 10, b.minY + 38, 3.6) + tree(mx, b.minY + 46, 3) });
+      if (!plan) tall.push({ y: b.minY + 40, svg: trees });
       break;
     }
     case 'muehle': {
@@ -297,6 +330,12 @@ export function drawZone(c: ZoneCtx, z: Zone) {
       for (let i = 0; i < 5; i++) flat.push(`<path d="M${f(b.minX + 6)} ${f(b.minY + 12 + i * 9)} h${f(b.maxX - b.minX - 12)}" stroke="#c6dc8f" stroke-width="3"/>`);
       let s = ellipse(cx + 2, cy + 6, 9, 4, 'rgba(40,35,25,0.2)') + rect(cx - 7, cy - 14, 14, 18, '#efe3c6') + ellipse(cx, cy + 4, 7, 3, '#e2d4b2') + ellipse(cx, cy - 14, 7, 3, '#7d6047');
       s += `<path d="M${cx - 7} ${cy - 14} L${cx} ${cy - 24} L${cx + 7} ${cy - 14} Z" fill="#8c6a4e"/>`;
+      if (plan) {
+        // wie das Modell (wahrzeichen2.py muehle): Galerie mit Geländer auf halber Höhe, Steert nach Osten
+        s += ellipse(cx, cy - 3.5, 9.4, 3.4, '#8a6a4c', ' stroke="#5c4632" stroke-width="0.5"') + rect(cx - 6.4, cy - 5.6, 12.8, 2.4, '#efe3c6');
+        s += `<path d="M${f(cx - 9.4)} ${f(cy - 4.8)} a9.4 3.4 0 0 0 18.8 0" fill="none" stroke="#5c4632" stroke-width="0.5" stroke-dasharray="0.6 0.9"/>`;
+        s += `<line x1="${f(cx + 4)}" y1="${f(cy - 15)}" x2="${f(cx + 11)}" y2="${f(cy + 0.5)}" stroke="#6b5440" stroke-width="0.8"/>`;
+      }
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.35;
         const ex = cx + Math.cos(a) * 22;
@@ -345,12 +384,19 @@ export function drawZone(c: ZoneCtx, z: Zone) {
         const a1 = ((i + 0.8) / 8) * Math.PI * 2;
         const p0: Pt = [cx + Math.cos(a0) * rx * 0.55, cy + Math.sin(a0) * ry * 0.55];
         const p1: Pt = [cx + Math.cos(a1) * rx * 0.55, cy + Math.sin(a1) * ry * 0.55];
-        const h = rand(2, 5);
+        const hr = rand(2, 5);
+        // Stadtplan: Mauerhöhen wie im Blender-Modell (wahrzeichen3.py ruine)
+        const h = c.plan ? [4.2, 6.5, 0, 3.1, 7.4, 0, 5.2, 2.8][i] * 0.8 : hr;
         s += polygon([p0, p1, [p1[0], p1[1] - h], [p0[0], p0[1] - h]], shade(stone, 0.85));
         s += `<line x1="${f(p0[0])}" y1="${f(p0[1] - h)}" x2="${f(p1[0])}" y2="${f(p1[1] - h)}" stroke="${stone}" stroke-width="2.4"/>`;
       }
       s += box(cx - 6, cy - 10, 12, 10, 14, { kind: 'flat', color: '#b3aa92', wall: stone });
       s += `<path d="M${f(cx - 6)} ${f(cy - 10)} l4 -3 l3 2 l5 -2 v3 z" fill="#ece6d4"/>`;
+      if (c.plan) {
+        // Torbogen mit Kellereingang im Westen wie im Modell
+        const gx = cx - rx * 0.55;
+        s += pbox(gx - 1.5, cy - 4.5, 3, 9, 8, '#b3aa92', shade(stone, 0.85), false) + `<path d="M${f(gx - 1.5)} ${f(cy + 12.5)} v-2.6 a1.5 1.5 0 0 1 3 0 v2.6 z" fill="#4d4436"/>`;
+      }
       for (let i = 0; i < 9; i++) {
         const a = rand(0, Math.PI * 2);
         const p: Pt = [cx + Math.cos(a) * rx * rand(0.7, 0.9), cy + Math.sin(a) * ry * rand(0.7, 0.9)];
@@ -376,11 +422,30 @@ export function drawZone(c: ZoneCtx, z: Zone) {
       // Fischerhütten, Kisten und Netze
       for (let i = 0; i < 4; i++) {
         const hx = b.minX + 8 + i * 34;
-        tall.push({ y: b.minY + 10, svg: box(hx, b.minY + 3, 14, 9, 6, { kind: 'pitched', color: pick(['#2e6f9e', '#bd553a', '#3f8f5b']), wall: '#efe5cf' }) });
+        const hut = box(hx, b.minY + 3, 14, 9, 6, { kind: 'pitched', color: pick(['#2e6f9e', '#bd553a', '#3f8f5b']), wall: '#efe5cf' });
+        // Stadtplan: Dachfarben und Netzgestelle wie im Modell (wahrzeichen3.py fischerhafen)
+        if (!plan) tall.push({ y: b.minY + 10, svg: hut });
+        else {
+          const nx = hx + 19;
+          tall.push({
+            y: b.minY + 10,
+            svg: pbox(hx, b.minY + 3, 14, 9, 6, ['#2e6f9e', '#bd553a', '#3f8f5b', '#2e6f9e'][i], '#efe5cf') +
+              `<path d="M${f(nx - 3.5)} ${f(cy - 6)} v-3.4 h7 v3.4" fill="none" stroke="#6f4e30" stroke-width="0.6"/>` +
+              rect(nx - 3.2, cy - 9.2, 6.4, 2.4, 'rgba(107,124,134,0.55)', ' stroke="#6b7c86" stroke-width="0.3" stroke-dasharray="0.6 0.6"'),
+          });
+        }
       }
       for (let i = 0; i < 6; i++) {
         const kx = rand(b.minX + 6, b.maxX - 10);
-        tall.push({ y: b.maxY - 6, svg: box(kx, b.maxY - 10, 5, 4, 2.5, { kind: 'flat', color: '#b98a52', wall: '#9a7048' }) });
+        const crate = box(kx, b.maxY - 10, 5, 4, 2.5, { kind: 'flat', color: '#b98a52', wall: '#9a7048' });
+        if (!plan) tall.push({ y: b.maxY - 6, svg: crate });
+      }
+      if (plan) {
+        // Kisten mit Fass an festen Stellen und Räucherkate mit Schornstein im Osten
+        for (const [x, y] of [[-60, -12], [-44, -10], [-30, -14], [-12, -11], [14, -13], [28, -9], [44, -12], [62, -10]] as Pt[]) {
+          tall.push({ y: cy - y + 1, svg: pbox(cx + x - 1.3, cy - y - 2.3, 2.6, 1.8, 2.2, '#b98a52', '#9a7048', false) + ellipse(cx + x + 3.2, cy - y - 1.4, 0.8, 0.6, '#7d5a38') });
+        }
+        tall.push({ y: cy + 6, svg: pbox(cx + 54, cy - 2, 10, 8, 4.5, '#a89060', '#8a6a4c') + rect(cx + 61, cy - 3, 1.8, 4.4, '#7d6a58') });
       }
       flat.push(`<path d="M${f(cx - 20)} ${f(cy + 4)} q8 6 16 0 q8 -6 16 0" fill="none" stroke="#6b7c86" stroke-width="1" stroke-dasharray="1 1.2"/>`);
       break;
@@ -417,6 +482,21 @@ export function drawZone(c: ZoneCtx, z: Zone) {
       // Kreuzgang um einen Kräutergarten, Kirche mit Turm an der Nordseite
       flat.push(rect(x0 + 10, y0 + 12, w - 20, h - 16, '#9fcf74'));
       flat.push(`<path d="M${f(x0 + 10 + (w - 20) / 2)} ${f(y0 + 12)} v${f(h - 16)} M${f(x0 + 10)} ${f(y0 + 12 + (h - 16) / 2)} h${f(w - 20)}" stroke="${COLORS.path}" stroke-width="1.6"/>`);
+      if (plan) {
+        // Kräutergarten wie im Modell: Pflanzreihen (grün, dunkelgrün, Lavendel) in vier Beeten, Brunnen in der Mitte
+        const gcx = x0 + 10 + (w - 20) / 2;
+        const gcy = y0 + 12 + (h - 16) / 2;
+        const gx0 = x0 + 11;
+        const gx1 = x0 + w - 11;
+        const gy0 = y0 + 13;
+        const gy1 = y0 + h - 5;
+        for (let y = gy0 + 1; y < gy1 - 0.5; y += 2) {
+          if (Math.abs(y - gcy) < 1.6) continue;
+          const col = ['#7fb35a', '#5f9444', '#9b86c4'][Math.round((y - gy0) / 2) % 3];
+          flat.push(`<path d="M${f(gx0)} ${f(y)} H${f(gcx - 1.6)} M${f(gcx + 1.6)} ${f(y)} H${f(gx1)}" stroke="${col}" stroke-width="1"/>`);
+        }
+        flat.push(ellipse(gcx, gcy, 2.6, 1.9, stone, ' stroke="#b9ad92" stroke-width="0.5"') + ellipse(gcx, gcy, 1.4, 1, '#5e8fb0'));
+      }
       let s = box(x0, y0, w, 10, 10, roof);
       s += box(x0 + w - 12, y0 - 6, 10, 10, 26, { kind: 'flat', color: '#6f5643', wall: stone });
       s += `<path d="M${f(x0 + w - 12)} ${f(y0 - 6)} L${f(x0 + w - 7)} ${f(y0 - 14)} L${f(x0 + w - 2)} ${f(y0 - 6)} Z" fill="#5d4637"/>`;
@@ -433,6 +513,7 @@ export function drawZone(c: ZoneCtx, z: Zone) {
       for (let i = 0; i < 9; i++) {
         const p: Pt = [rand(b.minX + 38, b.maxX - 8), rand(b.minY + 8, b.maxY - 6)];
         const c = pick(['#d8383b', '#f1c40f', '#2e86c1', '#27ae60', '#e67e22']);
+        if (plan) continue; // Stadtplan: feste Plätze wie im Modell (unten)
         if (i % 2) flat.push(rect(p[0] - 3, p[1] - 1.5, 6, 3, c));
         else {
           tall.push({
@@ -445,6 +526,17 @@ export function drawZone(c: ZoneCtx, z: Zone) {
       }
       // Bademeister-Turm
       tall.push({ y: b.maxY, svg: `<path d="M${f(b.maxX - 16)} ${f(b.maxY - 2)} l3 -12 l3 12" fill="none" stroke="#8a5a33" stroke-width="1"/>` + rect(b.maxX - 17, b.maxY - 18, 8, 6, '#d8383b') });
+      if (plan) {
+        // Schirme mit Liege und Strandkörbe an denselben Stellen wie im Modell (wahrzeichen3.py strandbad; Modell-y nach Norden)
+        const cols = ['#d8383b', '#f1c40f', '#2e86c1', '#27ae60', '#d8383b', '#f1c40f', '#2e86c1'];
+        ([[-18, 10], [-6, 14], [8, 8], [20, 14], [32, 6], [-12, -4], [14, -6]] as Pt[]).forEach(([x, y], i) => {
+          flat.push(rect(cx + x + 2.5, cy - y - 1.4, 1.4, 3.8, '#fbf8f0', ' stroke="#c9bfa8" stroke-width="0.3"'));
+          tall.push({ y: cy - y, svg: umbrella(cx + x, cy - y, cols[i]) });
+        });
+        for (const [x, y, col] of [[-26, 2, '#2e86c1'], [-22, -8, '#d8383b'], [26, -12, '#27ae60']] as [number, number, string][]) {
+          tall.push({ y: cy - y + 1, svg: rect(cx + x - 1.3, cy - y - 2.4, 2.6, 3.4, col) + rect(cx + x - 1.1, cy - y - 0.4, 2.2, 1.4, '#efe3c6') });
+        }
+      }
       break;
     }
   }
