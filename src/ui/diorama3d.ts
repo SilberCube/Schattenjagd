@@ -1,14 +1,14 @@
 /**
- * Diorama-Schnittkante: Die Modellstadt ist am Kartenrand sauber abgeschnitten wie ein Stück
- * Landschaft auf dem Schreibtisch – man sieht im Querschnitt die Grasnarbe, Mutterboden, Lehm,
- * geschichteten Fels und, wo der Rand durchs Wasser geht, das Wasser selbst mit dem Grund darunter.
- * Ein Körper mit Eckfarben (ein Zeichenaufruf), einmal beim Aufbau berechnet.
+ * Diorama-Schnittkante: Die Modellstadt steht wie ein Sammlerstück auf einem Holzsockel. Am Kartenrand
+ * sieht man oben einen schmalen Querschnitt (Grasnarbe, Mutterboden, Lehm bzw. Wasser mit Grund), darunter
+ * einen gemaserten Nussbaum-Sockel mit Deckleiste und Fußprofil; vorne ein Messingschild mit dem Kartennamen.
+ * Schnitt und Sockel sind ein Körper mit Eckfarben (ein Zeichenaufruf), das Schild ein kleiner Zusatz.
  */
 import * as THREE from 'three';
 import type { GameMap } from '../game';
 import type { HeightFn } from './terrain3d';
 
-/** Unterkante des Schnitts (dort liegt die Modellplatte) */
+/** Unterkante des Sockels (dort liegt die Modellplatte) */
 export const DIORAMA_BOTTOM = -22;
 /** Wassertiefe im Querschnitt */
 const WATER_DEPTH = 5;
@@ -31,26 +31,35 @@ function wave(u: number, k: number): number {
 const C = (hex: string) => new THREE.Color(hex);
 const GRASS = C('#5b6b33');
 const TOPSOIL = C('#3e2c1d');
-const LOAM = C('#7a5a3a');
-const CLAY = C('#9a7550');
-/** Gesteinsbänke von oben nach unten: Sandstein, Kalk, Mergel, Schiefer … (je Bank eine Farbe, laufen um die Platte) */
-const STRATA = ['#a38f72', '#b3a88f', '#8c8273', '#9e8a6c', '#7a7268', '#aaa08a', '#6f675e'].map(C);
-/** Fuge zwischen zwei Bänken (dunkel, schmal) */
-const SEAM = C('#5e564b');
+const LOAM = C('#6e5034');
+const CLAY = C('#86653f');
 const GRASS_LIP = C('#6d7d3c');
-/** Sockelleiste aus dunklem Holz unten am Schnitt */
-const MOLDING = C('#6e5136');
-const MOLDING_TOP = C('#a88660');
-/** Leiste: Überstand nach außen und Höhe */
-const MOLD_OUT = 1.4;
-const MOLD_H = 2.2;
 const WATER_TOP = C('#3f6f74');
 const WATER_DEEP = C('#1f3f48');
 const MUD = C('#4a3b2c');
+/** Nussbaum: Grundton, dunkle Maserlinien, helle Kanten */
+const WOOD = C('#6b4528');
+const WOOD_DARK = C('#3b2414');
+const WOOD_EDGE = C('#8a5f3a');
+/** Abstand der Sockel-Hauptfläche nach außen (dort sitzt das Schild) */
+const PLINTH_FACE = 1.1;
 
-/**
- * Baut die vier Schnittflächen. `isWater(x, y)`: liegt dieser Randpunkt im Wasser?
- */
+/** Sockelprofil (Abstand nach außen, Höhe) von oben nach unten */
+function plinthProfile(wt: number): { o: number; y: number }[] {
+  const ft = DIORAMA_BOTTOM + 2.2;
+  return [
+    { o: 0, y: wt },
+    { o: 0.9, y: wt }, // Deckleiste oben
+    { o: 1.3, y: wt - 0.4 }, // Fase
+    { o: 1.3, y: wt - 0.9 },
+    { o: PLINTH_FACE, y: wt - 1.1 }, // Schattenfuge unter der Deckleiste
+    { o: PLINTH_FACE, y: ft + 0.6 }, // Hauptfläche
+    { o: 1.5, y: ft + 0.2 }, // Fußprofil
+    { o: 1.8, y: ft },
+    { o: 1.8, y: DIORAMA_BOTTOM },
+  ];
+}
+
 export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y: number) => boolean): THREE.Mesh {
   const pos: number[] = [];
   const col: number[] = [];
@@ -65,6 +74,24 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
     { x0: W, y0: 0, dx: -1, dy: 0, len: W, nx: 0, nz: -1 }, // Norden
     { x0: 0, y0: 0, dx: 0, dy: 1, len: H, nx: -1, nz: 0 }, // Westen
   ];
+  // Randhöhen vorab: die Oberkante des Holzsockels ist eine waagrechte Linie unter dem tiefsten Randpunkt
+  const tops = sides.map((s) => {
+    const n = Math.ceil(s.len / STEP);
+    const arr: { top: number; wet: boolean }[] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = Math.min(s.len, i * STEP);
+      const x = s.x0 + s.dx * t;
+      const y = s.y0 + s.dy * t;
+      // den Rand minimal nach innen abtasten (genau auf der Kante liegt manchmal Küste)
+      const wet = isWater(x - s.nx * 1.5, y - s.nz * 1.5);
+      arr.push({ top: wet ? 0 : hf(x, y), wet });
+    }
+    return arr;
+  });
+  let low = 0;
+  for (const a of tops) for (const p of a) if (!p.wet) low = Math.min(low, p.top);
+  const woodTop = Math.max(DIORAMA_BOTTOM + 8, Math.min(-WATER_DEPTH - 2.6, low - 3.2));
+
   const c = new THREE.Color();
   for (const [si, s] of sides.entries()) {
     const n = Math.ceil(s.len / STEP);
@@ -73,21 +100,16 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
       const t = Math.min(s.len, i * STEP);
       const x = s.x0 + s.dx * t;
       const y = s.y0 + s.dy * t;
-      // den Rand minimal nach innen abtasten (genau auf der Kante liegt manchmal Küste)
-      const wet = isWater(x - s.nx * 1.5, y - s.nz * 1.5);
-      const top = wet ? 0 : hf(x, y);
+      const { top, wet } = tops[si][i];
       const u = (si * 10000 + t) / 9;
-      // Schichtgrenzen (Tiefe unter der Oberkante), leicht wellig
-      // o: Versatz nach außen (überhängende Grasnarbe)
+      // Schichtgrenzen (Tiefe unter der Oberkante), leicht wellig; o: Versatz nach außen (überhängende Grasnarbe)
       const rows: { y: number; color: THREE.Color; o?: number }[] = [];
       if (wet) {
         const bed = top - WATER_DEPTH + wave(u, 1) * 1.2;
-        rows.push({ y: top, color: WATER_TOP }, { y: bed + 0.4, color: WATER_DEEP }, { y: bed, color: MUD }, { y: bed - 1.2, color: MUD }, { y: bed - 3, color: CLAY });
+        rows.push({ y: top, color: WATER_TOP }, { y: bed + 0.4, color: WATER_DEEP }, { y: bed, color: MUD }, { y: bed - 1.2, color: MUD });
       } else {
         const soil = 0.6 + wave(u, 2) * 0.6;
-        const loam = soil + 1.6 + wave(u, 3) * 2.2;
-        const clay = loam + 2.5 + wave(u, 4) * 3.5;
-        // Grasnarbe: hängt etwas über die Kante, darunter Wurzelfilz
+        const loam = soil + 1.2 + wave(u, 3) * 1.2;
         const lip = 0.35 + wave(u * 1.7, 8) * 0.45;
         rows.push(
           { y: top + 0.1, color: GRASS_LIP, o: lip },
@@ -95,40 +117,25 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
           { y: top - 0.75, color: TOPSOIL, o: 0 },
           { y: top - soil - 0.4, color: TOPSOIL },
           { y: top - loam, color: LOAM },
-          { y: top - clay, color: CLAY },
+          { y: top - loam - 0.4, color: CLAY },
         );
       }
-      // darunter Fels in sieben Bänken bis zur Leiste (gleiche Zahl je Spalte, damit die Bänke durchlaufen);
-      // die Dicke jeder Bank schwankt langsam entlang des Randes, so keilen Bänke aus und schwellen an
-      const rockTop = rows[rows.length - 1].y - 1.2;
-      const floor = DIORAMA_BOTTOM + MOLD_H;
-      const wts = STRATA.map((_, r) => 0.35 + wave(u * 0.12 + r * 5.3, 20 + r) * 1.3);
-      const sum = wts.reduce((a, b) => a + b, 0);
-      let acc = 0;
-      for (let r = 0; r < STRATA.length; r++) {
-        const yy = rockTop + (floor - rockTop) * (acc / sum) + (r ? (wave(u * 0.8 + r * 3.1, 5 + r) - 0.5) * 0.9 : 0);
-        acc += wts[r];
-        // Fuge: oben die Bank darüber, ein schmaler dunkler Strich, dann die neue Bank
-        const above = r === 0 ? CLAY : STRATA[r - 1];
-        rows.push({ y: yy + 0.22, color: above }, { y: yy + 0.12, color: SEAM }, { y: yy, color: STRATA[r] });
-      }
-      rows.push({ y: floor, color: STRATA[STRATA.length - 1] });
+      // bis zur Sockelkante auffüllen (gleiche Reihenzahl je Spalte, sonst passen die Bänder nicht)
+      if (wet) rows.push({ y: woodTop + 1, color: MUD }, { y: woodTop + 0.5, color: CLAY });
+      rows.push({ y: woodTop, color: CLAY });
       const row: number[] = [];
       for (const [r, src] of rows.entries()) {
-        const yy = Math.max(DIORAMA_BOTTOM, Math.min(top, src.y));
+        const yy = Math.max(woodTop, Math.min(top + 0.1, src.y));
         c.copy(src.color);
-        // Gesteinskörnung und nach unten etwas dunkler
         c.multiplyScalar(0.9 + wave(u * 2.3 + r * 7.7, 7) * 0.16);
-        c.multiplyScalar(1 - 0.12 * Math.min(1, (top - yy) / 30));
         row.push(pos.length / 3);
         const o = src.o ?? 0;
         pos.push(x + s.nx * o, yy, y + s.nz * o);
         col.push(c.r, c.g, c.b);
-        // senkrechte Schnittfläche: Normale waagrecht nach außen (berechnete Normalen kippen an den
-        // doppelten Fugenreihen und machen Flecken)
+        // senkrechte Schnittfläche: Normale waagrecht nach außen
         nrm.push(s.nx, 0, s.nz);
       }
-      if (prevRow) {
+      if (prevRow && prevRow.length === row.length) {
         for (let r = 0; r < row.length - 1; r++) {
           const a = prevRow[r];
           const b = row[r];
@@ -139,34 +146,46 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
       }
       prevRow = row;
     }
-    // Sockelleiste: senkrechte Holzfläche, oben eine Fase zurück zur Schnittfläche; an den Ecken
-    // um den Überstand verlängert, damit sie sich treffen
-    const ox = s.nx * MOLD_OUT;
-    const oz = s.nz * MOLD_OUT;
-    const ax = s.x0 - s.dx * MOLD_OUT + ox;
-    const az = s.y0 - s.dy * MOLD_OUT + oz;
-    const bx = s.x0 + s.dx * (s.len + MOLD_OUT) + ox;
-    const bz = s.y0 + s.dy * (s.len + MOLD_OUT) + oz;
-    const quad = (p: number[][], color: THREE.Color, n: number[]) => {
-      const i0 = pos.length / 3;
-      for (const v of p) {
-        pos.push(v[0], v[1], v[2]);
-        col.push(color.r, color.g, color.b);
-        nrm.push(n[0], n[1], n[2]);
+
+    // Holzsockel: Profilbänder entlang der Seite, an den Ecken um den eigenen Überstand verlängert
+    // (Gehrung); senkrechte Flächen in feine Reihen geteilt, damit die Maserung als Eckfarben läuft
+    const prof = plinthProfile(woodTop);
+    for (let p = 0; p < prof.length - 1; p++) {
+      const A = prof[p];
+      const B = prof[p + 1];
+      const dO = B.o - A.o;
+      const dY = B.y - A.y;
+      const l = Math.hypot(dO, dY) || 1;
+      const no = -dY / l;
+      const ny = dO / l;
+      const sub = Math.max(1, Math.round(Math.abs(dY) / 0.6));
+      const cols = Math.ceil((s.len + 4) / (STEP * 2));
+      const base = pos.length / 3;
+      for (let j = 0; j <= cols; j++) {
+        const f = j / cols;
+        for (let k = 0; k <= sub; k++) {
+          const q = k / sub;
+          const o = A.o + dO * q;
+          const yy = A.y + dY * q;
+          const tt = -o + (s.len + 2 * o) * f;
+          pos.push(s.x0 + s.dx * tt + s.nx * o, yy, s.y0 + s.dy * tt + s.nz * o);
+          nrm.push(s.nx * no, ny, s.nz * no);
+          // Maserung: Linien laufen längs und wandern langsam auf und ab
+          const g = yy * 2.1 + (wave(tt / 14 + si * 31, 40) - 0.5) * 2.4 + (wave(tt / 4 + si * 17, 41) - 0.5) * 0.5;
+          const line = Math.pow(Math.abs(Math.sin(g)), 6);
+          c.copy(WOOD).lerp(WOOD_DARK, line * 0.85 + wave(g * 0.7, 42) * 0.2);
+          if (ny > 0.2) c.lerp(WOOD_EDGE, 0.65);
+          col.push(c.r, c.g, c.b);
+        }
       }
-      idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
-    };
-    const lo = DIORAMA_BOTTOM;
-    const hi = DIORAMA_BOTTOM + MOLD_H - 0.6;
-    // Fläche nach außen (Reihenfolge wie die Schnittflächen: oben/unten, entlang)
-    quad([[ax, hi, az], [ax, lo, az], [bx, lo, bz], [bx, hi, bz]], MOLDING, [s.nx, 0, s.nz]);
-    // Fase: von der Oberkante der Leiste schräg zurück an die Wand
-    const ix = s.x0 - s.dx * MOLD_OUT;
-    const iz = s.y0 - s.dy * MOLD_OUT;
-    const jx = s.x0 + s.dx * (s.len + MOLD_OUT);
-    const jz = s.y0 + s.dy * (s.len + MOLD_OUT);
-    const k = Math.SQRT1_2;
-    quad([[ix, DIORAMA_BOTTOM + MOLD_H, iz], [ax, hi, az], [bx, hi, bz], [jx, DIORAMA_BOTTOM + MOLD_H, jz]], MOLDING_TOP, [s.nx * k, k, s.nz * k]);
+      for (let j = 0; j < cols; j++) {
+        for (let k = 0; k < sub; k++) {
+          const a = base + j * (sub + 1) + k;
+          const b = a + sub + 1;
+          idx.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+      }
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -185,5 +204,86 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
   mesh.name = 'diorama';
   // keine Schatten empfangen: auf der senkrechten Fläche gäbe das streifige Schattenakne
   mesh.receiveShadow = false;
+  const plaque = buildPlaque(map.name, W, woodTop);
+  if (plaque) {
+    plaque.position.x = W / 2;
+    plaque.position.z = H + PLINTH_FACE + 0.09;
+    mesh.add(plaque);
+  }
   return mesh;
+}
+
+/** Messingschild mit eingraviertem Kartennamen, mittig auf der Südseite des Sockels */
+function buildPlaque(name: string, W: number, woodTop: number): THREE.Mesh | null {
+  if (typeof document === 'undefined') return null;
+  const yTop = woodTop - 1.9;
+  const yBot = DIORAMA_BOTTOM + 3.4;
+  const h = Math.min(9, (yTop - yBot) * 0.92);
+  if (h < 2) return null;
+  const w = Math.min(W * 0.4, h * 6);
+  const cv = document.createElement('canvas');
+  cv.width = 1024;
+  cv.height = Math.round((1024 * h) / w);
+  const x = cv.getContext('2d');
+  if (!x) return null;
+  const gr = x.createLinearGradient(0, 0, cv.width, cv.height);
+  gr.addColorStop(0, '#e7c77a');
+  gr.addColorStop(0.45, '#b98d3e');
+  gr.addColorStop(0.55, '#d7b066');
+  gr.addColorStop(1, '#8f6a2a');
+  x.fillStyle = gr;
+  x.fillRect(0, 0, cv.width, cv.height);
+  // gebürstete Linien (fest verteilt, damit das Schild auf allen Geräten gleich aussieht)
+  x.lineWidth = 1;
+  for (let i = 0; i < 260; i++) {
+    x.strokeStyle = `rgba(${i % 2 ? '255,240,200' : '80,55,20'},0.06)`;
+    const yy = hash(i, 50) * cv.height;
+    x.beginPath();
+    x.moveTo(0, yy);
+    x.lineTo(cv.width, yy + (hash(i, 51) - 0.5) * 4);
+    x.stroke();
+  }
+  // Rahmenlinie und Schrauben
+  const m = cv.height * 0.12;
+  x.strokeStyle = 'rgba(70,45,15,0.75)';
+  x.lineWidth = cv.height * 0.025;
+  x.strokeRect(m, m, cv.width - 2 * m, cv.height - 2 * m);
+  for (const sx of [m * 0.5, cv.width - m * 0.5]) {
+    x.fillStyle = '#6e5020';
+    x.beginPath();
+    x.arc(sx, cv.height / 2, cv.height * 0.05, 0, Math.PI * 2);
+    x.fill();
+    x.strokeStyle = '#f0d89a';
+    x.lineWidth = 3;
+    x.beginPath();
+    x.moveTo(sx - cv.height * 0.035, cv.height / 2);
+    x.lineTo(sx + cv.height * 0.035, cv.height / 2);
+    x.stroke();
+  }
+  // Gravur: dunkle Schrift mit heller Unterkante
+  const label = name.toUpperCase();
+  let fs = cv.height * 0.56;
+  x.font = `${fs}px "Abril Fatface", Georgia, serif`;
+  const maxW = cv.width - 4 * m;
+  const tw = x.measureText(label).width;
+  if (tw > maxW) {
+    fs *= maxW / tw;
+    x.font = `${fs}px "Abril Fatface", Georgia, serif`;
+  }
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillStyle = 'rgba(255,236,180,0.7)';
+  x.fillText(label, cv.width / 2, cv.height / 2 + 3);
+  x.fillStyle = '#3a2508';
+  x.fillText(label, cv.width / 2, cv.height / 2);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const edge = new THREE.MeshStandardMaterial({ color: '#a77d36', metalness: 0.8, roughness: 0.4 });
+  const face = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.55, roughness: 0.38 });
+  // BoxGeometry-Reihenfolge: +x, -x, +y, -y, +z (vorn, Süden), -z
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.18), [edge, edge, edge, edge, face, edge]);
+  plaque.position.y = (yTop + yBot) / 2;
+  plaque.name = 'diorama-schild';
+  return plaque;
 }
