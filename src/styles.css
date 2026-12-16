@@ -1038,7 +1038,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .akte-part { min-width: 0; }
 .akte-part.fahrten { flex: 1; min-height: 0; overflow-y: auto; }
 .players li { transition: background 0.2s, border-color 0.2s; }
-.players li.active { border-left: 5px solid var(--pc); background: color-mix(in srgb, var(--pc) 14%, var(--paper-3)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pc) 55%, transparent); }
+.players li.active { border-left-width: 0; padding-left: 15px; background: color-mix(in srgb, var(--pc) 14%, var(--paper-3)); box-shadow: inset 5px 0 0 var(--pc), inset 0 0 0 1.5px color-mix(in srgb, var(--pc) 55%, transparent); }
 .players li.active .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc) 35%, transparent); }
 .am-zug {
   display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; vertical-align: 1px;
@@ -1301,8 +1301,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .game .logboard.compact .slot .tk-icon { width: 34px; height: 21px; color: var(--ink); margin-top: 6px; }
 .slot-label {
   position: absolute; left: 4px; right: 4px; bottom: 4px; height: 13px; border-radius: 2px;
-  background: var(--tk); color: #fff; font-family: var(--f-head); font-weight: 700; font-size: 10px; line-height: 13px;
-  letter-spacing: 0.05em; text-transform: uppercase; text-align: center; white-space: nowrap; overflow: hidden;
+  background: var(--tk); color: #fff; font-family: var(--f-type); font-weight: 600; font-size: 10.5px; line-height: 13px;
+  letter-spacing: 0.02em; text-transform: uppercase; text-align: center; white-space: nowrap; overflow: hidden;
 }
 .slot.reveal .slot-label { background: var(--blut); }
 .slot-label.ghost { background: transparent; color: var(--blut); border: 1px solid color-mix(in srgb, var(--blut) 60%, transparent); line-height: 11px; }
@@ -1351,7 +1351,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .game .logboard.compact .slot.reveal:not(.used) { padding-bottom: 0; } .game .logboard.compact .slot.reveal:not(.used) .slot-eye { margin-top: 0; }
 
 /* Aufgeklappt: Menüknopf unten links neben „Partie beenden“, Menü öffnet nach oben */
-.akte-foot { margin-top: auto; position: sticky; bottom: 0; z-index: 2; flex-shrink: 0; display: flex; align-items: stretch; gap: 8px; background: var(--paper-bg); }
+.akte-foot { margin-top: auto; position: sticky; bottom: 0; z-index: 2; flex-shrink: 0; display: flex; align-items: stretch; gap: 8px; }
+/* eigener Hintergrund nur, wo die ganze Akte scrollt (hochkant) – sonst sähe man den Verlauf als Fleck zwischen den Knöpfen */
+@media (orientation: portrait), (max-width: 760px) { .akte-foot { background: var(--paper); } }
 .akte-foot .akte-quit { position: static; margin: 0; flex: 1; }
 .game .akte-foot .menu-btn { width: auto; height: auto; aspect-ratio: 1; align-self: stretch; }
 .akte-foot .akte-menu { top: auto; bottom: calc(100% + 10px); left: 0; right: auto; }
