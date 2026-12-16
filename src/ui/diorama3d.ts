@@ -9,11 +9,11 @@ import type { GameMap } from '../game';
 import type { HeightFn } from './terrain3d';
 
 /** Unterkante des Sockels (dort liegt die Modellplatte) */
-export const DIORAMA_BOTTOM = -22;
+export const DIORAMA_BOTTOM = -34;
 /** Wassertiefe im Querschnitt */
 const WATER_DEPTH = 5;
 /** Abstand der Stützstellen entlang des Randes */
-const STEP = 3;
+const STEP = 4;
 
 function hash(x: number, k: number): number {
   const s = Math.sin(x * 12.9898 + k * 78.233) * 43758.5453;
@@ -37,10 +37,13 @@ const GRASS_LIP = C('#6d7d3c');
 const WATER_TOP = C('#3f6f74');
 const WATER_DEEP = C('#1f3f48');
 const MUD = C('#4a3b2c');
+/** Fels unter hohen Randstücken: gedämpfte Grau-Braun-Töne, nach unten dunkler */
+const ROCK = ['#a09682', '#938a78', '#9a8e78', '#857d6e', '#8c8170', '#7a7266', '#71695e', '#675f55'].map(C);
+const ROCK_SEAM = C('#463f37');
 /** Nussbaum: Grundton, dunkle Maserlinien, helle Kanten */
-const WOOD = C('#6b4528');
+const WOOD = C('#7a4f2c');
 const WOOD_DARK = C('#3b2414');
-const WOOD_EDGE = C('#8a5f3a');
+const WOOD_EDGE = C('#b0804f');
 /** Abstand der Sockel-Hauptfläche nach außen (dort sitzt das Schild) */
 const PLINTH_FACE = 1.1;
 
@@ -90,7 +93,7 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
   });
   let low = 0;
   for (const a of tops) for (const p of a) if (!p.wet) low = Math.min(low, p.top);
-  const woodTop = Math.max(DIORAMA_BOTTOM + 8, Math.min(-WATER_DEPTH - 2.6, low - 3.2));
+  const woodTop = Math.max(DIORAMA_BOTTOM + 14, Math.min(-WATER_DEPTH - 2.6, low - 3.2));
 
   const c = new THREE.Color();
   for (const [si, s] of sides.entries()) {
@@ -122,12 +125,32 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
       }
       // bis zur Sockelkante auffüllen (gleiche Reihenzahl je Spalte, sonst passen die Bänder nicht)
       if (wet) rows.push({ y: woodTop + 1, color: MUD }, { y: woodTop + 0.5, color: CLAY });
-      rows.push({ y: woodTop, color: CLAY });
+      // Fels in Bänken fester Dicke bis zum Sockel: an flachen Stellen fallen sie auf die Sockelkante zusammen,
+      // unter Bergen zeigt der Schnitt einen angeschnittenen Fels; Bänke fallen sanft ein (langsame Welle)
+      let yb = rows[rows.length - 1].y - 0.6;
+      const dip = (wave(u * 0.04 + si * 7, 30) - 0.5) * 6;
+      for (let r = 0; r < ROCK.length; r++) {
+        const above = r === 0 ? CLAY : ROCK[r - 1];
+        const yy = r === 0 ? yb : yb + dip * (r / ROCK.length) + (wave(u * 0.9 + r * 2.7, 60 + r) - 0.5) * 1.0;
+        rows.push({ y: yy + 0.25, color: above }, { y: yy + 0.1, color: ROCK_SEAM }, { y: yy, color: ROCK[r] });
+        const th = 5.5 + r * 2.4 + wave(u * 0.3 + r * 4.1, 31 + r) * 5;
+        // zwei Zwischenreihen je Bank mit eigener Helligkeit: fleckiger Fels statt glatter Streifen
+        for (const q of [0.33, 0.66]) {
+          const cc = ROCK[r].clone().multiplyScalar(0.86 + wave(u * 0.7 + q * 9 + r * 5.1, 70 + r) * 0.26);
+          rows.push({ y: yy - th * (q + (wave(u * 0.5 + q * 4 + r, 80) - 0.5) * 0.2), color: cc });
+        }
+        yb -= th;
+      }
+      // dunkle Fuge direkt über der Deckleiste
+      rows.push({ y: woodTop + 0.35, color: ROCK[ROCK.length - 1] }, { y: woodTop, color: ROCK_SEAM });
       const row: number[] = [];
       for (const [r, src] of rows.entries()) {
         const yy = Math.max(woodTop, Math.min(top + 0.1, src.y));
         c.copy(src.color);
-        c.multiplyScalar(0.9 + wave(u * 2.3 + r * 7.7, 7) * 0.16);
+        const rock = top - yy > 4;
+        // Erde: feine Körnung; Fels: nur langsame Schwankung längs (sonst senkrechte Streifen), mit der Tiefe dunkler
+        if (!rock) c.multiplyScalar(0.9 + wave(u * 2.3 + r * 7.7, 7) * 0.16);
+        else c.multiplyScalar((0.92 + wave(u * 0.25 + r * 3.3, 9) * 0.12) * (1 - 0.2 * Math.min(1, (top - yy) / 90)));
         row.push(pos.length / 3);
         const o = src.o ?? 0;
         pos.push(x + s.nx * o, yy, y + s.nz * o);
@@ -141,6 +164,8 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
           const b = row[r];
           const a2 = prevRow[r + 1];
           const b2 = row[r + 1];
+          // zusammengefallene Reihen (flacher Rand: Felsbänke liegen alle auf der Sockelkante) nicht zeichnen
+          if (pos[a * 3 + 1] === pos[a2 * 3 + 1] && pos[b * 3 + 1] === pos[b2 * 3 + 1]) continue;
           idx.push(a, a2, b, b, a2, b2);
         }
       }
@@ -171,9 +196,9 @@ export function buildDiorama(map: GameMap, hf: HeightFn, isWater: (x: number, y:
           pos.push(s.x0 + s.dx * tt + s.nx * o, yy, s.y0 + s.dy * tt + s.nz * o);
           nrm.push(s.nx * no, ny, s.nz * no);
           // Maserung: Linien laufen längs und wandern langsam auf und ab
-          const g = yy * 2.1 + (wave(tt / 14 + si * 31, 40) - 0.5) * 2.4 + (wave(tt / 4 + si * 17, 41) - 0.5) * 0.5;
-          const line = Math.pow(Math.abs(Math.sin(g)), 6);
-          c.copy(WOOD).lerp(WOOD_DARK, line * 0.85 + wave(g * 0.7, 42) * 0.2);
+          const g = yy * 0.8 + (wave(tt / 40 + si * 31, 40) - 0.5) * 0.7;
+          const line = Math.pow(Math.abs(Math.sin(g)), 3);
+          c.copy(WOOD).lerp(WOOD_DARK, line * 0.5 + wave(g * 0.4, 42) * 0.15);
           if (ny > 0.2) c.lerp(WOOD_EDGE, 0.65);
           col.push(c.r, c.g, c.b);
         }
@@ -218,7 +243,7 @@ function buildPlaque(name: string, W: number, woodTop: number): THREE.Mesh | nul
   if (typeof document === 'undefined') return null;
   const yTop = woodTop - 1.9;
   const yBot = DIORAMA_BOTTOM + 3.4;
-  const h = Math.min(9, (yTop - yBot) * 0.92);
+  const h = Math.min(11, (yTop - yBot) * 0.92);
   if (h < 2) return null;
   const w = Math.min(W * 0.4, h * 6);
   const cv = document.createElement('canvas');
